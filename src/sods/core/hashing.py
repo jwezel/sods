@@ -21,6 +21,14 @@ class HashAlgorithm(StrEnum):
 _DIGEST_LENGTHS: dict[HashAlgorithm, int] = {HashAlgorithm.SHA256: 32}
 
 
+def _coerce_algorithm(algorithm: HashAlgorithm | str) -> HashAlgorithm:
+  '''Return ``algorithm`` as an enum, or raise ``SodsError``.'''
+  try:
+    return HashAlgorithm(algorithm)
+  except ValueError as error:
+    raise SodsError(f'unsupported hash algorithm: {algorithm!r}') from error
+
+
 @dataclass(frozen=True, slots=True)
 class Hash:
   '''A typed digest.
@@ -33,10 +41,12 @@ class Hash:
   digest: bytes
 
   def __post_init__(self) -> None:
-    expected = _DIGEST_LENGTHS[self.algorithm]
+    algorithm = _coerce_algorithm(self.algorithm)
+    object.__setattr__(self, 'algorithm', algorithm)
+    expected = _DIGEST_LENGTHS[algorithm]
     if len(self.digest) != expected:
       raise ValueError(
-        f'{self.algorithm} digests are {expected} bytes, got {len(self.digest)}'
+        f'{algorithm} digests are {expected} bytes, got {len(self.digest)}'
       )
 
   @property
@@ -63,24 +73,22 @@ class Hash:
 
   @classmethod
   def from_hex(cls, text: str, algorithm: HashAlgorithm = HashAlgorithm.SHA256) -> Hash:
-    return cls(algorithm, bytes.fromhex(text))
+    return cls(_coerce_algorithm(algorithm), bytes.fromhex(text))
 
   @classmethod
   def from_base32(
     cls, text: str, algorithm: HashAlgorithm = HashAlgorithm.SHA256
   ) -> Hash:
-    length = _DIGEST_LENGTHS[algorithm]
-    return cls(algorithm, base32.decode_exact(text, length))
+    normalized = _coerce_algorithm(algorithm)
+    length = _DIGEST_LENGTHS[normalized]
+    return cls(normalized, base32.decode_exact(text, length))
 
   @classmethod
   def from_sri(cls, text: str) -> Hash:
     algorithm_name, separator, encoded = text.partition('-')
     if not separator:
       raise SodsError(f'not an SRI hash: {text!r}')
-    try:
-      algorithm = HashAlgorithm(algorithm_name)
-    except ValueError as error:
-      raise SodsError(f'unsupported hash algorithm: {algorithm_name!r}') from error
+    algorithm = _coerce_algorithm(algorithm_name)
     try:
       digest = base64.b64decode(encoded, validate=True)
     except (ValueError, binascii.Error) as error:
@@ -96,7 +104,7 @@ class Hash:
     algorithm = HashAlgorithm.SHA256
     if ':' in text:
       algorithm_name, _, text = text.partition(':')
-      algorithm = HashAlgorithm(algorithm_name)
+      algorithm = _coerce_algorithm(algorithm_name)
     if len(text) == 64 and all(
       character in '0123456789abcdef' for character in text.lower()
     ):

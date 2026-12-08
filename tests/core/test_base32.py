@@ -51,6 +51,16 @@ def test_non_canonical_trailing_bits_are_rejected() -> None:
     base32.decode('80')
 
 
+@pytest.mark.parametrize('text', ['0', '001', '000000'])
+def test_non_canonical_lengths_are_rejected(text: str) -> None:
+  with pytest.raises(Base32Error):
+    base32.decode(text)
+
+
+def test_five_characters_decode_to_three_bytes() -> None:
+  assert base32.decode('00000') == b'\x00\x00\x00'
+
+
 def test_decode_exact_checks_the_length() -> None:
   with pytest.raises(Base32Error):
     base32.decode_exact('00', 32)

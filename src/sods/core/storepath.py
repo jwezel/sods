@@ -22,12 +22,17 @@ HASH_PART_LENGTH = 32
 _NAME_CHARS = frozenset(
   'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-._?='
 )
-_STORE_DIR_RE = re.compile(r'^/[A-Za-z0-9._+-]*(?:/[A-Za-z0-9._+-]+)*$')
+_STORE_DIR_SEGMENT_RE = re.compile(r'^[A-Za-z0-9._+-]+$')
 
 
 def valid_store_dir(store_dir: str) -> bool:
-  '''Return whether ``store_dir`` is an absolute path without a trailing slash.'''
-  return bool(_STORE_DIR_RE.fullmatch(store_dir))
+  '''Return whether ``store_dir`` is an absolute, normalized store path.'''
+  if store_dir == '/' or not store_dir.startswith('/') or store_dir.endswith('/'):
+    return False
+  return all(
+    segment not in {'.', '..'} and bool(_STORE_DIR_SEGMENT_RE.fullmatch(segment))
+    for segment in store_dir[1:].split('/')
+  )
 
 
 def valid_name(name: str) -> bool:

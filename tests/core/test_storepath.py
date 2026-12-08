@@ -15,6 +15,7 @@ from sods.core.storepath import (
   output_path_name,
   source_path,
   text_path,
+  valid_store_dir,
 )
 
 FIXTURES = Path(__file__).parent.parent / 'fixtures'
@@ -92,3 +93,29 @@ def test_invalid_paths_are_rejected() -> None:
     make_store_path('text', sha256(b'x'), 'name', store_dir='/no/trailing/')
   with pytest.raises(InvalidStorePath):
     StorePath.parse('/nix/store/not-a-store-path')
+
+
+@pytest.mark.parametrize(
+  ('candidate', 'expected'),
+  [
+    ('/sods/store', True),
+    ('/nix/store', True),
+    ('/', False),
+    ('//store', False),
+    ('/sods//store', False),
+    ('/sods/../store', False),
+    ('/sods/./store', False),
+    ('/sods/store/', False),
+    ('sods/store', False),
+    ('/sods/store with space', False),
+  ],
+)
+def test_store_directory_validation(candidate: str, expected: bool) -> None:
+  assert valid_store_dir(candidate) is expected
+
+
+def test_traversing_store_directories_are_rejected_by_store_paths() -> None:
+  with pytest.raises(InvalidStorePath):
+    StorePath(ZERO_HASH, 'name', '/sods/../store')
+  with pytest.raises(InvalidStorePath):
+    StorePath(ZERO_HASH, 'name', '//store')

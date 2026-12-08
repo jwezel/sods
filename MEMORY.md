@@ -36,6 +36,18 @@ topic; append rather than rewrite.
 
 ## Nix store paths
 
+- `base32.decode` must validate the encoded **length** before indexing:
+  `byte_length = len * 5 // 8` is a floor, so strings of length 1, 3, 6, ...
+  used to write past the bytearray and raise `IndexError`. The check is
+  `len(text) == encoded_length(byte_length)`; `decode_exact` already did this,
+  but `decode` is public.
+- Store directories are validated segment-wise. A single regex accepted
+  `/sods/../store`, `//store`, and `/`; all three are now rejected. The store
+  directory is hashed and is the deletion root, so normalization matters.
+- `Hash` normalizes its algorithm to `HashAlgorithm` in `__post_init__`. A raw
+  string used to pass the length check but later fail at
+  `canon.py`'s `value.algorithm.value`. `Hash.parse` now raises `SodsError`
+  for unknown algorithms instead of a bare `ValueError`.
 - The derivation hash is computed over a **hash form**, not over the `.drv`
   text: input-addressed output paths are masked (empty string) and each input
   derivation is replaced by its own hash instead of its `.drv` store path. That

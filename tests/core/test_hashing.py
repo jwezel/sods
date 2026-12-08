@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
 
+from sods.core.canon import write_canonical
 from sods.core.errors import SodsError
 from sods.core.hashing import Hash, HashAlgorithm, compress, sha256
 
@@ -45,6 +48,19 @@ def test_sri_rejects_malformed_input() -> None:
 def test_hash_length_is_checked() -> None:
   with pytest.raises(ValueError):
     Hash(HashAlgorithm.SHA256, b'short')
+
+
+def test_algorithm_is_normalized_from_a_string() -> None:
+  digest = sha256(b'').digest
+  hashed = Hash(cast(HashAlgorithm, 'sha256'), digest)
+  assert hashed.algorithm is HashAlgorithm.SHA256
+  assert write_canonical(hashed).startswith(b'(hash "sha256" ')
+
+
+@pytest.mark.parametrize('text', ['md5:00', 'sha512:' + '0' * 128])
+def test_parse_rejects_unknown_algorithms(text: str) -> None:
+  with pytest.raises(SodsError):
+    Hash.parse(text)
 
 
 def test_compress_folds_to_twenty_bytes() -> None:

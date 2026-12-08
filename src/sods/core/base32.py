@@ -54,6 +54,8 @@ def decode(text: str) -> bytes:
   if unknown:
     raise Base32Error(f'invalid base32 character(s): {sorted(unknown)!r}')
   byte_length = (len(text) * 5) // 8
+  if len(text) != encoded_length(byte_length):
+    raise Base32Error(f'invalid base32 length: {len(text)}')
   data = bytearray(byte_length)
   for position, character in enumerate(reversed(text)):
     value = _INDEX[character]

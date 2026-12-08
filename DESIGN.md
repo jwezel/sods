@@ -651,7 +651,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `tools/guix_snapshot.py --check` verifies all four `.scm` snapshots against
   the pinned Guix commit
 
-127 tests pass, 6 network tests pass when selected, basedpyright reports 0
+145 tests pass, 6 network tests pass when selected, basedpyright reports 0
 errors, and all three import-linter contracts are kept.
 
 Next: M3, the build engine with the host-toolchain bridge.
