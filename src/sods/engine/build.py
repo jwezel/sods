@@ -69,6 +69,7 @@ class BuildEngine:
     self._building.add(drv_path)
     try:
       self._build_inputs(derivation)
+      self.graph.write_drv(self.store, derivation)
       outputs = self.graph.output_paths(derivation)
       valid = [self.store.is_valid_path(path) for path in outputs.values()]
       if check:
@@ -190,12 +191,28 @@ class BuildEngine:
       allow_self = all(
         output.kind is OutputKind.INPUT_ADDRESSED for output in derivation.outputs
       )
+      declared: set[StorePath] = set(derivation.input_srcs)
+      for input_path, requested in derivation.input_drvs.items():
+        input_derivation = self.graph.get(input_path)
+        if input_derivation is None:
+          raise BuildError(f'input derivation is not in the graph: {input_path}')
+        input_paths = self.graph.output_paths(input_derivation)
+        for name in requested:
+          declared.add(input_paths[name])
+      own_paths = set(outputs.values())
+      declared |= own_paths
+
       for name, path in outputs.items():
         found = scan_references(Path(path.path), candidates)
         if path in found and not allow_self:
           raise BuildError(f'{derivation.name}: output {path} references itself')
+        undeclared = found - declared
+        if undeclared:
+          names = ', '.join(sorted(str(reference) for reference in undeclared))
+          raise BuildError(
+            f'{derivation.name}: output references undeclared store paths: {names}'
+          )
         if derivation.allowed_references is not None:
-          own_paths = set(outputs.values())
           unexpected = (found - own_paths) - derivation.allowed_references
           if unexpected:
             names = ', '.join(sorted(str(reference) for reference in unexpected))

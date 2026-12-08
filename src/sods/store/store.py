@@ -459,6 +459,8 @@ class LocalStore:
       for reference in info.references:
         if not self.is_valid_path(reference):
           issues.append(VerifyIssue(path, f'reference is not valid: {reference}'))
+      if info.deriver is not None and not self.is_valid_path(info.deriver):
+        issues.append(VerifyIssue(path, f'deriver is not valid: {info.deriver}'))
     return tuple(issues)
 
   def collect_garbage(

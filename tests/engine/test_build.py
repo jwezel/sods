@@ -60,6 +60,8 @@ def test_build_writes_and_registers_an_output(
   info = store.query_path_info(output)
   assert info is not None
   assert info.deriver == graph.drv_path(derivation)
+  assert info.deriver is not None
+  assert store.is_valid_path(info.deriver)
   assert info.ultimate is True
   assert store.verify() == ()
 
@@ -203,6 +205,38 @@ def test_allowed_references_are_enforced(store: LocalStore, tmp_path: Path) -> N
   graph.add(forbidden)
   with pytest.raises(BuildError, match='not allowed'):
     engine.build(forbidden)
+
+
+def test_undeclared_store_references_are_rejected(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  graph = DerivationGraph(store.store_dir)
+  base = host_derivation(
+    'base-undeclared', 'mkdir -p "$out"; printf payload > "$out/payload"'
+  )
+  graph.add(base)
+  base_out = graph.output_paths(base)['out']
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+  engine.build(base)
+
+  # The script mentions base_out as a plain string, without input_drvs or
+  # context.  The host bridge can see it; the engine must reject the ref.
+  script = Text(f'mkdir -p "$out"; ln -s {base_out}/payload "$out/link"')
+  dependent = Derivation(
+    'undeclared',
+    SYSTEM,
+    Text('/bin/sh'),
+    args=(Text('-c'), script),
+    impure_host_toolchain=True,
+    substitutable=False,
+  )
+  graph.add(dependent)
+  with pytest.raises(BuildError, match='undeclared'):
+    engine.build(dependent)
+
+  output = graph.output_paths(dependent)['out']
+  assert not store.is_valid_path(output)
+  assert not Path(output.path).exists()
 
 
 def test_input_addressed_outputs_may_reference_themselves(

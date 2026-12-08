@@ -121,6 +121,11 @@ topic; append rather than rewrite.
   mount points**. Every bind destination must already exist. Create output
   placeholder directories under the store, and bind the host build directory
   over an existing directory such as `/mnt`.
+- The host bridge does **not** bind `/` anymore. It binds `/usr` and `/etc` and
+  creates `/bin`, `/sbin`, `/lib`, `/lib64` symlinks into `/usr`, so `/home`,
+  `/root`, `/var`, and the host `/tmp` are invisible. Store parent directories
+  are created with `--dir`, which works because the sandbox root is a writable
+  tmpfs when `/` is not bound.
 - **The sandbox build directory must be deterministic.** GCC embeds the
   compilation directory in DWARF; a random host build directory made GNU
   hello's binary differ between two builds and broke `--check`. Binding the
@@ -138,6 +143,12 @@ topic; append rather than rewrite.
 - Input-addressed build outputs may self-reference: GNU hello embeds `$out` in
   its info file. `register_paths(allow_self_references=True)` records a self
   edge. Copied sources and fixed outputs still reject self-references.
+- The engine writes every `.drv` after its inputs are built. Without that,
+  `PathInfo.deriver` points at a path that is not in the store; `verify` now
+  checks the deriver as well.
+- Output references must be in the declared set (input sources, requested input
+  outputs, own outputs). Scanning against all valid paths alone let a build
+  copy an undeclared store object and register it; that is now rejected.
 - `register_paths` inserts every `ValidPaths` row before inserting `Refs`, so
   sibling-output references in multi-output derivations work.
 - A full GNU hello build and `--check` pass; see

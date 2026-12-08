@@ -11,7 +11,7 @@ import os
 import shutil
 import subprocess
 from collections.abc import Sequence
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Protocol
 
 from sods.core.storepath import StorePath
@@ -63,9 +63,24 @@ class BwrapSandbox:
       '--new-session',
     ]
     if spec.host_toolchain:
-      command += ['--ro-bind', '/', '/']
-    else:
-      command += ['--ro-bind', spec.store_dir, spec.store_dir]
+      # A selective host root: the toolchain lives in /usr, but /home, /root,
+      # /var, and the host /tmp stay invisible.
+      command += ['--ro-bind', '/usr', '/usr']
+      for link, target in (
+        ('/bin', '/usr/bin'),
+        ('/sbin', '/usr/sbin'),
+        ('/lib', '/usr/lib'),
+        ('/lib64', '/usr/lib64'),
+      ):
+        if Path(target).exists():
+          command += ['--symlink', target, link]
+        elif Path(link).exists():
+          command += ['--ro-bind', link, link]
+      if Path('/etc').exists():
+        command += ['--ro-bind', '/etc', '/etc']
+    for parent in _parent_directories(spec.store_dir):
+      command += ['--dir', parent]
+    command += ['--dir', spec.work_dir]
     command += [
       '--bind',
       str(spec.build_dir),
@@ -73,6 +88,7 @@ class BwrapSandbox:
       '--chdir',
       spec.work_dir,
     ]
+    command += ['--ro-bind', spec.store_dir, spec.store_dir]
     for staging, final in spec.output_mounts:
       command += ['--bind', str(staging), str(final)]
     command += ['--proc', '/proc', '--dev', '/dev', '--clearenv']
@@ -125,3 +141,13 @@ def host_path(spec: SandboxSpec) -> Sequence[str]:
   if not spec.host_toolchain:
     return ()
   return ('/usr/local/bin', '/usr/bin', '/bin')
+
+
+def _parent_directories(path: str) -> list[str]:
+  '''Return the parent directories of an absolute path, outermost first.'''
+  parents: list[str] = []
+  parent = PurePosixPath(path).parent
+  while str(parent) != '/':
+    parents.append(str(parent))
+    parent = parent.parent
+  return list(reversed(parents))

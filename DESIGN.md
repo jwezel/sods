@@ -418,8 +418,8 @@ everything”. `collect_all=True` (CLI: `--all`) is required for that, so a bare
 
 The build runner:
 
-1. recursively builds input derivations and checks that every input output and
-   source is valid;
+1. recursively builds input derivations, checks that every input output and
+   source is valid, and writes each derivation's `.drv` into the store;
 2. creates a host build directory and binds it at `/mnt` inside the sandbox.
    The path is deliberately constant: GCC embeds the compilation directory in
    debug info, and a random build path makes outputs irreproducible;
@@ -433,20 +433,29 @@ The build runner:
    `TZ=UTC`, `LC_ALL=C`, `LANG=C`, `HOME=/mnt`, `TMPDIR=/mnt/tmp`,
    `NIX_BUILD_TOP=/mnt`, `PWD=/mnt`, and a host `PATH` only for the host bridge;
 6. captures the log and fails the build on a non-zero status;
-7. renames staged outputs into place, scans references, enforces
-   `allowed_references`, and registers all outputs in one transaction;
+7. renames staged outputs into place, scans references, rejects undeclared
+   store references, enforces `allowed_references`, and registers all outputs
+   in one transaction;
 8. for `--check`, rebuilds into staging mounted over the existing outputs and
    compares NAR hash and size without registering anything.
+
+The declared-reference set is the input sources, the requested input outputs,
+and the derivation's own outputs. An output that mentions any other store path
+fails the build; `allowed_references` is an additional whitelist on top.
 
 Input-addressed build outputs may reference themselves: their path comes from
 the derivation hash, not from their content, so no hash rewriting is needed.
 Copied sources and fixed outputs still reject self-references. Multi-output
-registration is transactional, so sibling output references work.
+registration is transactional, so sibling output references work. `verify`
+also checks that every recorded `deriver` is a valid store path.
 
 Sandbox implementations:
 
-- `BwrapSandbox` — implemented. A host-toolchain bridge runs with
-  `--ro-bind / /`; everything else gets the store read-only.
+- `BwrapSandbox` — implemented. A host-toolchain bridge exposes only `/usr`,
+  `/etc`, and the standard `/bin`, `/sbin`, `/lib`, `/lib64` symlinks;
+  `/home`, `/root`, `/var`, the host `/tmp`, and the rest of the host stay
+  invisible. The store is mounted read-only and output placeholders are
+  bind-mounted writable.
 - `NamespaceSandbox` — future, for systems without bubblewrap.
 - `NullSandbox` — explicitly unsupported; it refuses to build rather than
   pretending to be a sandbox.
@@ -456,13 +465,16 @@ own fixed-output path in M5.
 
 ### Known M3 limits
 
-- The host bridge exposes the host root read-only, so a build can read every
-  store path, not just its declared inputs. `impure_host_toolchain` requires
-  `substitutable=False`; the engine enforces that.
+- The store is mounted whole and read-only, so a build can still read store
+  paths outside its declared inputs. The reference scan rejects using them, but
+  a minimal input-only store view is M6.
+- `impure_host_toolchain` requires `substitutable=False`; the engine enforces
+  that. A pure build expects a builder inside the store.
 - Outputs are staged as directories. File outputs need a placeholder of the
   right type and are deferred to M6.
 - `--check` compares NAR hashes and sizes, not reference sets.
 - There is no build-user separation, cgroup limit, or remote builder yet.
+- `cores`, `sandbox`, and `local_build` are recorded but not yet honoured.
 
 ---
 
@@ -703,7 +715,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   hashes, the `python-attrs` checkout NAR, and a full GNU hello build
 - `tools/guix_snapshot.py --check` verifies all four `.scm` snapshots
 
-173 tests pass, 7 network tests pass when selected, basedpyright reports 0
+174 tests pass, 7 network tests pass when selected, basedpyright reports 0
 errors, and the import-linter contracts are kept.
 
 Next: M4, package records and the build-system layer.
