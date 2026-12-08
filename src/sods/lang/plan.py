@@ -27,6 +27,7 @@ from sods.pkgs.errors import OriginError, PackageError
 from sods.pkgs.origin import Origin
 from sods.pkgs.package import Package
 from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
+from sods.store.errors import StoreError
 from sods.store.nar import dump_path
 from sods.store.store import Store
 
@@ -45,8 +46,13 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
         raise OriginError(f'{origin.name}: missing URL')
       temporary = Path(tempfile.mkdtemp(prefix='sods-origin-'))
       source = temporary / origin.name
-      with urllib.request.urlopen(origin.url, timeout=120) as response:
-        source.write_bytes(response.read())
+      try:
+        with urllib.request.urlopen(origin.url, timeout=120) as response:
+          source.write_bytes(response.read())
+      except (OSError, ValueError) as error:
+        raise OriginError(
+          f'{origin.name}: cannot fetch {origin.url}: {error}'
+        ) from error
     elif origin.method == 'git-fetch':
       if origin.url is None:
         raise OriginError(f'{origin.name}: missing URL')
@@ -56,7 +62,17 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
       if origin.commit is not None:
         command += ['--branch', origin.commit]
       command += [origin.url, str(source)]
-      subprocess.run(command, check=True, capture_output=True)
+      try:
+        subprocess.run(command, check=True, capture_output=True)
+      except FileNotFoundError as error:
+        raise OriginError(f'{origin.name}: git is not installed') from error
+      except subprocess.CalledProcessError as error:
+        detail = error.stderr.decode('utf-8', 'replace').strip()
+        raise OriginError(
+          f'{origin.name}: git clone failed: {detail or error.returncode}'
+        ) from error
+      except OSError as error:
+        raise OriginError(f'{origin.name}: cannot run git: {error}') from error
       shutil.rmtree(source / '.git')
     else:
       raise OriginError(f'{origin.name}: unsupported method {origin.method}')
@@ -71,9 +87,15 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
         f'{origin.name}: hash mismatch: got {actual.base32()}, '
         f'expected {origin.sha256.base32()}'
       )
-    added = store.add_path_to_store(
-      origin.name, Path(source), recursive=origin.recursive
-    )
+    try:
+      added = store.add_path_to_store(
+        origin.name,
+        Path(source),
+        recursive=origin.recursive,
+        references=frozenset() if origin.recursive else None,
+      )
+    except (StoreError, OSError) as error:
+      raise OriginError(f'{origin.name}: cannot add source: {error}') from error
     if added != path:
       raise OriginError(f'{origin.name}: store path {added} is not {path}')
     return path
@@ -145,6 +167,11 @@ class PackagePlan:
     cached = self._derivations.get(package)
     if cached is not None:
       return cached
+    if not package.impure_host_toolchain:
+      raise PackageError(
+        f'{package.store_name}: pure builds need an explicit store builder; '
+        'set impure_host_toolchain=True for the M4 host bridge'
+      )
     if package.store_name in self._visiting:
       raise PackageError(f'package cycle at {package.store_name}')
     self._visiting.add(package.store_name)

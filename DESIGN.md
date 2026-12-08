@@ -501,6 +501,10 @@ hello = package(
 and make flags, inputs, native inputs, outputs, environment, and metadata.  It
 is a frozen value: no file is opened while a package module is imported.
 
+`impure_host_toolchain` defaults to `False`. The M4 conversions opt in
+explicitly. A pure package currently has no builder model, so `PackagePlan`
+rejects it rather than silently running the host `/bin/sh`.
+
 Variation is value-level:
 
 ```python
@@ -578,7 +582,9 @@ several `PYTHONHASHSEED` values and compares its canonical bytes.
 - **Origin**: `url-fetch`, `git-fetch`, and `local` (for tests).  An origin
   carries its store name, content hash, recursive/directory flag, URL, and git
   commit.  Fetching and verification happen in `PackagePlan.ensure_origin`.
-  Patches, snippets, and `mirror://` expansion are not implemented yet.
+  Origins are reference-free; a recursive source that mentions a store path is
+  rejected rather than silently given a different path.  Patches, snippets,
+  and `mirror://` expansion are not implemented yet.
 - **Build systems as values**: `trivial`, `copy`, `gnu`, `pyproject`, `cmake`.
   Each carries default phases and default configure/make flags.  zlib replaces
   the configure phase and skips check; sqlite transcribes Guix's CFLAGS.
@@ -727,7 +733,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods build hello` and `sods build FILE.drv`, both with `--check`
 - `tools/guix_snapshot.py` and `tools/convert.py`
 
-205 tests pass, 10 network tests pass when selected, basedpyright reports 0
+210 tests pass, 10 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `fix`/`rec_scope`, the remaining step types, full Guix phase parity,

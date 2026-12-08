@@ -20,6 +20,7 @@ zlib = package(
     url='https://zlib.net/fossils/zlib-1.3.1.tar.gz',
     sha256='08yzf8xz0q7vxs8mnn74xmpxsrs6wy0aan55lpmpriysvyvv54ws',
   ),
+  impure_host_toolchain=True,
   build_system=gnu_build_system,
   phases=_zlib_phases,
   synopsis='Compression library',

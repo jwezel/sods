@@ -24,6 +24,7 @@ def test_package_defaults_and_store_name() -> None:
   value = package(name='demo', version='1.2.3', source=source())
   assert value.store_name == 'demo-1.2.3'
   assert value.outputs == ('out',)
+  assert value.impure_host_toolchain is False
   assert value.effective_phases is value.build_system.phases
 
 

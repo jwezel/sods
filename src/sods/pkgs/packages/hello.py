@@ -14,6 +14,7 @@ hello = package(
     url='https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz',
     sha256='183a6rxnhixiyykd7qis0y9g9cfqhpkk872a245y3zl28can0pqd',
   ),
+  impure_host_toolchain=True,
   build_system=gnu_build_system,
   synopsis='Example GNU package',
   description='GNU Hello prints a greeting and exits.',

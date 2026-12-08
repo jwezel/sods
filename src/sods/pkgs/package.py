@@ -39,7 +39,7 @@ class Package:
   description: str = ''
   home_page: str = ''
   license: str = ''
-  impure_host_toolchain: bool = True
+  impure_host_toolchain: bool = False
 
   def __post_init__(self) -> None:
     if not valid_name(self.store_name):

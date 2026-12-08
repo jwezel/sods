@@ -18,6 +18,7 @@ python_attrs = package(
     directory=True,
     sha256='17gagrqbg4fg7prpsqx746frfzcml13lnzqjjsah0jqc5qxd8yaf',
   ),
+  impure_host_toolchain=True,
   build_system=pyproject_build_system,
   synopsis='Attributes without boilerplate',
   description='Class decorators for the most common attribute protocols.',

@@ -22,6 +22,7 @@ sqlite = package(
     url='https://sqlite.org/2022/sqlite-autoconf-3390300.tar.gz',
     sha256='1f922kq16g7f4h3gpzim78lvrp5xw9nvlvqw97s2qgxyh8qgns3q',
   ),
+  impure_host_toolchain=True,
   build_system=gnu_build_system,
   phases=gnu_build_system.phases.skip('check'),
   configure_flags=_sqlite_flags,

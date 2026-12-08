@@ -39,6 +39,7 @@ def test_c0_metadata_matches_the_guix_fixture(name: str) -> None:
   assert package.source is not None
   assert package.source.sha256 == Hash.from_base32(metadata['source']['sha256_base32'])
   assert package.build_system.name == metadata['build_system']
+  assert package.impure_host_toolchain is True
 
 
 @pytest.mark.parametrize('name', sorted(PACKAGES))
