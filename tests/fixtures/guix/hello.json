@@ -1,0 +1,15 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "hello",
+  "name": "hello",
+  "version": "2.12.3",
+  "source": {
+    "method": "url-fetch",
+    "url": "mirror://gnu/hello/hello-2.12.3.tar.gz",
+    "sha256_base32": "183a6rxnhixiyykd7qis0y9g9cfqhpkk872a245y3zl28can0pqd"
+  },
+  "build_system": "gnu-build-system",
+  "inputs": [],
+  "native_inputs": [],
+  "note": "Transcribed from tests/fixtures/guix/hello.scm. The source hash is the contract; C0 parity fails if it ever diverges."
+}

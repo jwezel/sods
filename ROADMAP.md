@@ -1,0 +1,171 @@
+# SODS — Roadmap
+
+Architecture lives in `DESIGN.md`. This file is the development plan: what is
+next, what is deliberately deferred, and what "done" means for each milestone.
+
+## Conventions
+
+- Each milestone has an **exit criterion** that is a test, not a feeling.
+- A milestone is not expanded into a new phase until the previous exit passes.
+- Anything postponed goes into "Open paths", with the reason.
+- Package conversions carry conformance levels C0–C4 (see `DESIGN.md` §14).
+
+---
+
+## M0 — Core values and hashing
+
+**Status: complete.**
+
+- [x] Nix base32, canonical-bit validation, known vectors, hypothesis round-trip
+- [x] `Hash` (hex/base32/SRI), XOR-fold compression
+- [x] store paths: `text`, `source`, `output:<name>`, flat fixed output
+- [x] canonical s-expression writer
+- [x] `Text` with context; `Map`; `Lazy`; `record`
+- [x] `sods hash` CLI
+- [x] core purity audit (subprocess with an audit hook)
+- [x] import-linter contract
+- [x] external oracle: `cache.nixos.org` narinfo test
+
+**Exit:** 58 tests pass; basedpyright clean; the Nix cache path is reproduced
+exactly.
+
+---
+
+## M1 — The store
+
+- [ ] NAR writer/reader, deterministic, round-trip tests
+- [ ] SQLite schema and migrations (`ValidPaths`, `Refs`,
+      `DerivationOutputs`, `Realisations`, `SchemaVersion`)
+- [ ] `add_text_to_store`, `add_path_to_store` (flat and recursive)
+- [ ] reference scanning over raw bytes; store-path hash-part matcher
+- [ ] closure query; `verify`; `repair`
+- [ ] GC skeleton: mark from roots, sweep, delete rows transactionally
+- [ ] `sods store add / query / verify`
+- [ ] `LocalStore` behind the `Store` protocol
+
+**Exit:** add a directory containing a known store path as a file, detect the
+reference, query the closure, delete and restore through GC, and verify that
+`verify` catches a corrupted NAR.
+
+**Notes:** start with a temp store directory in tests. `/sods/store` is only
+needed for end-to-end runs.
+
+---
+
+## M2 — Derivations and conformance harness
+
+- [ ] `Derivation`, `Output`, `FixedOutput`, `Program`, `Step`
+- [ ] output path derivation for `out` and named outputs
+- [ ] derivation hashing, including the fixed-output blanking rule
+- [ ] canonical `.drv` write/read, round-trip, stable bytes
+- [ ] context coverage check: every `Text` reference appears in the inputs
+- [ ] `sods drv show / hash`
+- [ ] `tools/guix_snapshot.py`: pinned Codeberg fetch → JSON fixtures
+- [ ] `tools/convert.py`: fixture → Python skeleton
+- [ ] C0/C1 checker for `hello`, `zlib`, `sqlite`, `python-attrs`
+- [ ] pinned copy of Guix's `gnu-build-system.scm` phase list
+
+**Exit:** `hello`, `zlib`, `sqlite`, and `python-attrs` pass C0 and C1 without
+building anything. The same derivation built by two code paths has one hash.
+
+---
+
+## M3 — Build engine
+
+- [ ] `BwrapSandbox`; `NullSandbox` with a loud warning
+- [ ] build root assembly, `/proc` and `/dev`, clean environment
+- [ ] log capture, `SOURCE_DATE_EPOCH`, `TZ`, `LC_ALL`, umask
+- [ ] output registration, reference scan, `allowed_references`
+- [ ] `--check` rebuild and NAR-hash comparison
+- [ ] host-toolchain bridge: `impure_host_toolchain`, `pure=False`,
+      `substitutable=False`
+- [ ] `sods build hello`
+
+**Exit:** `hello` builds and runs under bwrap; two builds give identical NAR
+hashes; an impurity attempt is rejected by the derivation constructor.
+
+**Notes:** the host bridge is temporary. It must never be exportable or
+substitutable.
+
+---
+
+## M4 — Language layer and first conversions
+
+- [ ] `package`, `origin`, `package_scope`
+- [ ] build systems: `trivial`, `copy`, `gnu`, `pyproject`, `cmake`
+- [ ] phase algebra: `replace`, `before`, `after`, `delete`, `skip`
+- [ ] step values: `run`, `copy`, `substitute`, `patch_shebang`, `mkdir`,
+      `chdir`
+- [ ] `override`, `override_attrs`, `call_package`, `fix`/`rec_scope`
+- [ ] AST purity policy for `sods.pkgs.*`
+- [ ] hash-seed sweep over the package set
+- [ ] convert `hello`, `zlib`, `sqlite`, `python-attrs` to C3s
+- [ ] `sods verify <package>`
+
+**Exit:** the four packages pass C0–C3s in one command, and the purity policy
+rejects a deliberately impure fixture.
+
+---
+
+## M5 — Profiles, substitutes, and CLI
+
+- [ ] profile generations, atomic switch, rollback
+- [ ] manifests and transactions
+- [ ] `install`, `remove`, `upgrade`, `list-generations`, `roll-back`
+- [ ] `sods shell` (ad-hoc environment)
+- [ ] GC roots from profiles and `result` links
+- [ ] `sods gc`, `sods size`, `sods graph`
+- [ ] narinfo parsing, ed25519 signatures, local binary cache
+- [ ] `sods substitute`, `--substitute-urls`
+- [ ] `sods describe`, `sods repl`
+
+**Exit:** install → upgrade → rollback → gc works offline, and a local cache
+round-trips a signed narinfo.
+
+---
+
+## M6 — Daemon, bootstrap, system
+
+- [ ] `sods-daemon`: unix socket, worker ops, client authentication
+- [ ] build users and group; multi-user store permissions
+- [ ] `DaemonStore`
+- [ ] bootstrap seed: static binaries, hex0 → … → gcc, drop the host bridge
+- [ ] remote builders
+- [ ] importers: PyPI, crates.io, git, Hackage (start with PyPI)
+- [ ] `sods.system`: operating-system record and services
+- [ ] broader Guix conversion set; C4 measurements
+- [ ] Linux-only sandbox documented; macOS deferred
+
+**Exit:** a fresh machine with only the bootstrap seed can build SODS itself,
+and the first `operating-system` value produces a bootable image.
+
+---
+
+## Open paths
+
+- **Content-addressed derivations** (floating CA). Deferred: the hash-modulo
+  and realisation model must be right first. The `Output` sum already has room.
+- **Derivation JSON.** The canonical text is the contract; a JSON view can be
+  added for tooling without changing hashes.
+- **Remote builders.** They are a variant of `Store` plus a transport; wait for
+  the daemon protocol.
+- **Binary cache signing key management.** Design after the daemon trust model.
+- **`sods import guix`.** Full Scheme parsing is out of scope; the snapshot tool
+  only extracts the fields needed for C0/C1.
+- **Reproducible Python bytecode.** Not needed for derivations; note it if
+  `pyproject-build-system` ever ships `.pyc` files.
+- **Cross-compilation.** `system` is a field from M2; the build environment and
+  `--target` handling are M6+.
+- **Windows/macOS sandbox.** Requires a different sandbox backend, not just a
+  flag.
+- **Performance.** Package-set evaluation speed is not a bottleneck yet; profile
+  before optimising.
+
+---
+
+## Immediate next actions
+
+1. NAR writer/reader with golden fixtures.
+2. SQLite schema and `LocalStore.add_path_to_store`.
+3. Reference scanner over bytes.
+4. `sods store verify` against a hand-built store tree.

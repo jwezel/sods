@@ -1,0 +1,583 @@
+# SODS — Design
+
+**SOftware Distribution System.** A Guix-shaped derivation system implemented in
+Python, with Nix's mechanics underneath.
+
+SODS takes Guix's top-level architecture seriously: one language end to end,
+records all the way down, a content-addressed store at the bottom, profiles and
+generations above it, and eventually a declarative operating system. It takes
+Nix's engine equally seriously: a pure evaluator, canonical derivation hashes,
+a memoising store, hermetic builds, binary substitutes, and a Merkle DAG.
+
+The difference is the language: package definitions and derivations are values
+built by ordinary Python functions, not Scheme.
+
+---
+
+## 1. The one law
+
+> **Evaluation is pure; execution is a separate program.**
+
+Every other design decision follows:
+
+- `store_path(derivation)` is a pure function of the derivation value.
+- The store is a **memo table** for that function.
+- Structurally equal derivations have equal hashes, so the store itself is the
+  hash-consing table.
+- The derivation graph is a **Merkle DAG**; a closure is reachability in it.
+- Substitution is a remote memo hit. Garbage collection is mark-and-sweep from
+  roots. Reproducibility is the statement that the memo entry is correct.
+- Value semantics is not a coding style: it is the correctness condition.
+
+A second, weaker law applies to the implementation:
+
+> **Nothing above the store writes to the store.**
+
+Evaluation produces values; the engine interprets them. There is no path from
+package code to `open(2)`.
+
+---
+
+## 2. Relationship to Guix and Nix
+
+| Concern | Choice | Why |
+|---|---|---|
+| Top-level shape | Guix | One language, records, store at the bottom, profiles, later an OS |
+| Evaluation | Nix | Pure evaluation, canonical derivation hashing, fixed-output hash-modulo |
+| Package language | Python | Values via frozen records; `call_package` via `inspect.signature`; mypy/basedpyright as the bookkeeping |
+| Derivation language | Python values | Build steps are immutable `Step` values, not shell strings |
+| Store paths | Nix-compatible | Same base32, same type strings, same compression; validated against `cache.nixos.org` |
+| On-disk format | SODS-defined | Canonical s-expression, human-diffable; hashes are the contract |
+| Store directory | `/sods/store` | Frozen: it is an input to every hash |
+| Daemon | Nix/Guix split | Client evaluates; daemon owns the store and builds |
+| G-expressions | `Text` + context | Python cannot be hygienic, so context is explicit and typed |
+| Macros | Records + build systems | Python has no macro layer; the abstraction layer is the record |
+
+Guix fidelity is kept where it affects reproducibility and user experience.
+Full ATerm/Nix-daemon interoperability is not a goal; matching the *hash
+algorithm* is, because that gives an external oracle to test against.
+
+---
+
+## 3. Layering
+
+```
+sods.core      values, base32, hashing, store paths, canonical form, errors
+sods.store     SQLite metadata, NAR, references, closure, GC          (M1)
+sods.drv       Derivation, outputs, hash-modulo, .drv I/O             (M2)
+sods.engine    Store protocol, build runner, sandbox                 (M3)
+sods.daemon    unix-socket worker, build users, trust model          (M6)
+sods.lang      purity gates, call_package, fixpoints, phases, steps   (M4)
+sods.pkgs      package records, origins, build systems, the package set
+sods.profile   manifests, generations, transactions, rollback        (M5)
+sods.subst     narinfo, signatures, binary caches                    (M5)
+sods.cli       the `sods` command                                    (M0+)
+```
+
+`core` is a leaf. `import-linter` enforces that it may not import any other
+SODS package; the forbidden contract is part of the pre-commit hook. The other
+layers are added to the contract as they appear.
+
+`cli` must remain stdlib-only and must not depend on packages having been
+built, because it has to run before SODS itself exists in a profile.
+
+---
+
+## 4. Value model
+
+All records are frozen, slotted dataclasses with structural equality and
+hashing:
+
+```python
+@record
+class Point:
+    x: int
+    y: int
+```
+
+`Map` is an immutable mapping sorted by `(type-name, str(key))`, so iteration
+order is a property of the value and serialisation never depends on insertion
+order or on `PYTHONHASHSEED`. `Lazy` is a memoised thunk with self-reference
+detection; it is the basis for `rec { ... }` scopes.
+
+### 4.1 `Text`: strings with provenance
+
+A plain `str` cannot remember which store paths it mentions. That is why Nix
+has string context and Guix has lowerable objects. SODS makes the provenance
+part of the type:
+
+```python
+out = drv["out"]                 # a StorePath
+exe = out / "bin" / "hello"      # Text("/sods/store/…/bin/hello",
+                                 #      context={out})
+args = ["--prefix=" + out]       # context is unioned, never guessed
+script = t.fmt("{out}/bin/hello --version", out=out)
+```
+
+`Text.__format__` **raises**. This is deliberate: CPython's `BUILD_STRING`
+returns an exact `str` and would silently drop a `str` subclass, so f-strings
+cannot be made context-preserving. The supported operations are `/` (join), `+`
+(concatenate), and `Text.fmt()` (named interpolation). `str(text)` is the
+explicit escape hatch and discards context.
+
+References are not recovered by scanning text later. They are accumulated by
+construction, which is the only sound way to do it.
+
+### 4.2 What a value may not contain
+
+- No floats in derivations or canonical output (their formatting is a
+  reproducibility hazard).
+- No timestamps, host names, user names, PIDs, or object addresses.
+- No iteration over `set` in any code path that reaches a hash.
+- No `id()` and no `hash()` in package definitions.
+
+---
+
+## 5. Hashing and store paths
+
+### 5.1 Base32
+
+`0123456789abcdfghijklmnpqrsvwxyz`, 5 bits per character, printed
+most-significant group last, exactly as Nix and Guix do. 20 bytes become 32
+characters; a SHA-256 digest becomes 52.
+
+`decode` rejects non-canonical trailing bits, so two spellings of the same hash
+cannot both be valid.
+
+### 5.2 `Hash`
+
+`Hash(algorithm, digest)` is a full digest: SHA-256 is exactly 32 bytes.
+Compression for store-path hash parts returns raw bytes, not a `Hash`, because a
+20-byte truncated digest is not a SHA-256 digest and pretending otherwise would
+weaken the invariant. Renderings:
+
+- `sha256:<hex>` — the form used inside store-path type strings
+- Nix base32 — the form used in Guix package sources
+- SRI `sha256-<base64>` — the form used by modern Nix
+
+### 5.3 Store-path recipe
+
+Given a type string, a hash, a name, and the store directory:
+
+```
+source = type + ":" + hash.render(include_type=True)
+         + ":" + store_dir + ":" + name
+hash_part = base32(xor_fold(sha256(source), 20))
+path = store_dir + "/" + hash_part + "-" + name
+```
+
+The type strings are Nix's:
+
+- `text` for `builtins.toFile`, with `:<ref>` annotations
+- `source` for recursive-SHA256 fixed outputs, with annotations
+- `output:<name>` for derivation outputs
+- `output:out` with an inner hash of `fixed:out:<prefix><algo>:<hex>:` for flat
+  fixed outputs, where prefix is `r:` for recursive and empty for flat
+
+The store directory participates in the hash. That is why `/sods/store` is
+frozen and why the core function takes `store_dir` as an explicit parameter:
+tests can compute `/nix/store` paths and compare them with real binary caches
+without changing the production constant.
+
+### 5.4 Oracle
+
+`tests/core/test_storepath.py` reads a real narinfo captured from
+`cache.nixos.org` and asserts that the same recipe derives its `StorePath`. The
+fixture's `CA: fixed:sha256:183a6rx…` is the decoded hash of GNU hello 2.12.3's
+tarball, so the test exercises base32, the inner `fixed:out:` string, the type
+string, compression, and the final path in one assertion.
+
+This is the only part of the system with an external oracle today, and it is the
+part most likely to be wrong by one character. It was validated before the first
+line of the store existed.
+
+### 5.5 Fixed-output derivations and hash-modulo
+
+For a fixed-output derivation, the output path is derived from the declared
+content hash, not from the derivation hash. The derivation hash used for
+input-addressed outputs must therefore blank the output-path field first
+(`hashModulo` in Nix). Otherwise the path depends on itself. This is M2 work;
+the rule is recorded here so it is not rediscovered by debugging an infinite
+regress.
+
+---
+
+## 6. Canonical form
+
+Hashes are taken over canonical bytes, never over `repr` or JSON with
+implementation-defined ordering.
+
+```
+nil | #t | #f | <integer> | "<escaped UTF-8>" | #bytes:<hex>
+( <item>* )
+( (<key> <value>)* )            keys sorted by canonical bytes
+(hash "<algorithm>" "<hex>")
+(<RecordQualName> (<field> <value>)*)   fields sorted by name
+```
+
+`Text` serialises as its string content. Its context is not lost: a derivation
+must list every referenced store path in `input_drvs`/`input_srcs`, and the
+constructor checks that the context is covered. Canonicality therefore lives in
+one place rather than being duplicated into every string.
+
+Floats, arbitrary objects, and dataclasses without stable field names are
+errors.
+
+---
+
+## 7. Derivations (M2)
+
+Nix's ATerm shape plus Guix's extensions:
+
+```python
+Derivation(
+    name: str,
+    system: str,
+    builder: Program,                     # path + argv template
+    args: tuple[Text, ...],
+    env: Map[Text, Text],
+    outputs: tuple[Output, ...],
+    input_drvs: Map[StorePath, frozenset[str]],   # drv → needed outputs
+    input_srcs: frozenset[StorePath],
+    fixed_output: FixedOutput | None,
+    allowed_references: frozenset[StorePath] | None,
+    substitutable: bool = True,
+    sandbox: SandboxPolicy,
+    timeout: int | None,
+    cores: int | None,
+    local_build: bool = False,
+)
+```
+
+`Output` is one of:
+
+- `InputAddressed(path)` — path computed from the derivation hash
+- `Fixed(hash)` — path computed from the declared content hash
+- `ContentAddressed` — deferred (see ROADMAP)
+
+The canonical `.drv` lives on disk as canonical text. SQLite indexes it for
+queries. The hash is SHA-256 over that text, with the fixed-output path blanked
+when applicable.
+
+Derivation construction enforces the context rule: every `StorePath` mentioned
+by any `Text` in the environment, args, or builder must appear in
+`input_drvs`/`input_srcs`. This is the Python equivalent of Nix's string context
+and it is checked at construction, not at build time.
+
+---
+
+## 8. The store (M1)
+
+### Layout
+
+```
+/sods/store/<hash-part>-<name>       immutable store objects
+<state>/db/db.sqlite                 metadata
+<state>/gcroots/                     GC roots
+<state>/profiles/                    profile generations
+<state>/log/sods/                    build logs
+```
+
+Single-user default state is `~/.local/var/sods`; the daemon uses `/var/sods`.
+The store itself is global because the store directory is hashed.
+
+### Schema
+
+```
+ValidPaths(path, hash, nar_hash, nar_size, deriver, registration_time, ultimate)
+Refs(referrer, reference)
+DerivationOutputs(drv, output, path)
+Realisations(drv, output, output_path)
+SchemaVersion(version)
+```
+
+`hash` is the 20-byte store-path hash; `nar_hash` is the NAR hash used for
+substitution. References are discovered by scanning raw output bytes for the
+32-character hash parts of known paths, then checked against
+`allowed_references`. Self-references are handled by hash rewriting in a later
+pass; the scan must be binary-safe and must not read text as UTF-8.
+
+### NAR
+
+Deterministic archive format: sorted entries, explicit modes, no timestamps, no
+owner names. Used for `nar_hash`, `nar_size`, and substitutes. Round-trip tests
+come before closure tests.
+
+### GC
+
+Roots are: profile generations, `result` symlinks, explicit `gcroots/`, live
+builds, and temporary roots held by a client. Mark from roots, sweep the rest,
+remove DB rows in the same transaction. Generations and `--delete-older-than`
+are policy above the collector.
+
+---
+
+## 9. Build engine and sandbox (M3)
+
+`Store` is a protocol with two implementations:
+
+- `LocalStore` — in-process, for tests and single-user development
+- `DaemonStore` — unix socket, added in M6
+
+The build runner:
+
+1. creates a fresh build root containing only the derivation's inputs;
+2. mounts `/proc` and `/dev` (the minimum bwrap allows);
+3. scrubs the environment down to `env`, plus `SOURCE_DATE_EPOCH`, `TZ=UTC`,
+   `LC_ALL=C`, `PATH` for the builder, and `HOME` pointing into the build tree;
+4. runs the builder with cwd set to the unpacked source or a temp directory;
+5. captures the log;
+6. registers outputs, scans references, enforces `allowed_references`;
+7. optionally rebuilds in a fresh root (`--check`) and compares NAR hashes.
+
+Sandbox implementations, in order:
+
+- `BwrapSandbox` — bubblewrap (`--unshare-all`, `--die-with-parent`,
+  `--bind`/`--ro-bind`); portable enough to start immediately.
+- `NamespaceSandbox` — raw user/mount/PID namespaces, for environments without
+  bwrap.
+- `NullSandbox` — only with an explicit warning and `pure=False` derivations.
+
+Network is available only to fixed-output derivations. Everything else gets
+`--unshare-net`.
+
+### The host-toolchain bridge
+
+M3 needs to build before a bootstrap seed exists. A derivation may declare an
+`impure_host_toolchain` input. It appears in the `.drv`, the derivation is
+marked `pure=False, substitutable=False`, and the engine refuses to export it.
+This is a deliberate, visible impurity to validate the engine early. It is
+removed in M6 when the bootstrap chain exists.
+
+---
+
+## 10. The language layer (M4)
+
+### Packages are records
+
+```python
+hello = package(
+    name="hello",
+    version="2.12.3",
+    source=origin(
+        method="url-fetch",
+        url="mirror://gnu/hello/hello-${version}.tar.gz",
+        sha256="183a6rxnhixiyykd7qis0y9g9cfqhpkk872a245y3zl28can0pqd",
+    ),
+    build_system=gnu_build_system,
+    synopsis="Example GNU package",
+    license="GPL-3.0-or-later",
+)
+```
+
+Variation is value-level:
+
+```python
+hello_minimal = hello.override(configure_flags=["--disable-nls"])
+hello_patched = hello.override_attrs(lambda attrs: {
+    **attrs,
+    "phases": attrs["phases"].replace("check", skip),
+})
+```
+
+`override_attrs` is Nix's strongest idiom: a function of the whole attribute
+set. Python expresses it natively, and basedpyright checks the fields.
+
+### `call_package`
+
+```python
+def hello(world: Package, bash: Package, gcc: Package) -> Package: ...
+
+hello = call_package(hello, scope)
+```
+
+The signature is the dependency declaration; `inspect.signature` fills it from
+the scope. This replaces Guix's `package/inherit` bookkeeping with the type
+checker's.
+
+### Phases and steps
+
+Phases are an immutable algebra:
+
+```python
+phases = (
+    Phases.default
+    .replace("check", skip)
+    .before("install", phase("patch-shebangs", patch_shebangs))
+    .after("build", phase("document", document))
+)
+```
+
+Build steps are values, not shell:
+
+```python
+steps = [
+    run("make", ["install", f"DESTDIR={out}"]),
+    copy(source / "README", out / "share/doc"),
+    substitute(out / "bin/hello", "@PREFIX@", out),
+]
+```
+
+`run` takes a program and argv as `Text`; quoting bugs disappear because there
+is no shell parser in the default path. `run("/bin/sh", ["-ec", script])` is the
+escape hatch.
+
+### Functional logic
+
+- `fix` / `rec_scope` builds mutually recursive package scopes on top of
+  `Lazy`.
+- `override` is function composition; `override_attrs` is a higher-order
+  rewrite.
+- `Constraint` + `provides("ssl")` give version predicates and virtual
+  dependencies. Resolution is value-level unification over those predicates.
+- An SLD-resolution plan builder is an experiment, not a dependency of the core.
+
+---
+
+## 11. Packages, origins, build systems
+
+- **Origin**: `url-fetch`, `git-fetch`, `svn-fetch`, with `sha256`, patches,
+  and an optional snippet. `mirror://` URLs are expanded by the fetcher.
+- **Build systems as values**: `trivial`, `copy`, `gnu`, `pyproject`, `cmake`.
+  Each carries default phases, default configure flags, and the inputs it
+  implies.
+- **Dependency fields**: `inputs`, `native_inputs`, `propagated_inputs`,
+  `check_inputs`; the distinction is preserved because it changes the build
+  environment and the closure.
+- **Outputs**: `out` by default; `bin`, `lib`, `dev`, `doc` are ordinary
+  values, not special cases.
+
+Conversion from Guix keeps the same field names where they exist, so a reviewer
+can compare the two definitions side by side.
+
+---
+
+## 12. Profiles, generations, substitutes (M5)
+
+- A profile is a symlink to a generation, which points at a store directory.
+- Generations are numbered, atomically switched, and rollback is a switch to an
+  older generation.
+- A manifest is a value: a list of package specifications and transformations.
+- `sods install/remove/upgrade` build a transaction, then switch the profile
+  only if the whole transaction succeeds.
+- Substitutes: narinfo (`StorePath`, `URL`, `Compression`, `NarHash`,
+  `NarSize`, `References`, `Deriver`, `Sig`, `CA`), ed25519 signatures, and a
+  cache client. A substitute is accepted only if the store path, nar hash, and
+  references match what the derivation says.
+
+---
+
+## 13. Purity enforcement
+
+Python is impure, so purity is a gate, not a promise.
+
+1. **Layer contract** (`import-linter`): `core` imports nothing from SODS.
+2. **AST policy** for `sods.pkgs.*` (M4): reject `open`, `exec`, `eval`, `os`,
+   `subprocess`, `socket`, `time`, `random`, `id`, `hash`, `global`, set
+   iteration, and float formatting in derivations.
+3. **Audit-hook test**: evaluate core functions with `sys.addaudithook` denying
+   `open`, `socket.*`, `subprocess.Popen`, and `os.system`. The M0 test does this
+   in a subprocess so the hook cannot leak into the rest of the suite.
+4. **Hash-seed sweep**: evaluate the package set under two `PYTHONHASHSEED`
+   values and diff the derivations. Added when there is a package set.
+
+The AST policy is not a sandbox. It is a build-time check on the evaluator's
+own source tree; the real security boundary is the build sandbox.
+
+---
+
+## 14. Verification ladder and Guix conversion
+
+Every converted package carries a conformance level:
+
+| Level | Claim | Oracle |
+|---|---|---|
+| C0 metadata | name, version, source hash, inputs match Guix | pinned Guix source snapshot |
+| C1 shape | same phases, order, configure flags, output names | pinned `gnu-build-system.scm` |
+| C2 behavioral | builds, upstream tests pass, binaries run | the build |
+| C3s reproducible | two SODS builds give identical NAR hashes | `--check` |
+| C4 Guix-identical | same NAR hash as Guix | full bootstrap; M6, may never be reachable |
+
+C0–C1 are checked without building anything, which is the point: the design can
+be validated while the build engine is still being written. C2 requires M3,
+C3s requires a deterministic engine, C4 requires the bootstrap chain.
+
+Starter set: `hello` (GNU build system), `zlib` (C library, no deps), `sqlite`
+(configure quirks), `python-attrs` (pyproject, pure Python).
+
+Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
+
+---
+
+## 15. Determinism rules
+
+- Canonical maps, sorted record fields, sorted references.
+- No floats, timestamps, host names, user names, PIDs, addresses.
+- `SOURCE_DATE_EPOCH` is set by the engine, not read from the host.
+- `TZ=UTC`, `LC_ALL=C`, umask 022.
+- `PYTHONHASHSEED` is either fixed for evaluation or made irrelevant by the
+  rules above; the hash-seed sweep enforces the latter.
+- The evaluator's Python version is part of the evaluation environment. Two
+  evaluator versions may produce different derivations from the same source;
+  this is recorded, not hidden.
+
+---
+
+## 16. Risks and non-goals
+
+**Risks**
+
+- Purity is enforced, not guaranteed by the language. The gates reduce the
+  risk; they do not eliminate it.
+- Bootstrapping from nothing is impossible. A binary seed is required for M6,
+  exactly as Guix needs `bootstrap-binaries`.
+- Sandboxing is Linux-only. macOS has no user namespaces; it would need
+  `sandbox-exec` or a Linux VM.
+- Package definitions are coupled to one CPython minor version.
+- Python has no macros. The abstraction layer is records, build systems, and
+  decorators; users cannot define new syntax.
+- Python evaluation is slower than compiled Guile for huge package sets. The
+  closure is small at this stage; the design does not depend on speed.
+
+**Non-goals**
+
+- Byte-identical `.drv` files with Nix or Guix.
+- Running a Nix daemon or speaking its wire protocol.
+- Reproducing Guix's bootstrap chain byte for byte.
+- A general-purpose functional language.
+
+---
+
+## 17. Tooling
+
+- **Poetry** for packaging and dependency management.
+- **blackest** for formatting. It installs a `black` executable (it is a Black
+  fork), so hooks call `black`.
+- **basedpyright** in standard mode; `dataclass_transform` makes `@record`
+  visible to the checker.
+- **pytest** + **hypothesis** for tests.
+- **import-linter** for the layer contract.
+- **pre-commit** runs black (check), basedpyright, import-linter, and pytest.
+- Runtime dependencies: stdlib only. The CLI uses `argparse`, not click,
+  because it must run before any package exists.
+
+---
+
+## 18. Status
+
+**M0 complete.** Implemented and tested:
+
+- Nix base32 encode/decode with canonical-bit checks
+- `Hash` with hex, base32, and SRI renderings; XOR-fold compression
+- store paths: `source`, `text`, `output:<name>`, flat fixed-output
+- canonical s-expression writer
+- `Text` with store-path context, `Map`, `Lazy`, frozen records
+- `sods hash` CLI (base32/hex/SRI); it reproduces Guix's declared hash for the
+  real GNU hello 2.12.3 tarball
+- import-linter layer contract and the core purity audit
+- the `cache.nixos.org` oracle test
+
+58 tests pass; basedpyright reports 0 errors; import-linter keeps the core
+contract.
+
+Next: M1, the store.

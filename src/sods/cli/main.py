@@ -1,0 +1,78 @@
+'''Command-line entry points.
+
+The CLI is deliberately thin and stdlib-only: it must run before any package
+has been built, including before SODS itself is available in a profile.
+'''
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from sods import __version__
+from sods.core.hashing import sha256
+
+
+def build_parser() -> argparse.ArgumentParser:
+  '''Build the top-level argument parser.'''
+  parser = argparse.ArgumentParser(
+    prog='sods',
+    description='SOftware Distribution System',
+  )
+  parser.add_argument('--version', action='version', version=f'sods {__version__}')
+  subparsers = parser.add_subparsers(dest='command')
+
+  subparsers.add_parser('version', help='print the SODS version')
+
+  hash_parser = subparsers.add_parser(
+    'hash', help='hash files the way Guix package sources do'
+  )
+  hash_parser.add_argument('paths', nargs='+', metavar='FILE')
+  hash_parser.add_argument(
+    '--format',
+    choices=('base32', 'hex', 'sri'),
+    default='base32',
+    help='output format (default: base32, as used in Guix sources)',
+  )
+  hash_parser.add_argument(
+    '--bare', action='store_true', help='print only the hash, without the file name'
+  )
+  return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+  '''Run the command line.'''
+  parser = build_parser()
+  arguments = parser.parse_args(argv)
+  if arguments.command == 'version':
+    print(f'sods {__version__}')
+    return 0
+  if arguments.command == 'hash':
+    return hash_files(arguments)
+  parser.print_help()
+  return 0
+
+
+def hash_files(arguments: argparse.Namespace) -> int:
+  '''Hash the requested files.'''
+  status = 0
+  for path in arguments.paths:
+    try:
+      digest = sha256(Path(path).read_bytes())
+    except OSError as error:
+      print(f'sods: {path}: {error.strerror}', file=sys.stderr)
+      status = 1
+      continue
+    if arguments.format == 'hex':
+      rendered = digest.hexdigest
+    elif arguments.format == 'sri':
+      rendered = digest.sri()
+    else:
+      rendered = digest.base32()
+    if arguments.bare:
+      print(rendered)
+    else:
+      print(f'{rendered}  {path}')
+  return status
