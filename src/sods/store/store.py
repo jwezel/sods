@@ -20,7 +20,7 @@ from sods.core.storepath import (
 )
 from sods.core.text import Text
 from sods.core.values import record
-from sods.store.db import open_database
+from sods.store.db import bind_store, open_database
 from sods.store.errors import (
   PathCollision,
   StoreError,
@@ -99,7 +99,9 @@ class Store(Protocol):
 
   def verify(self) -> tuple[VerifyIssue, ...]: ...
 
-  def collect_garbage(self, roots: Iterable[StorePath]) -> GcResult: ...
+  def collect_garbage(
+    self, roots: Iterable[StorePath], *, collect_all: bool = False
+  ) -> GcResult: ...
 
 
 class LocalStore:
@@ -114,6 +116,11 @@ class LocalStore:
     self.db_path = Path(db_path) if db_path is not None else default_db_path()
     Path(self.store_dir).mkdir(parents=True, exist_ok=True)
     self._db = open_database(self.db_path)
+    try:
+      bind_store(self._db, self.store_dir)
+    except BaseException:
+      self._db.close()
+      raise
 
   def close(self) -> None:
     '''Close the metadata database.'''
@@ -338,12 +345,25 @@ class LocalStore:
           issues.append(VerifyIssue(path, f'reference is not valid: {reference}'))
     return tuple(issues)
 
-  def collect_garbage(self, roots: Iterable[StorePath]) -> GcResult:
-    '''Delete every valid path not reachable from ``roots``.'''
+  def collect_garbage(
+    self, roots: Iterable[StorePath], *, collect_all: bool = False
+  ) -> GcResult:
+    '''Delete every valid path not reachable from ``roots``.
+
+    An empty root set is refused unless ``collect_all=True`` is passed
+    explicitly; deleting the entire store should never be the default.
+    '''
     root_set = frozenset(roots)
+    if collect_all and root_set:
+      raise StoreError('collect_all cannot be combined with explicit roots')
+    if not root_set and not collect_all:
+      raise StoreError(
+        'refusing to collect garbage with no roots; '
+        'pass collect_all=True to delete every path'
+      )
     for root in root_set:
       self._require_valid(root)
-    live = self.closure(root_set)
+    live = frozenset() if collect_all else self.closure(root_set)
     dead = sorted(self.query_all_valid_paths() - live, key=str)
     removed: list[StorePath] = []
     freed = 0

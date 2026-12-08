@@ -19,6 +19,11 @@ CREATE TABLE IF NOT EXISTS SchemaVersion (
     version INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS Config (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS ValidPaths (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     path TEXT NOT NULL UNIQUE,
@@ -71,3 +76,17 @@ def open_database(path: Path) -> sqlite3.Connection:
     elif row['version'] != SCHEMA_VERSION:
       raise StoreError(f"store schema version {row['version']} is not {SCHEMA_VERSION}")
   return connection
+
+
+def bind_store(connection: sqlite3.Connection, store_dir: str) -> None:
+  '''Bind the database to ``store_dir``, or refuse a mismatched database.'''
+  with connection:
+    row = connection.execute(
+      "SELECT value FROM Config WHERE key = 'store_dir'"
+    ).fetchone()
+    if row is None:
+      connection.execute(
+        "INSERT INTO Config (key, value) VALUES ('store_dir', ?)", (store_dir,)
+      )
+    elif row['value'] != store_dir:
+      raise StoreError(f'database belongs to store {row["value"]!r}, not {store_dir!r}')

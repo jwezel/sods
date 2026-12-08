@@ -37,11 +37,14 @@ exactly.
 
 - [x] NAR writer/reader, deterministic, round-trip tests
 - [x] SQLite schema and migrations (`ValidPaths`, `Refs`,
-      `DerivationOutputs`, `Realisations`, `SchemaVersion`)
+      `DerivationOutputs`, `Realisations`, `SchemaVersion`, `Config`)
 - [x] `add_text_to_store`, `add_path_to_store` (flat and recursive)
 - [x] reference scanning over raw bytes and symlink targets
 - [x] closure query; `verify`
-- [x] GC: mark from roots, sweep, delete rows transactionally
+- [x] GC: mark from roots, sweep, delete rows transactionally; empty roots are
+      refused unless `collect_all`/`--all` is explicit
+- [x] database bound to its store directory via `Config`
+- [x] `NarDirectory` canonicalises entries and rejects duplicates
 - [x] `sods store add / add-text / query / paths / verify / gc`
 - [x] `LocalStore` behind the `Store` protocol
 - [ ] `repair` (deferred to M5, when substitutes make it meaningful)

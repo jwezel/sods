@@ -28,7 +28,7 @@ def add_store_parser(
   common.add_argument(
     '--db',
     default=str(default_db_path()),
-    help='store database (default: %(default)s)',
+    help='store database; must belong to the store directory (default: %(default)s)',
   )
 
   store = subparsers.add_parser(
@@ -75,8 +75,17 @@ def add_store_parser(
   verify = commands.add_parser('verify', help='check paths against their metadata')
   verify.add_argument('--json', action='store_true')
 
-  gc = commands.add_parser('gc', help='delete paths not reachable from the given roots')
-  gc.add_argument('--root', action='append', default=[], metavar='PATH')
+  gc = commands.add_parser(
+    'gc', help='delete paths not reachable from roots (or every path with --all)'
+  )
+  scope = gc.add_mutually_exclusive_group()
+  scope.add_argument('--root', action='append', default=[], metavar='PATH')
+  scope.add_argument(
+    '--all',
+    dest='collect_all',
+    action='store_true',
+    help='delete every valid path; requires an explicit choice',
+  )
   gc.add_argument('--json', action='store_true')
 
 
@@ -205,7 +214,7 @@ def _verify(store: LocalStore, arguments: argparse.Namespace) -> int:
 
 def _gc(store: LocalStore, arguments: argparse.Namespace) -> int:
   roots = [StorePath.parse(value, store.store_dir) for value in arguments.root]
-  result = store.collect_garbage(roots)
+  result = store.collect_garbage(roots, collect_all=arguments.collect_all)
   if arguments.json:
     print(
       json.dumps(

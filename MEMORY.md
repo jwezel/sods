@@ -170,6 +170,17 @@ topic; append rather than rewrite.
 
 ## Core hardening
 
+- `collect_garbage([])` used to mean “delete everything”. It now raises unless
+  `collect_all=True`; the CLI `sods store gc` requires `--root` or `--all`.
+  An empty root set is no longer a valid implicit “all”.
+- The store database carries a `Config(store_dir=…)` binding. Opening the same
+  database against a different store directory raises `StoreError` instead of
+  producing a partial or failing view. A custom `--store-dir` without `--db`
+  can still create a fresh database bound to that store; switching back then
+  fails clearly rather than corrupting the view.
+- `NarDirectory` sorts entries by raw name bytes and rejects duplicate names at
+  construction. Parsing an unsorted archive and dumping it again now yields the
+  canonical NAR, not the original byte order.
 - Doctests in the core modules are executed by `tests/test_doctests.py`, which
   uses `doctest.testmod` on `base32`, `canon`, and `values`; they run in the
   normal suite and in pre-commit.

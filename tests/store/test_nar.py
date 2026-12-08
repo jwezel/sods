@@ -26,6 +26,18 @@ def s(value: bytes) -> bytes:
   return len(value).to_bytes(8, 'little') + value + b'\0' * (-len(value) % 8)
 
 
+def regular_node(contents: bytes) -> bytes:
+  return s(b'(') + s(b'type') + s(b'regular') + s(b'contents') + s(contents) + s(b')')
+
+
+def directory_node(entries: list[tuple[bytes, bytes]]) -> bytes:
+  parts = [s(b'('), s(b'type'), s(b'directory')]
+  for name, node in entries:
+    parts.extend([s(b'entry'), s(b'('), s(b'name'), s(name), s(b'node'), node, s(b')')])
+  parts.append(s(b')'))
+  return b''.join(parts)
+
+
 def test_dump_string_matches_the_nar_layout() -> None:
   expected = (
     s(MAGIC) + s(b'(') + s(b'type') + s(b'regular') + s(b'contents') + s(b'') + s(b')')
@@ -87,6 +99,31 @@ def test_parse_rejects_non_zero_padding() -> None:
 def test_parse_rejects_trailing_data() -> None:
   with pytest.raises(NarError):
     parse_nar(dump_string(b'') + b'x')
+
+
+def test_unsorted_directories_are_canonicalised() -> None:
+  node = NarDirectory((NarEntry('b', NarRegular(b'')), NarEntry('a', NarRegular(b''))))
+  assert [entry.name for entry in node.entries] == ['a', 'b']
+
+
+def test_parsing_an_unsorted_archive_canonicalises_it() -> None:
+  raw = s(MAGIC) + directory_node(
+    [(b'b', regular_node(b'')), (b'a', regular_node(b''))]
+  )
+  parsed = parse_nar(raw)
+  assert isinstance(parsed, NarDirectory)
+  assert [entry.name for entry in parsed.entries] == ['a', 'b']
+
+  canonical = s(MAGIC) + directory_node(
+    [(b'a', regular_node(b'')), (b'b', regular_node(b''))]
+  )
+  assert dump_node(parsed) == canonical
+  assert dump_node(parsed) != raw
+
+
+def test_duplicate_directory_entries_are_rejected() -> None:
+  with pytest.raises(NarError):
+    NarDirectory((NarEntry('a', NarRegular(b'')), NarEntry('a', NarRegular(b''))))
 
 
 def test_restore_rejects_unsafe_entry_names(tmp_path: Path) -> None:

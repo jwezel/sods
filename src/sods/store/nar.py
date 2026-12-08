@@ -54,9 +54,16 @@ class NarSymlink:
 
 @dataclass(frozen=True, slots=True)
 class NarDirectory:
-  '''A directory; entries are in NAR order (sorted by raw name bytes).'''
+  '''A directory whose entries are sorted by raw name bytes and unique.'''
 
   entries: tuple[NarEntry, ...]
+
+  def __post_init__(self) -> None:
+    ordered = tuple(sorted(self.entries, key=lambda entry: os.fsencode(entry.name)))
+    names = [entry.name for entry in ordered]
+    if len(set(names)) != len(names):
+      raise NarError('duplicate NAR entry name')
+    object.__setattr__(self, 'entries', ordered)
 
 
 NarNode: TypeAlias = NarRegular | NarSymlink | NarDirectory
@@ -140,7 +147,8 @@ def node_from_path(path: Path) -> NarNode:
     return NarRegular(contents, bool(status.st_mode & stat.S_IXUSR))
   if stat.S_ISDIR(status.st_mode):
     try:
-      names = [entry.name for entry in os.scandir(path)]
+      with os.scandir(path) as entries:
+        names = [entry.name for entry in entries]
     except OSError as error:
       raise NarError(f'cannot read directory {path}: {error}') from error
     names.sort(key=os.fsencode)

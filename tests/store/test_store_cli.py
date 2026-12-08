@@ -118,6 +118,20 @@ def test_store_gc_respects_roots(
   assert Path(dependency).exists()
   assert Path(dependent).exists()
 
-  assert main([*store_arguments, 'gc']) == 0
+  assert main([*store_arguments, 'gc', '--all']) == 0
   assert not Path(dependency).exists()
   assert not Path(dependent).exists()
+
+
+def test_store_gc_requires_an_explicit_scope(
+  tmp_path: Path, store_arguments: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+  assert main([*store_arguments, 'add-text', 'keep', '--name', 'keep']) == 0
+  path = capsys.readouterr().out.strip()
+
+  assert main([*store_arguments, 'gc']) == 1
+  assert 'no roots' in capsys.readouterr().err
+  assert Path(path).exists()
+
+  assert main([*store_arguments, 'gc', '--all']) == 0
+  assert not Path(path).exists()

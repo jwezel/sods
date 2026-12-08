@@ -321,8 +321,11 @@ Refs(referrer, reference)
 DerivationOutputs(drv, output, path)
 Realisations(drv, output, output_path)
 SchemaVersion(version)
+Config(key, value)
 ```
 
+`Config` binds the database to one store directory (`store_dir`). Opening a
+database against a different store is an error, not a silent partial view.
 `hash` is the 20-byte store-path hash; `nar_hash` is the NAR hash used for
 substitution. References are discovered by scanning raw output bytes for the
 32-character hash parts of known paths, then checked against
@@ -345,10 +348,12 @@ entry = "entry" "(" "name" str "node" node ")"
 ```
 
 Only regular files, directories, and symlinks are representable; FIFOs, sockets,
-and devices are rejected. Directory entries are sorted by raw name bytes.
-Timestamps, ownership, and group names are absent by construction. Restoration
-materialises the tree and then makes store objects read-only (`0555`/`0444`,
-`0555` for executables).
+and devices are rejected. Directory entries are sorted by raw name bytes and
+must be unique; `NarDirectory` canonicalises on construction, so an unsorted
+archive that is parsed and re-serialised becomes canonical. Timestamps,
+ownership, and group names are absent by construction. Restoration materialises
+the tree and then makes store objects read-only (`0555`/`0444`, `0555` for
+executables).
 
 This implementation is validated byte-for-byte against the NAR that
 `cache.nixos.org` serves for the GNU hello tarball: same bytes, same `NarSize`,
@@ -373,9 +378,10 @@ same `NarHash`.
   closure.
 - `verify` re-dumps every valid path and compares NAR hash and size with the
   database, and checks that every reference is valid.
-- `collect_garbage(roots)` marks the closure of the roots and deletes everything
-  else, filesystem first and database row second. Read-only trees are made
-  writable before removal.
+- `collect_garbage(roots, collect_all=False)` marks the closure of the roots and
+  deletes everything else, filesystem first and database row second. Read-only
+  trees are made writable before removal. An empty root set is refused unless
+  `collect_all=True` is explicit; `sods store gc` requires `--root` or `--all`.
 
 `repair` is deferred to M5, where substitutes make it meaningful (a corrupt path
 can be re-fetched). Without substitutes, the only possible repair is deletion.
@@ -386,6 +392,10 @@ Roots are: profile generations, `result` symlinks, explicit `gcroots/`, live
 builds, and temporary roots held by a client. Mark from roots, sweep the rest,
 remove DB rows in the same transaction. Generations and `--delete-older-than`
 are policy above the collector.
+
+Before profiles exist, an empty root set is not treated as “delete
+everything”. `collect_all=True` (CLI: `--all`) is required for that, so a bare
+`sods store gc` cannot wipe the store.
 
 ---
 
@@ -661,7 +671,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `tools/guix_snapshot.py --check` verifies all four `.scm` snapshots against
   the pinned Guix commit
 
-152 tests pass, 6 network tests pass when selected, basedpyright reports 0
+158 tests pass, 6 network tests pass when selected, basedpyright reports 0
 errors, and all three import-linter contracts are kept.
 
 Next: M3, the build engine with the host-toolchain bridge.

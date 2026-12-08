@@ -10,7 +10,7 @@ import pytest
 from sods.core.hashing import sha256
 from sods.core.storepath import StorePath, text_path
 from sods.core.text import Text
-from sods.store.errors import PathCollision, UnknownReference
+from sods.store.errors import PathCollision, StoreError, UnknownReference
 from sods.store.nar import dump_path, dump_string
 from sods.store.store import LocalStore
 
@@ -142,7 +142,7 @@ def test_gc_keeps_the_closure_of_roots(store: LocalStore) -> None:
   assert store.collect_garbage([dependent]).removed == ()
   assert store.query_all_valid_paths() == frozenset({dependency, dependent})
 
-  result = store.collect_garbage([])
+  result = store.collect_garbage([], collect_all=True)
   assert set(result.removed) == {dependency, dependent}
   assert result.bytes_freed > 0
   assert store.query_all_valid_paths() == frozenset()
@@ -150,13 +150,32 @@ def test_gc_keeps_the_closure_of_roots(store: LocalStore) -> None:
   assert not Path(dependent.path).exists()
 
 
+def test_gc_without_roots_is_refused(store: LocalStore) -> None:
+  path = store.add_text_to_store('keep', b'keep')
+  with pytest.raises(StoreError, match='no roots'):
+    store.collect_garbage([])
+  assert store.is_valid_path(path)
+  with pytest.raises(StoreError, match='cannot be combined'):
+    store.collect_garbage([path], collect_all=True)
+
+
 def test_gc_removes_read_only_trees(store: LocalStore, tmp_path: Path) -> None:
   tree = tmp_path / 'tree'
   tree.mkdir()
   (tree / 'file').write_bytes(b'payload')
   path = store.add_path_to_store('tree', tree)
-  store.collect_garbage([])
+  store.collect_garbage([], collect_all=True)
   assert not Path(path.path).exists()
+
+
+def test_database_is_bound_to_its_store(tmp_path: Path) -> None:
+  db_path = tmp_path / 'db.sqlite'
+  with LocalStore(str(tmp_path / 'storeA'), db_path) as store:
+    path = store.add_text_to_store('bound', b'bound')
+  with pytest.raises(StoreError, match='belongs to store'):
+    LocalStore(str(tmp_path / 'storeB'), db_path)
+  with LocalStore(str(tmp_path / 'storeA'), db_path) as reopened:
+    assert reopened.is_valid_path(path)
 
 
 def test_metadata_persists_across_reopen(store: LocalStore) -> None:
