@@ -88,3 +88,12 @@ def test_drv_hash_rejects_open_derivations(
 
   assert main(['drv', 'hash', str(file)]) == 1
   assert 'input derivations' in capsys.readouterr().err
+
+
+def test_drv_show_reports_a_bad_hash_algorithm(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  file, _, _ = write_closed_derivation(tmp_path)
+  file.write_bytes(file.read_bytes().replace(b'"sha256:', b'"md5:'))
+  assert main(['drv', 'show', str(file)]) == 1
+  assert 'unsupported hash algorithm' in capsys.readouterr().err

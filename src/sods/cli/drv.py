@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 
+from sods.core.errors import SodsError
 from sods.core.hashing import sha256
 from sods.core.storepath import DEFAULT_STORE_DIR, text_path
 from sods.drv.canonical import drv_bytes, read_drv
@@ -51,7 +52,7 @@ def run_drv_command(arguments: argparse.Namespace) -> int:
       return _path(derivation, data, arguments)
     if arguments.drv_command == 'hash':
       return _hash(derivation, arguments)
-  except (OSError, DerivationError, ValueError) as error:
+  except (OSError, DerivationError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
   print('sods: unknown drv command', file=sys.stderr)

@@ -1,0 +1,223 @@
+from __future__ import annotations
+
+import os
+import shutil
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from sods.core.text import Text
+from sods.core.values import Map
+from sods.drv.derivation import Derivation
+from sods.drv.graph import DerivationGraph
+from sods.engine.build import BuildEngine
+from sods.engine.errors import BuildError
+from sods.engine.sandbox import BwrapSandbox
+from sods.store.store import LocalStore
+
+pytestmark = pytest.mark.skipif(
+  shutil.which('bwrap') is None, reason='bubblewrap is required'
+)
+
+SYSTEM = 'x86_64-linux'
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Iterator[LocalStore]:
+  with LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite') as instance:
+    yield instance
+
+
+def host_derivation(name: str, script: str) -> Derivation:
+  return Derivation(
+    name,
+    SYSTEM,
+    Text('/bin/sh'),
+    args=(Text('-c'), Text(script)),
+    impure_host_toolchain=True,
+    substitutable=False,
+  )
+
+
+def test_build_writes_and_registers_an_output(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  graph = DerivationGraph(store.store_dir)
+  derivation = host_derivation(
+    'hello-build', 'mkdir -p "$out"; printf hello > "$out/hello"'
+  )
+  graph.add(derivation)
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+
+  result = engine.build(derivation)
+  assert result.built
+  assert result.log_path is not None and result.log_path.exists()
+  output = result.outputs['out']
+  assert store.is_valid_path(output)
+  assert (Path(output.path) / 'hello').read_text() == 'hello'
+
+  info = store.query_path_info(output)
+  assert info is not None
+  assert info.deriver == graph.drv_path(derivation)
+  assert info.ultimate is True
+  assert store.verify() == ()
+
+
+def test_second_build_is_a_noop(store: LocalStore, tmp_path: Path) -> None:
+  graph = DerivationGraph(store.store_dir)
+  derivation = host_derivation('noop', 'mkdir -p "$out"; printf data > "$out/file"')
+  graph.add(derivation)
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+
+  first = engine.build(derivation)
+  second = engine.build(derivation)
+  assert first.built is True
+  assert second.built is False
+  assert second.outputs == first.outputs
+  assert second.log_path is None
+
+
+def test_check_rebuilds_without_changing_the_store(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  graph = DerivationGraph(store.store_dir)
+  derivation = host_derivation(
+    'checkable', 'mkdir -p "$out"; printf stable > "$out/file"'
+  )
+  graph.add(derivation)
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+
+  built = engine.build(derivation)
+  checked = engine.build(derivation, check=True)
+  assert checked.built is True
+  assert checked.outputs == built.outputs
+  assert store.query_path_info(built.outputs['out']) is not None
+
+
+def test_failed_build_is_not_registered(store: LocalStore, tmp_path: Path) -> None:
+  graph = DerivationGraph(store.store_dir)
+  derivation = host_derivation('failing', 'exit 7')
+  graph.add(derivation)
+  output = graph.output_paths(derivation)['out']
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+
+  with pytest.raises(BuildError, match='status 7'):
+    engine.build(derivation)
+  assert not store.is_valid_path(output)
+  assert not Path(output.path).exists()
+  assert list((tmp_path / 'log').glob('*.log'))
+
+
+def test_impure_build_must_not_be_substitutable(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  graph = DerivationGraph(store.store_dir)
+  derivation = Derivation(
+    'impure',
+    SYSTEM,
+    Text('/bin/sh'),
+    args=(Text('-c'), Text('exit 0')),
+    impure_host_toolchain=True,
+    substitutable=True,
+  )
+  graph.add(derivation)
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+  with pytest.raises(BuildError, match='non-substitutable'):
+    engine.build(derivation)
+
+
+def test_dependencies_are_built_and_referenced(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  graph = DerivationGraph(store.store_dir)
+  base = host_derivation('base', 'mkdir -p "$out"; printf payload > "$out/payload"')
+  base_path = graph.add(base)
+  base_out = graph.output_paths(base)['out']
+
+  script = Text(
+    f'mkdir -p "$out"; ln -s {base_out}/payload "$out/link"',
+    frozenset({base_out}),
+  )
+  dependent = Derivation(
+    'dependent',
+    SYSTEM,
+    Text('/bin/sh'),
+    args=(Text('-c'), script),
+    input_drvs=Map([(base_path, frozenset({'out'}))]),
+    impure_host_toolchain=True,
+    substitutable=False,
+  )
+  graph.add(dependent)
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+
+  result = engine.build(dependent)
+  link = Path(result.outputs['out'].path) / 'link'
+  assert link.is_symlink()
+  assert os.readlink(link) == f'{base_out}/payload'
+  info = store.query_path_info(result.outputs['out'])
+  assert info is not None
+  assert base_out in info.references
+  assert store.closure([result.outputs['out']]) == frozenset(
+    {base_out, result.outputs['out']}
+  )
+
+
+def test_allowed_references_are_enforced(store: LocalStore, tmp_path: Path) -> None:
+  graph = DerivationGraph(store.store_dir)
+  base = host_derivation(
+    'base-allowed', 'mkdir -p "$out"; printf payload > "$out/payload"'
+  )
+  base_path = graph.add(base)
+  base_out = graph.output_paths(base)['out']
+
+  script = Text(
+    f'mkdir -p "$out"; ln -s {base_out}/payload "$out/link"',
+    frozenset({base_out}),
+  )
+  dependent = Derivation(
+    'dependent-allowed',
+    SYSTEM,
+    Text('/bin/sh'),
+    args=(Text('-c'), script),
+    input_drvs=Map([(base_path, frozenset({'out'}))]),
+    allowed_references=frozenset({base_out}),
+    impure_host_toolchain=True,
+    substitutable=False,
+  )
+  graph.add(dependent)
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+  result = engine.build(dependent)
+  assert store.is_valid_path(result.outputs['out'])
+
+  forbidden = Derivation(
+    'dependent-forbidden',
+    SYSTEM,
+    Text('/bin/sh'),
+    args=(Text('-c'), script),
+    input_drvs=Map([(base_path, frozenset({'out'}))]),
+    allowed_references=frozenset(),
+    impure_host_toolchain=True,
+    substitutable=False,
+  )
+  graph.add(forbidden)
+  with pytest.raises(BuildError, match='not allowed'):
+    engine.build(forbidden)
+
+
+def test_input_addressed_outputs_may_reference_themselves(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  graph = DerivationGraph(store.store_dir)
+  derivation = host_derivation(
+    'self-reference',
+    'mkdir -p "$out"; printf "%s" "$out" > "$out/self"',
+  )
+  graph.add(derivation)
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+  result = engine.build(derivation)
+  output = result.outputs['out']
+  info = store.query_path_info(output)
+  assert info is not None
+  assert output in info.references
+  assert store.verify() == ()

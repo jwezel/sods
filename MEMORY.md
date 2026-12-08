@@ -73,8 +73,10 @@ topic; append rather than rewrite.
   the context set, exactly as in Nix. The context is recoverable from
   `inputDrvs`/`inputSrcs`, not from the strings. Canonical serialisation ignores
   context anyway, so re-serialising a read derivation yields the same bytes.
-- Self-references are rejected in `DerivationGraph.add`; hash rewriting is still
-  future work.
+- Self-references are rejected in `DerivationGraph.add` for `Text` mentions of
+  the derivation's own outputs. At the store level, input-addressed build
+  outputs may self-reference because their path is derived from the derivation
+  hash; copied sources and fixed outputs still reject self-references.
 - The NAR format uses an **8-byte little-endian length**, not an ASCII length
   followed by a newline. The first bytes of a NAR are
   `0d 00 00 00 00 00 00 00` then `nix-archive-1` then three zero padding bytes.
@@ -112,6 +114,35 @@ topic; append rather than rewrite.
   serve `.drv` files. Do not assume derivation downloads work.
 - `CA:` in a narinfo carries the original content hash in Nix base32, e.g.
   `fixed:sha256:183a6rx…`, not the inner `fixed:out:` hash.
+
+## Build engine and bubblewrap
+
+- `bwrap --ro-bind / /` makes the root read-only, so it **cannot create new
+  mount points**. Every bind destination must already exist. Create output
+  placeholder directories under the store, and bind the host build directory
+  over an existing directory such as `/mnt`.
+- **The sandbox build directory must be deterministic.** GCC embeds the
+  compilation directory in DWARF; a random host build directory made GNU
+  hello's binary differ between two builds and broke `--check`. Binding the
+  host temp directory at `/mnt` and setting `HOME`/`TMPDIR`/`PWD`/
+  `NIX_BUILD_TOP` to `/mnt` fixed it.
+- Outputs are staged in `<store>/.sods-output-<uuid>/<name>` and bound over
+  final placeholder directories. After a successful build, remove the
+  placeholder, rename the staging directory into place, then register.
+- Use `--clearenv` plus `--setenv` for the sandbox environment, and pass
+  `env={}` to the bubblewrap process itself.
+- The host bridge requires `impure_host_toolchain=True` and
+  `substitutable=False`; the engine rejects the combination with a substitutable
+  derivation. It exposes the host root read-only, so it is explicitly not
+  hermetic.
+- Input-addressed build outputs may self-reference: GNU hello embeds `$out` in
+  its info file. `register_paths(allow_self_references=True)` records a self
+  edge. Copied sources and fixed outputs still reject self-references.
+- `register_paths` inserts every `ValidPaths` row before inserting `Refs`, so
+  sibling-output references in multi-output derivations work.
+- A full GNU hello build and `--check` pass; see
+  `tests/network/test_build_hello.py`.
+- `NullSandbox` refuses to build rather than silently running unsandboxed.
 
 ## Python
 
@@ -205,8 +236,7 @@ topic; append rather than rewrite.
 
 - The working directory started empty except for `.venv`; git was initialised
   at the end of M0, with a pre-commit hook that runs black, basedpyright,
-  import-linter, and pytest.
-- `/sods` is not writable in this environment, so store tests always pass a temp
+  import-linter, and pytest.- `/sods` is not writable in this environment, so store tests always pass a temp
   `--store-dir` and `--db`. `LocalStore` creates its store root in `__init__`.
 - `sods store` options (`--store-dir`, `--db`) must come **before** the nested
   command: `sods store --store-dir X --db Y add PATH`.
@@ -217,4 +247,6 @@ topic; append rather than rewrite.
 - `add_text_to_store` trusts explicit references. `add_path_to_store` scans the
   source by default and re-checks the staged tree; a missing reference is an
   error, not a silently broken closure.
-- Self-references are detected and rejected until hash rewriting exists.
+- Copied sources and fixed outputs reject self-references; input-addressed
+  build outputs allow and record them because their path is known from the
+  derivation hash.

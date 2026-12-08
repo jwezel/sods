@@ -91,6 +91,25 @@ class Store(Protocol):
     references: Iterable[StorePath] | None = None,
   ) -> StorePath: ...
 
+  def register_path(
+    self,
+    path: StorePath,
+    references: frozenset[StorePath],
+    *,
+    deriver: StorePath | None = None,
+    ultimate: bool = True,
+    allow_self_references: bool = False,
+  ) -> PathInfo: ...
+
+  def register_paths(
+    self,
+    outputs: Iterable[tuple[StorePath, frozenset[StorePath]]],
+    *,
+    deriver: StorePath | None = None,
+    ultimate: bool = True,
+    allow_self_references: bool = False,
+  ) -> tuple[PathInfo, ...]: ...
+
   def references(self, path: StorePath) -> frozenset[StorePath]: ...
 
   def referrers(self, path: StorePath) -> frozenset[StorePath]: ...
@@ -277,6 +296,103 @@ class LocalStore:
       remove_path(final)
       raise
     return path
+
+  def register_path(
+    self,
+    path: StorePath,
+    references: frozenset[StorePath],
+    *,
+    deriver: StorePath | None = None,
+    ultimate: bool = True,
+    allow_self_references: bool = False,
+  ) -> PathInfo:
+    '''Register one existing store object produced by a build.'''
+    return self.register_paths(
+      [(path, references)],
+      deriver=deriver,
+      ultimate=ultimate,
+      allow_self_references=allow_self_references,
+    )[0]
+
+  def register_paths(
+    self,
+    outputs: Iterable[tuple[StorePath, frozenset[StorePath]]],
+    *,
+    deriver: StorePath | None = None,
+    ultimate: bool = True,
+    allow_self_references: bool = False,
+  ) -> tuple[PathInfo, ...]:
+    '''Register existing build outputs in one transaction.
+
+    References may name sibling outputs; rows are inserted before the
+    reference edges so that multi-output derivations work.  Input-addressed
+    build outputs may reference themselves; fixed outputs and copied sources
+    may not, because their path is derived from their content.
+    '''
+    entries = tuple(outputs)
+    if not entries:
+      raise StoreError('no outputs to register')
+    for path, _references in entries:
+      if path.store_dir != self.store_dir:
+        raise StoreError(f'output is in another store: {path}')
+      if self.is_valid_path(path):
+        raise StoreError(f'output is already registered: {path}')
+      final = Path(path.path)
+      if not final.exists() and not final.is_symlink():
+        raise StoreError(f'output is missing: {final}')
+
+    prepared: list[tuple[StorePath, Hash, int, frozenset[StorePath]]] = []
+    for path, references in entries:
+      nar = dump_path(Path(path.path))
+      prepared.append((path, sha256(nar), len(nar), references))
+      make_read_only(Path(path.path))
+
+    with self._db:
+      ids: dict[StorePath, int] = {}
+      for path, nar_hash, nar_size, _references in prepared:
+        cursor = self._db.execute(
+          '''INSERT INTO ValidPaths
+                   (path, hash, nar_hash, nar_size, deriver,
+                    registration_time, ultimate)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)''',
+          (
+            str(path),
+            path.hash_bytes.hex(),
+            nar_hash.render(),
+            nar_size,
+            str(deriver) if deriver is not None else None,
+            int(time.time()),
+            1 if ultimate else 0,
+          ),
+        )
+        row_id = cursor.lastrowid
+        if row_id is None:
+          raise StoreError('could not register output')
+        ids[path] = row_id
+      for path, _nar_hash, _nar_size, references in prepared:
+        for reference in references:
+          if reference == path:
+            if not allow_self_references:
+              raise StoreError(
+                'self-reference detected; hash rewriting is not implemented yet'
+              )
+          row = self._db.execute(
+            'SELECT id FROM ValidPaths WHERE path = ?', (str(reference),)
+          ).fetchone()
+          if row is None:
+            raise UnknownReference(f'unknown reference: {reference}')
+          self._db.execute(
+            'INSERT OR IGNORE INTO Refs (referrer, reference) VALUES (?, ?)',
+            (ids[path], int(row['id'])),
+          )
+
+    infos: list[PathInfo] = []
+    for path, _nar_hash, _nar_size, _references in prepared:
+      info = self.query_path_info(path)
+      if info is None:
+        raise StoreError(f'output disappeared while registering: {path}')
+      infos.append(info)
+    return tuple(infos)
 
   def references(self, path: StorePath) -> frozenset[StorePath]:
     '''Return the direct references of ``path``.'''

@@ -70,3 +70,8 @@ layers = ["sods.store", "sods.core"]
 name = "Drv sits on store and core"
 type = "layers"
 layers = ["sods.drv", "sods.store", "sods.core"]
+
+[[tool.importlinter.contracts]]
+name = "Engine sits on drv and store"
+type = "layers"
+layers = ["sods.engine", "sods.drv", "sods.store", "sods.core"]

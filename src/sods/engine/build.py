@@ -1,0 +1,224 @@
+'''The build runner: inputs, sandbox, outputs, registration, --check.'''
+
+from __future__ import annotations
+
+import os
+import tempfile
+import time
+from pathlib import Path
+from uuid import uuid4
+
+from sods.core.hashing import sha256
+from sods.core.storepath import StorePath
+from sods.core.values import Map, record
+from sods.drv.derivation import Derivation
+from sods.drv.graph import DerivationGraph
+from sods.drv.output import OutputKind
+from sods.engine.errors import BuildError
+from sods.engine.sandbox import Sandbox, SandboxSpec
+from sods.store.layout import log_dir as default_log_dir
+from sods.store.nar import dump_path, remove_path
+from sods.store.refs import scan_references
+from sods.store.store import Store
+
+
+@record
+class BuildResult:
+  '''The outcome of building one derivation.'''
+
+  drv_path: StorePath
+  outputs: Map[str, StorePath]
+  log_path: Path | None
+  built: bool
+  duration: float
+
+
+class BuildEngine:
+  '''Build derivations through a store and a sandbox.'''
+
+  def __init__(
+    self,
+    store: Store,
+    graph: DerivationGraph,
+    sandbox: Sandbox,
+    *,
+    log_dir: Path | None = None,
+    build_root: Path | None = None,
+  ) -> None:
+    self.store = store
+    self.graph = graph
+    self.sandbox = sandbox
+    self.log_dir = Path(log_dir) if log_dir is not None else default_log_dir()
+    self.build_root = Path(build_root) if build_root is not None else None
+    self._building: set[StorePath] = set()
+
+  def build(self, derivation: Derivation, *, check: bool = False) -> BuildResult:
+    '''Build ``derivation`` and return its output paths.
+
+    Inputs are built first.  An already-valid derivation is a no-op unless
+    ``check=True``, in which case it is rebuilt in the sandbox and compared
+    with the registered NAR hashes without changing the store.
+    '''
+    drv_path = self.graph.add(derivation)
+    if derivation.impure_host_toolchain and derivation.substitutable:
+      raise BuildError(
+        f'{derivation.name}: impure host-toolchain builds must be non-substitutable'
+      )
+    if drv_path in self._building:
+      raise BuildError(f'build cycle at {drv_path}')
+    self._building.add(drv_path)
+    try:
+      self._build_inputs(derivation)
+      outputs = self.graph.output_paths(derivation)
+      valid = [self.store.is_valid_path(path) for path in outputs.values()]
+      if check:
+        if not all(valid):
+          raise BuildError(f'--check requires an existing build: {drv_path}')
+      elif all(valid):
+        return BuildResult(drv_path, outputs, None, False, 0.0)
+      elif any(valid):
+        raise BuildError(f'{derivation.name}: some outputs are valid and some are not')
+      return self._run(derivation, drv_path, outputs, check=check)
+    finally:
+      self._building.discard(drv_path)
+
+  def _build_inputs(self, derivation: Derivation) -> None:
+    for input_path in derivation.input_drvs:
+      input_derivation = self.graph.get(input_path)
+      if input_derivation is None:
+        raise BuildError(f'input derivation is not in the graph: {input_path}')
+      self.build(input_derivation, check=False)
+      for output_path in self.graph.output_paths(input_derivation).values():
+        if not self.store.is_valid_path(output_path):
+          raise BuildError(f'input output was not registered: {output_path}')
+    for source in derivation.input_srcs:
+      if not self.store.is_valid_path(source):
+        raise BuildError(f'input source is not valid: {source}')
+
+  def _run(
+    self,
+    derivation: Derivation,
+    drv_path: StorePath,
+    outputs: Map[str, StorePath],
+    *,
+    check: bool,
+  ) -> BuildResult:
+    build_dir = Path(
+      tempfile.mkdtemp(
+        prefix='sods-build-',
+        dir=str(self.build_root) if self.build_root is not None else None,
+      )
+    )
+    (build_dir / 'tmp').mkdir()
+    staging_root = Path(self.store.store_dir) / f'.sods-output-{uuid4().hex}'
+    staging_root.mkdir(parents=True)
+
+    staged: dict[str, Path] = {}
+    placeholders: list[Path] = []
+    renamed: list[Path] = []
+    log_path = self.log_dir / f'{drv_path.basename}.log'
+    started = time.monotonic()
+    try:
+      for name, path in outputs.items():
+        stage = staging_root / name
+        stage.mkdir()
+        staged[name] = stage
+        final = Path(path.path)
+        if check:
+          if not final.exists() and not final.is_symlink():
+            raise BuildError(f'output disappeared before check: {final}')
+        else:
+          if final.exists() or final.is_symlink():
+            raise BuildError(f'output path already exists: {final}')
+          final.mkdir()
+          placeholders.append(final)
+
+      env = {key: value.value for key, value in derivation.env.items()}
+      for name, path in outputs.items():
+        env[name] = str(path)
+      env.setdefault('SOURCE_DATE_EPOCH', '1')
+      env.setdefault('TZ', 'UTC')
+      env.setdefault('LC_ALL', 'C')
+      env.setdefault('LANG', 'C')
+      env['HOME'] = '/mnt'
+      env['TMPDIR'] = '/mnt/tmp'
+      env['NIX_BUILD_TOP'] = '/mnt'
+      env['NIX_STORE'] = self.store.store_dir
+      env['SODS_STORE'] = self.store.store_dir
+      env['PWD'] = '/mnt'
+      if derivation.impure_host_toolchain:
+        env.setdefault('PATH', '/usr/local/bin:/usr/bin:/bin')
+
+      spec = SandboxSpec(
+        build_dir=build_dir,
+        store_dir=self.store.store_dir,
+        host_toolchain=derivation.impure_host_toolchain,
+        output_mounts=tuple((staged[name], path) for name, path in outputs.items()),
+        env=Map(env.items()),
+        builder=derivation.builder.value,
+        args=tuple(argument.value for argument in derivation.args),
+        timeout=derivation.timeout,
+        work_dir='/mnt',
+      )
+      status = self.sandbox.run(spec, log_path)
+      if status != 0:
+        raise BuildError(
+          f'build of {derivation.name} failed with status {status}; ' f'log: {log_path}'
+        )
+
+      if check:
+        for name, path in outputs.items():
+          info = self.store.query_path_info(path)
+          if info is None:
+            raise BuildError(f'output is not registered: {path}')
+          nar = dump_path(staged[name])
+          if sha256(nar) != info.nar_hash or len(nar) != info.nar_size:
+            raise BuildError(f'check failed for {path}: output is not reproducible')
+        return BuildResult(
+          drv_path, outputs, log_path, True, time.monotonic() - started
+        )
+
+      for name, path in outputs.items():
+        final = Path(path.path)
+        final.rmdir()
+        placeholders.remove(final)
+        os.rename(staged[name], final)
+        renamed.append(final)
+
+      candidates = set(self.store.query_all_valid_paths()) | set(outputs.values())
+      references: dict[StorePath, frozenset[StorePath]] = {}
+      allow_self = all(
+        output.kind is OutputKind.INPUT_ADDRESSED for output in derivation.outputs
+      )
+      for name, path in outputs.items():
+        found = scan_references(Path(path.path), candidates)
+        if path in found and not allow_self:
+          raise BuildError(f'{derivation.name}: output {path} references itself')
+        if derivation.allowed_references is not None:
+          own_paths = set(outputs.values())
+          unexpected = (found - own_paths) - derivation.allowed_references
+          if unexpected:
+            names = ', '.join(sorted(str(reference) for reference in unexpected))
+            raise BuildError(
+              f'{derivation.name}: output references not allowed: {names}'
+            )
+        references[path] = found
+
+      self.store.register_paths(
+        [(path, references[path]) for path in outputs.values()],
+        deriver=drv_path,
+        allow_self_references=allow_self,
+      )
+      return BuildResult(drv_path, outputs, log_path, True, time.monotonic() - started)
+    except BaseException:
+      for path in renamed:
+        remove_path(path)
+      for placeholder in placeholders:
+        if placeholder.exists():
+          placeholder.rmdir()
+      raise
+    finally:
+      if staging_root.exists():
+        remove_path(staging_root)
+      if build_dir.exists():
+        remove_path(build_dir)

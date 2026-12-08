@@ -337,8 +337,10 @@ database against a different store is an error, not a silent partial view.
 `hash` is the 20-byte store-path hash; `nar_hash` is the NAR hash used for
 substitution. References are discovered by scanning raw output bytes for the
 32-character hash parts of known paths, then checked against
-`allowed_references`. Self-references are handled by hash rewriting in a later
-pass; the scan must be binary-safe and must not read text as UTF-8.
+`allowed_references`. Copied sources and fixed outputs reject self-references;
+input-addressed build outputs may record a self edge because their path comes
+from the derivation hash. The scan must be binary-safe and must not read text
+as UTF-8.
 
 ### NAR
 
@@ -381,9 +383,9 @@ same `NarHash`.
   path (`fixed:out:sha256:...`), which cannot carry references.
 - Registration is idempotent for an already-valid path. A path that exists on
   disk but is not registered raises `PathCollision`; it is never overwritten.
-- Self-references are detected and rejected in M1. Hash rewriting is a later
-  milestone; silently registering a self-referencing path would corrupt the
-  closure.
+- Copied sources and fixed outputs reject self-references. Input-addressed build
+  outputs may self-reference; the engine records a self edge because the path is
+  already determined by the derivation hash.
 - `verify` re-dumps every valid path and compares NAR hash and size with the
   database, and checks that every reference is valid.
 - `collect_garbage(roots, collect_all=False)` marks the closure of the roots and
@@ -416,33 +418,51 @@ everything”. `collect_all=True` (CLI: `--all`) is required for that, so a bare
 
 The build runner:
 
-1. creates a fresh build root containing only the derivation's inputs;
-2. mounts `/proc` and `/dev` (the minimum bwrap allows);
-3. scrubs the environment down to `env`, plus `SOURCE_DATE_EPOCH`, `TZ=UTC`,
-   `LC_ALL=C`, `PATH` for the builder, and `HOME` pointing into the build tree;
-4. runs the builder with cwd set to the unpacked source or a temp directory;
-5. captures the log;
-6. registers outputs, scans references, enforces `allowed_references`;
-7. optionally rebuilds in a fresh root (`--check`) and compares NAR hashes.
+1. recursively builds input derivations and checks that every input output and
+   source is valid;
+2. creates a host build directory and binds it at `/mnt` inside the sandbox.
+   The path is deliberately constant: GCC embeds the compilation directory in
+   debug info, and a random build path makes outputs irreproducible;
+3. stages outputs in `<store>/.sods-output-<uuid>/<name>` and binds each staging
+   directory over its final store path. The final path must exist as a
+   placeholder before bubblewrap can mount over it;
+4. runs the builder under bubblewrap with `--unshare-all`, `--die-with-parent`,
+   `/proc`, `/dev`, a cleared environment, and an explicit `--setenv` for each
+   variable;
+5. sets the derivation environment, output variables, `SOURCE_DATE_EPOCH=1`,
+   `TZ=UTC`, `LC_ALL=C`, `LANG=C`, `HOME=/mnt`, `TMPDIR=/mnt/tmp`,
+   `NIX_BUILD_TOP=/mnt`, `PWD=/mnt`, and a host `PATH` only for the host bridge;
+6. captures the log and fails the build on a non-zero status;
+7. renames staged outputs into place, scans references, enforces
+   `allowed_references`, and registers all outputs in one transaction;
+8. for `--check`, rebuilds into staging mounted over the existing outputs and
+   compares NAR hash and size without registering anything.
 
-Sandbox implementations, in order:
+Input-addressed build outputs may reference themselves: their path comes from
+the derivation hash, not from their content, so no hash rewriting is needed.
+Copied sources and fixed outputs still reject self-references. Multi-output
+registration is transactional, so sibling output references work.
 
-- `BwrapSandbox` — bubblewrap (`--unshare-all`, `--die-with-parent`,
-  `--bind`/`--ro-bind`); portable enough to start immediately.
-- `NamespaceSandbox` — raw user/mount/PID namespaces, for environments without
-  bwrap.
-- `NullSandbox` — only with an explicit warning and `pure=False` derivations.
+Sandbox implementations:
 
-Network is available only to fixed-output derivations. Everything else gets
-`--unshare-net`.
+- `BwrapSandbox` — implemented. A host-toolchain bridge runs with
+  `--ro-bind / /`; everything else gets the store read-only.
+- `NamespaceSandbox` — future, for systems without bubblewrap.
+- `NullSandbox` — explicitly unsupported; it refuses to build rather than
+  pretending to be a sandbox.
 
-### The host-toolchain bridge
+Network is unshared for every current build. Substitute fetching will get its
+own fixed-output path in M5.
 
-M3 needs to build before a bootstrap seed exists. A derivation may declare an
-`impure_host_toolchain` input. It appears in the `.drv`, the derivation is
-marked `pure=False, substitutable=False`, and the engine refuses to export it.
-This is a deliberate, visible impurity to validate the engine early. It is
-removed in M6 when the bootstrap chain exists.
+### Known M3 limits
+
+- The host bridge exposes the host root read-only, so a build can read every
+  store path, not just its declared inputs. `impure_host_toolchain` requires
+  `substitutable=False`; the engine enforces that.
+- Outputs are staged as directories. File outputs need a placeholder of the
+  right type and are deferred to M6.
+- `--check` compares NAR hashes and sizes, not reference sets.
+- There is no build-user separation, cgroup limit, or remote builder yet.
 
 ---
 
@@ -660,7 +680,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 
 ## 18. Status
 
-**M2 complete.** Implemented and tested:
+**M3 complete.** Implemented and tested:
 
 - Nix base32 encode/decode with canonical-bit checks
 - `Hash` with hex, base32, and SRI renderings; XOR-fold compression
@@ -671,15 +691,19 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - SQLite schema, `LocalStore`, reference scanning, closure, `verify`, GC
 - `Derivation`, `Output`, `DerivationGraph`, hash modulo, canonical `.drv` I/O
 - context coverage, unknown-input, and output-name validation
-- `sods hash`, `sods store …`, `sods drv show/path/hash`
+- `BuildEngine`, `BwrapSandbox`, staged outputs, log capture, reference and
+  `allowed_references` enforcement, transactional output registration
+- `--check` rebuilds with NAR comparison
+- host-toolchain bridge with impure/substitutable validation
+- self-references for input-addressed build outputs
+- `sods hash`, `sods store …`, `sods drv …`, `sods build FILE.drv`
 - C0 source fixtures for `hello`, `zlib`, `sqlite`, `python-attrs`
 - import-linter layer contracts and the core purity audit
-- external oracles: the `cache.nixos.org` store path and NAR, the real Guix
-  source hashes, and the NAR hash of the `python-attrs` checkout
-- `tools/guix_snapshot.py --check` verifies all four `.scm` snapshots against
-  the pinned Guix commit
+- external oracles: `cache.nixos.org` store paths and NARs, real Guix source
+  hashes, the `python-attrs` checkout NAR, and a full GNU hello build
+- `tools/guix_snapshot.py --check` verifies all four `.scm` snapshots
 
-163 tests pass, 6 network tests pass when selected, basedpyright reports 0
-errors, and all three import-linter contracts are kept.
+173 tests pass, 7 network tests pass when selected, basedpyright reports 0
+errors, and the import-linter contracts are kept.
 
-Next: M3, the build engine with the host-toolchain bridge.
+Next: M4, package records and the build-system layer.

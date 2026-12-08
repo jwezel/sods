@@ -88,20 +88,24 @@ hashes.
 
 ## M3 — Build engine
 
-- [ ] `BwrapSandbox`; `NullSandbox` with a loud warning
-- [ ] build root assembly, `/proc` and `/dev`, clean environment
-- [ ] log capture, `SOURCE_DATE_EPOCH`, `TZ`, `LC_ALL`, umask
-- [ ] output registration, reference scan, `allowed_references`
-- [ ] `--check` rebuild and NAR-hash comparison
-- [ ] host-toolchain bridge: `impure_host_toolchain`, `pure=False`,
-      `substitutable=False`
-- [ ] `sods build hello`
+**Status: complete.**
 
-**Exit:** `hello` builds and runs under bwrap; two builds give identical NAR
-hashes; an impurity attempt is rejected by the derivation constructor.
+- [x] `BwrapSandbox`; `NullSandbox` refuses rather than faking a sandbox
+- [x] build root assembly, `/proc` and `/dev`, clean environment
+- [x] log capture, `SOURCE_DATE_EPOCH`, `TZ`, `LC_ALL`, umask
+- [x] output registration, reference scan, `allowed_references`
+- [x] `--check` rebuild and NAR-hash comparison
+- [x] host-toolchain bridge: `impure_host_toolchain`, `substitutable=False`
+- [x] `sods build FILE.drv`
+- [x] full GNU hello build and run in the network test
 
-**Notes:** the host bridge is temporary. It must never be exportable or
-substitutable.
+**Exit met:** GNU hello builds and runs under bubblewrap; `--check` produces the
+same NAR; an impure derivation marked substitutable is rejected.
+
+**Notes:** the host bridge is temporary. It exposes the host root read-only and
+must never be exportable or substitutable. The deterministic sandbox workdir
+`/mnt` is required for reproducible debug info. File outputs and a minimal
+input-only root are M6.
 
 ---
 
