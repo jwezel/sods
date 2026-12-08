@@ -18,12 +18,8 @@ PACKAGES: dict[str, Package] = {
   'sqlite': sqlite,
   'python-attrs': python_attrs,
 }
-EXPECTED_PHASES = {
-  'hello': ('unpack', 'configure', 'build', 'check', 'install'),
-  'zlib': ('unpack', 'configure', 'build', 'check', 'install'),
-  'sqlite': ('unpack', 'configure', 'build', 'check', 'install'),
-  'python-attrs': ('unpack', 'build'),
-}
+GNU_PACKAGES = ('hello', 'zlib', 'sqlite')
+PYPROJECT_PHASES = ('unpack', 'build')
 
 
 def fixture(name: str) -> dict[str, Any]:
@@ -42,10 +38,19 @@ def test_c0_metadata_matches_the_guix_fixture(name: str) -> None:
   assert package.impure_host_toolchain is True
 
 
-@pytest.mark.parametrize('name', sorted(PACKAGES))
-def test_c1_phase_names_are_the_expected_contract(name: str) -> None:
+@pytest.mark.parametrize('name', GNU_PACKAGES)
+def test_c1_gnu_phases_are_an_ordered_subset_of_guix(name: str) -> None:
   package = PACKAGES[name]
-  assert package.effective_phases.names() == EXPECTED_PHASES[name]
+  guix = tuple(
+    json.loads((FIXTURES / 'gnu-phases.json').read_text(encoding='utf-8'))['phases']
+  )
+  ours = package.effective_phases.names()
+  assert set(ours) <= set(guix)
+  assert ours == tuple(phase for phase in guix if phase in set(ours))
+
+
+def test_c1_pyproject_phases_are_the_expected_contract() -> None:
+  assert python_attrs.effective_phases.names() == PYPROJECT_PHASES
 
 
 def test_sqlite_configure_flags_match_the_transcription() -> None:

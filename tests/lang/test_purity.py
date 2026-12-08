@@ -14,9 +14,12 @@ def test_the_policy_reports_impure_code(tmp_path: Path) -> None:
   source.write_text(
     'import os\n'
     'import subprocess\n'
+    'import sys\n'
+    'from sods.engine import BuildEngine\n'
     'def f():\n'
-    '    open("/etc/passwd").read()\n'
+    '    open("/etc/passwd").read_text()\n'
     '    exec("x = 1")\n'
+    '    value.read_text()\n'
     '    return id(object()), hash("x")\n',
     encoding='utf-8',
   )
@@ -24,8 +27,11 @@ def test_the_policy_reports_impure_code(tmp_path: Path) -> None:
   messages = {violation.message for violation in violations}
   assert 'forbidden import: os' in messages
   assert 'forbidden import: subprocess' in messages
+  assert 'forbidden import: sys' in messages
+  assert 'forbidden import: sods.engine' in messages
   assert 'forbidden call: open' in messages
   assert 'forbidden call: exec' in messages
+  assert 'forbidden call: read_text' in messages
   assert 'forbidden call: id' in messages
   assert 'forbidden call: hash' in messages
 

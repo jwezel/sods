@@ -177,18 +177,23 @@ topic; append rather than rewrite.
 - `sods build hello` resolves the package, fetches the source, plans, builds,
   and writes the `.drv`.
 - `Package.impure_host_toolchain` defaults to **False**. M4 conversions opt in
-  explicitly. `PackagePlan` rejects a pure package with the message that a pure
-  build needs an explicit store builder; silently using the host `/bin/sh`
-  would invert the purity law.
+  explicitly. `PackagePlan` rejects a pure package with “pure builds are not
+  implemented yet”; the builder model arrives with the bootstrap in M6.
+- `tools/convert.py` emits `impure_host_toolchain=True` in its skeleton, so a
+  generated package is actually buildable through the M4 host bridge.
 - Origins are **reference-free**. `ensure_origin` passes
   `references=frozenset()` for recursive adds so the path matches the origin's
   computed path; a source tree containing a valid store path fails loudly as
   `OriginError: cannot add source: unregistered reference(s)`.
-- URL, git-clone, hash-mismatch, and add-source failures are wrapped as
-  `OriginError`. `sods build python-attrs` now reports `sods: …` instead of a
-  `CalledProcessError` traceback.
-- C1 is a phase-name/flag contract, not full Guix `%standard-phases` parity;
-  zlib/sqlite reduced outputs and sqlite's readline input are documented gaps.
+- URL, git-clone, hash-mismatch, read-source, and add-source failures are
+  wrapped as `OriginError`. `sods build python-attrs` reports `sods: …` rather
+  than a Python traceback.
+- The purity gate also bans `sys`, `importlib`, `builtins`, `ctypes`, `gc`,
+  imports of `sods.engine`/`store`/`lang`/`cli`/`daemon`, and IO-shaped
+  attribute calls such as `read_text`, `write_bytes`, `urlopen`, and `run`.
+- C1 now pins the actual Guix `%standard-phases` list: our GNU phase names must
+  be an ordered subset of it. zlib/sqlite still reduce Guix's `out`/`static`
+  outputs, and sqlite's readline input remains unrepresented.
 - The purity AST gate scans `sods/pkgs/packages` only; the framework modules may
   import `pathlib` for type annotations.
 - `Package` canonicalises deterministically across `PYTHONHASHSEED`; the

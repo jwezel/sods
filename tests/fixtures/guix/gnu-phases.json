@@ -1,0 +1,29 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "source": "guix/build/gnu-build-system.scm",
+  "phases": [
+    "separate-from-pid1",
+    "set-SOURCE-DATE-EPOCH",
+    "set-paths",
+    "install-locale",
+    "unpack",
+    "bootstrap",
+    "patch-usr-bin-file",
+    "patch-source-shebangs",
+    "configure",
+    "patch-generated-file-shebangs",
+    "build",
+    "check",
+    "install",
+    "patch-shebangs",
+    "strip",
+    "validate-runpath",
+    "validate-documentation-location",
+    "delete-info-dir-file",
+    "patch-dot-desktop-files",
+    "make-dynamic-linker-cache",
+    "install-license-files",
+    "reset-gzip-timestamps",
+    "compress-documentation"
+  ]
+}

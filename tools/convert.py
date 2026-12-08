@@ -23,7 +23,6 @@ BUILD_SYSTEMS = {
 }
 
 SYSTEM_IMPORTS = (
-  'from sods.core.hashing import Hash\n'
   'from sods.pkgs.buildsystems import {build_system}\n'
   'from sods.pkgs.origin import origin\n'
   'from sods.pkgs.package import package\n'
@@ -67,6 +66,7 @@ def skeleton(package: str) -> str:
   return (
     imports + '\n' + f'package_value = package(\n{common}{origin}'
     f'  build_system={build_system},\n'
+    f'  impure_host_toolchain=True,\n'
     f"  synopsis='TODO',\n"
     f"  license='TODO',\n"
     ')\n'

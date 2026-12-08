@@ -123,8 +123,8 @@ input-only root are M6.
 - [x] AST purity policy for `sods/pkgs/packages`
 - [x] hash-seed sweep over the package set
 - [x] `tools/convert.py`: Guix fixture → Python skeleton
-- [x] phase-name/flag C1 contract for the four packages (full Guix phase
-      parity deferred)
+- [x] phase-name/flag C1 contract against the pinned Guix `%standard-phases`
+      list (ordered subset; full parity deferred)
 - [x] `hello`, `zlib`, `sqlite` pass C0–C3s
 - [ ] `python-attrs` C3s (needs a host Python with pip/build backends; C0/C1
       pass)

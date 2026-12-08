@@ -77,11 +77,14 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
     else:
       raise OriginError(f'{origin.name}: unsupported method {origin.method}')
 
-    actual = (
-      sha256(dump_path(source))
-      if origin.recursive
-      else sha256(Path(source).read_bytes())
-    )
+    try:
+      actual = (
+        sha256(dump_path(source))
+        if origin.recursive
+        else sha256(Path(source).read_bytes())
+      )
+    except (OSError, ValueError) as error:
+      raise OriginError(f'{origin.name}: cannot read source: {error}') from error
     if actual != origin.sha256:
       raise OriginError(
         f'{origin.name}: hash mismatch: got {actual.base32()}, '
@@ -94,7 +97,7 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
         recursive=origin.recursive,
         references=frozenset() if origin.recursive else None,
       )
-    except (StoreError, OSError) as error:
+    except (StoreError, OSError, ValueError) as error:
       raise OriginError(f'{origin.name}: cannot add source: {error}') from error
     if added != path:
       raise OriginError(f'{origin.name}: store path {added} is not {path}')
@@ -169,7 +172,7 @@ class PackagePlan:
       return cached
     if not package.impure_host_toolchain:
       raise PackageError(
-        f'{package.store_name}: pure builds need an explicit store builder; '
+        f'{package.store_name}: pure builds are not implemented yet; '
         'set impure_host_toolchain=True for the M4 host bridge'
       )
     if package.store_name in self._visiting:

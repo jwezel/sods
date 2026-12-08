@@ -301,8 +301,9 @@ memoisation of `hash` and `output_paths`. `write_drv` closes the loop by
 registering the `.drv` text through a store and checking that the store's text
 path equals the graph's computed path.
 
-C1 comparison (phase lists and configure flags) waits for the build-system
-layer in M4; the source metadata C0 comparison is already covered.
+C1 is implemented in M4: the GNU phase names must be an ordered subset of the
+pinned Guix `%standard-phases` list, and transcribed configure/make flags are
+checked. The source metadata C0 comparison is already covered.
 
 ---
 
@@ -562,16 +563,17 @@ capability-bearing edge that talks to the store and the network.
 ### Purity and hash-seed checks
 
 `check_package_modules()` parses every package definition module and rejects
-forbidden imports and calls (`os`, `subprocess`, `urllib`, `open`, `exec`,
-`eval`, `id`, `hash`, ...).  A hash-seed test imports the package set under
-several `PYTHONHASHSEED` values and compares its canonical bytes.
+forbidden imports and calls (`os`, `subprocess`, `urllib`, `sys`, `importlib`,
+`open`, `exec`, `eval`, `id`, `hash`, IO-shaped attribute calls, and imports of
+the store/engine/language layers).  A hash-seed test imports the package set
+under several `PYTHONHASHSEED` values and compares its canonical bytes.
 
 ### Not yet
 
 - `fix` / `rec_scope` and recursive package sets.
 - `Substitute`, `PatchShebang`, `Mkdir`, and `Chdir` steps.
-- Full Guix `%standard-phases` parity; C1 currently covers build-system choice,
-  phase-name contracts, and transcribed flags.
+- Full Guix `%standard-phases` parity; C1 checks an ordered subset plus
+  transcribed flags, not every Guix phase implementation.
 - Version constraints and virtual packages.
 
 
@@ -733,7 +735,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods build hello` and `sods build FILE.drv`, both with `--check`
 - `tools/guix_snapshot.py` and `tools/convert.py`
 
-210 tests pass, 10 network tests pass when selected, basedpyright reports 0
+212 tests pass, 10 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `fix`/`rec_scope`, the remaining step types, full Guix phase parity,
