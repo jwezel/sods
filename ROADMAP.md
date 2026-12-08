@@ -57,21 +57,26 @@ only needed for end-to-end runs. `add_text_to_store` trusts explicit references;
 
 ---
 
-## M2 — Derivations and conformance harness
+## M2 — Derivations and C0 fixtures
 
-- [ ] `Derivation`, `Output`, `FixedOutput`, `Program`, `Step`
-- [ ] output path derivation for `out` and named outputs
-- [ ] derivation hashing, including the fixed-output blanking rule
-- [ ] canonical `.drv` write/read, round-trip, stable bytes
-- [ ] context coverage check: every `Text` reference appears in the inputs
-- [ ] `sods drv show / hash`
-- [ ] `tools/guix_snapshot.py`: pinned Codeberg fetch → JSON fixtures
-- [ ] `tools/convert.py`: fixture → Python skeleton
-- [ ] C0/C1 checker for `hello`, `zlib`, `sqlite`, `python-attrs`
-- [ ] pinned copy of Guix's `gnu-build-system.scm` phase list
+**Status: complete (C1 deferred to M4).**
 
-**Exit:** `hello`, `zlib`, `sqlite`, and `python-attrs` pass C0 and C1 without
-building anything. The same derivation built by two code paths has one hash.
+- [x] `Derivation` and `Output` (input-addressed and fixed)
+- [x] output path derivation for `out` and named outputs
+- [x] derivation hashing, including the fixed-output blanking rule
+- [x] canonical `.drv` write/read, round-trip, stable bytes
+- [x] context coverage check: every `Text` reference appears in the inputs
+- [x] `sods drv show / path / hash`
+- [x] `tools/guix_snapshot.py`: pinned Codeberg fetch → `.scm` snapshots
+- [x] C0 source fixtures for `hello`, `zlib`, `sqlite`, `python-attrs`
+- [x] C0 network tests against the real upstream sources
+- [ ] `tools/convert.py` and the C1 checker (moved to M4)
+- [ ] pinned copy of Guix's `gnu-build-system.scm` phase list (M4)
+
+**Exit met:** the four packages pass C0 without building anything; the same
+derivation built by two code paths has one hash and one set of paths; the hash
+is independent of the store directory; input derivation paths are replaced by
+hashes.
 
 ---
 
@@ -104,6 +109,9 @@ substitutable.
 - [ ] `override`, `override_attrs`, `call_package`, `fix`/`rec_scope`
 - [ ] AST purity policy for `sods.pkgs.*`
 - [ ] hash-seed sweep over the package set
+- [ ] `tools/convert.py`: Guix fixture → Python skeleton
+- [ ] pinned copy of Guix's `gnu-build-system.scm` phase list
+- [ ] C1 checker: phase order and configure flags for the four packages
 - [ ] convert `hello`, `zlib`, `sqlite`, `python-attrs` to C3s
 - [ ] `sods verify <package>`
 
@@ -170,7 +178,7 @@ and the first `operating-system` value produces a bootable image.
 
 ## Immediate next actions
 
-1. `Derivation`, `Output`, and the context-coverage check.
-2. Derivation hashing, including the fixed-output blanking rule.
-3. Canonical `.drv` write/read.
-4. The Guix snapshot tool and the C0/C1 checker for the starter set.
+1. `Store`-backed build runner with a fresh build root.
+2. `BwrapSandbox` and the `impure_host_toolchain` bridge.
+3. Build GNU hello end to end; compare two builds.
+4. `--check` mode and log capture.

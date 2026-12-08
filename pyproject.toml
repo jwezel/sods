@@ -65,3 +65,8 @@ forbidden_modules = [
 name = "Store sits on core"
 type = "layers"
 layers = ["sods.store", "sods.core"]
+
+[[tool.importlinter.contracts]]
+name = "Drv sits on store and core"
+type = "layers"
+layers = ["sods.drv", "sods.store", "sods.core"]

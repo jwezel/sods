@@ -1,0 +1,21 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "zlib",
+  "name": "zlib",
+  "version": "1.3.1",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": [
+      "http://zlib.net/zlib-1.3.1.tar.gz",
+      "mirror://sourceforge/libpng/zlib/1.3.1/zlib-1.3.1.tar.gz"
+    ],
+    "fetch_url": "https://zlib.net/fossils/zlib-1.3.1.tar.gz",
+    "sha256_base32": "08yzf8xz0q7vxs8mnn74xmpxsrs6wy0aan55lpmpriysvyvv54ws",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out", "static"],
+  "inputs": [],
+  "native_inputs": [],
+  "note": "The original zlib.net URI currently returns 404; the fossils URL is the same tarball and matches Guix's declared hash."
+}

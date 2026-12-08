@@ -17,12 +17,42 @@ topic; append rather than rewrite.
   `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - GNU hello is in `gnu/packages/base.scm`, not `hello.scm`. Version 2.12.3,
   source sha256 `183a6rxnhixiyykd7qis0y9g9cfqhpkk872a245y3zl28can0pqd`.
+- zlib 1.3.1 is in `gnu/packages/compression.scm`; the Guix URIs
+  (`http://zlib.net/zlib-1.3.1.tar.gz` and the SourceForge mirror) currently
+  404. `https://zlib.net/fossils/zlib-1.3.1.tar.gz` is the same tarball and
+  matches the declared hash `08yzf8xz…`.
+- sqlite 3.39.3 is in `gnu/packages/sqlite.scm`. The URI is produced by
+  `(sqlite-uri version 2022)`, which transforms `3.39.3` into `3390300` and
+  yields `https://sqlite.org/2022/sqlite-autoconf-3390300.tar.gz`. The declared
+  hash `1f922kq1…` matches.
+- `python-attrs` 26.1.0 uses `git-fetch`. Its hash is a recursive NAR hash of
+  the checkout without `.git`: `17gagrqb…`, NAR size `2051624`. Cloning the
+  26.1.0 tag, removing `.git`, and NAR-hashing the tree reproduces both.
 - Guix fetches sources client-side from fixed-output derivations, so a build
   farm's substitute cache may not publish the source store path. A 404 from
   bordeaux for a source path is not evidence that the path is wrong.
+- `tools/guix_snapshot.py --check` re-fetches the pinned `define-public` forms
+  from Codeberg and verifies all four `.scm` fixtures.
 
 ## Nix store paths
 
+- The derivation hash is computed over a **hash form**, not over the `.drv`
+  text: input-addressed output paths are masked (empty string) and each input
+  derivation is replaced by its own hash instead of its `.drv` store path. That
+  makes the hash independent of the store directory. A test builds the same
+  dependency graph under `/sods/store` and `/elsewhere/store` and asserts equal
+  hashes, different output paths.
+- Fixed-output derivations include their content-addressed output path in the
+  hash; input-addressed derivations mask theirs. Policy fields (`substitutable`,
+  `timeout`, `cores`, `local-build`, `sandbox`) are excluded from the hash but
+  included in the full `.drv` form, so changing them changes the `.drv` path,
+  not the output paths.
+- The `.drv` full form loses `Text` context on read: strings are stored without
+  the context set, exactly as in Nix. The context is recoverable from
+  `inputDrvs`/`inputSrcs`, not from the strings. Canonical serialisation ignores
+  context anyway, so re-serialising a read derivation yields the same bytes.
+- Self-references are rejected in `DerivationGraph.add`; hash rewriting is still
+  future work.
 - The NAR format uses an **8-byte little-endian length**, not an ASCII length
   followed by a newline. The first bytes of a NAR are
   `0d 00 00 00 00 00 00 00` then `nix-archive-1` then three zero padding bytes.

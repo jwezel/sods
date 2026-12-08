@@ -1,0 +1,18 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "sqlite",
+  "name": "sqlite",
+  "version": "3.39.3",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "https://sqlite.org/2022/sqlite-autoconf-3390300.tar.gz",
+    "fetch_url": "https://sqlite.org/2022/sqlite-autoconf-3390300.tar.gz",
+    "sha256_base32": "1f922kq16g7f4h3gpzim78lvrp5xw9nvlvqw97s2qgxyh8qgns3q",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out", "static"],
+  "inputs": ["readline"],
+  "native_inputs": [],
+  "patches": ["sqlite-hurd.patch"]
+}

@@ -5,11 +5,13 @@
   "version": "2.12.3",
   "source": {
     "method": "url-fetch",
-    "url": "mirror://gnu/hello/hello-2.12.3.tar.gz",
-    "sha256_base32": "183a6rxnhixiyykd7qis0y9g9cfqhpkk872a245y3zl28can0pqd"
+    "guix_uri": "mirror://gnu/hello/hello-2.12.3.tar.gz",
+    "fetch_url": "https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz",
+    "sha256_base32": "183a6rxnhixiyykd7qis0y9g9cfqhpkk872a245y3zl28can0pqd",
+    "recursive": false
   },
   "build_system": "gnu-build-system",
+  "outputs": ["out"],
   "inputs": [],
-  "native_inputs": [],
-  "note": "Transcribed from tests/fixtures/guix/hello.scm. The source hash is the contract; C0 parity fails if it ever diverges."
+  "native_inputs": []
 }

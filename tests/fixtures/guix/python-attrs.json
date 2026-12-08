@@ -1,0 +1,26 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "python-attrs",
+  "name": "python-attrs",
+  "version": "26.1.0",
+  "source": {
+    "method": "git-fetch",
+    "guix_uri": "https://github.com/python-attrs/attrs/",
+    "fetch_url": "https://github.com/python-attrs/attrs.git",
+    "commit": "26.1.0",
+    "sha256_base32": "17gagrqbg4fg7prpsqx746frfzcml13lnzqjjsah0jqc5qxd8yaf",
+    "recursive": true,
+    "nar_size": 2051624
+  },
+  "build_system": "pyproject-build-system",
+  "outputs": ["out"],
+  "inputs": [],
+  "native_inputs": [
+    "python-hatch-fancy-pypi-readme",
+    "python-hatch-vcs",
+    "python-hatchling",
+    "python-hypothesis",
+    "python-pytest"
+  ],
+  "note": "The hash is the recursive NAR hash of the checkout without .git."
+}

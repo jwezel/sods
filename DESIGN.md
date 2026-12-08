@@ -227,42 +227,64 @@ errors.
 
 ## 7. Derivations (M2)
 
-Nix's ATerm shape plus Guix's extensions:
-
 ```python
 Derivation(
     name: str,
     system: str,
-    builder: Program,                     # path + argv template
-    args: tuple[Text, ...],
-    env: Map[Text, Text],
-    outputs: tuple[Output, ...],
-    input_drvs: Map[StorePath, frozenset[str]],   # drv → needed outputs
-    input_srcs: frozenset[StorePath],
-    fixed_output: FixedOutput | None,
-    allowed_references: frozenset[StorePath] | None,
+    builder: Text,
+    args: tuple[Text, ...] = (),
+    env: Map[str, Text] = Map(),
+    outputs: tuple[Output, ...] = (Output("out"),),
+    input_drvs: Map[StorePath, frozenset[str]] = Map(),   # drv → needed outputs
+    input_srcs: frozenset[StorePath] = frozenset(),
+    allowed_references: frozenset[StorePath] | None = None,
     substitutable: bool = True,
-    sandbox: SandboxPolicy,
-    timeout: int | None,
-    cores: int | None,
+    timeout: int | None = None,
+    cores: int | None = None,
     local_build: bool = False,
+    sandbox: bool = True,
+    impure_host_toolchain: bool = False,
 )
 ```
 
-`Output` is one of:
+`Output` has a name, an `OutputKind`, an optional content hash, and a
+`recursive` flag:
 
-- `InputAddressed(path)` — path computed from the derivation hash
-- `Fixed(hash)` — path computed from the declared content hash
-- `ContentAddressed` — deferred (see ROADMAP)
+- `InputAddressed` — path computed from the derivation hash
+- `Fixed(hash)` — path computed from the declared content hash; exactly one
+  output, named `out`
+- `ContentAddressed` — reserved, rejected for now
 
-The canonical `.drv` lives on disk as canonical text. SQLite indexes it for
-queries. The hash is SHA-256 over that text, with the fixed-output path blanked
-when applicable.
+`DerivationGraph` computes everything that depends on other derivations:
 
-Derivation construction enforces the context rule: every `StorePath` mentioned
-by any `Text` in the environment, args, or builder must appear in
-`input_drvs`/`input_srcs`. This is the Python equivalent of Nix's string context
-and it is checked at construction, not at build time.
+- `hash(drv)` serialises the hash form: input-addressed output paths are
+  masked, and each input derivation is identified by its own hash rather than
+  by its `.drv` store path. This is Nix's hash-modulo idea in SODS's canonical
+  form, and it makes the hash independent of the store directory.
+- `output_paths(drv)` uses the hash for input-addressed outputs, and the
+  declared content hash for fixed outputs.
+- `drv_path(drv)` hashes the full form and derives a `text` path named
+  `<name>.drv`, with input drv paths and sources as references.
+- `add(drv)` requires all inputs to be registered, validates requested output
+  names, and enforces the context rule: every store path mentioned by a `Text`
+  must be an input source or an output of an input derivation. A mention of
+  the derivation's own output is rejected until hash rewriting exists.
+
+The `.drv` full form includes the policy fields (`substitutable`, `timeout`,
+`cores`, `local-build`, `sandbox`, `impure-host-toolchain`). The hash form
+includes only the build-relevant fields plus `impure-host-toolchain`; policy
+changes alter the `.drv` path but not the output paths. `read_drv` parses the
+full form; string context is not serialised, so a derivation read back has
+empty `Text` contexts. That is the same information loss as a Nix `.drv`: the
+context is recoverable from `inputDrvs`/`inputSrcs`, not from the strings.
+
+The derivation hash and output paths are values, so the graph is a pure
+memoisation of `hash` and `output_paths`. `write_drv` closes the loop by
+registering the `.drv` text through a store and checking that the store's text
+path equals the graph's computed path.
+
+C1 comparison (phase lists and configure flags) waits for the build-system
+layer in M4; the source metadata C0 comparison is already covered.
 
 ---
 
@@ -610,7 +632,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 
 ## 18. Status
 
-**M1 complete.** Implemented and tested:
+**M2 complete.** Implemented and tested:
 
 - Nix base32 encode/decode with canonical-bit checks
 - `Hash` with hex, base32, and SRI renderings; XOR-fold compression
@@ -619,13 +641,17 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `Text` with store-path context, `Map`, `Lazy`, frozen records
 - byte-exact NAR writer/reader with round-trip and read-only restoration
 - SQLite schema, `LocalStore`, reference scanning, closure, `verify`, GC
-- `sods hash` and `sods store add/add-text/query/paths/verify/gc`
+- `Derivation`, `Output`, `DerivationGraph`, hash modulo, canonical `.drv` I/O
+- context coverage, unknown-input, and output-name validation
+- `sods hash`, `sods store …`, `sods drv show/path/hash`
+- C0 source fixtures for `hello`, `zlib`, `sqlite`, `python-attrs`
 - import-linter layer contracts and the core purity audit
-- two external oracles: the `cache.nixos.org` store path and the
-  byte-identical NAR that `cache.nixos.org` serves for GNU hello
-- `sods hash` reproduces Guix's declared hello 2.12.3 source hash
+- external oracles: the `cache.nixos.org` store path and NAR, the real Guix
+  source hashes, and the NAR hash of the `python-attrs` checkout
+- `tools/guix_snapshot.py --check` verifies all four `.scm` snapshots against
+  the pinned Guix commit
 
-90 tests pass, 2 network tests pass when selected, basedpyright reports 0
-errors, and both import-linter contracts are kept.
+127 tests pass, 6 network tests pass when selected, basedpyright reports 0
+errors, and all three import-linter contracts are kept.
 
-Next: M2, derivations and the Guix conformance harness.
+Next: M3, the build engine with the host-toolchain bridge.
