@@ -1,0 +1,446 @@
+'''The local store: registration, references, closure, verification, GC.'''
+
+from __future__ import annotations
+
+import os
+import sqlite3
+import time
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Protocol
+from uuid import uuid4
+
+from sods.core.hashing import Hash, sha256
+from sods.core.storepath import (
+  DEFAULT_STORE_DIR,
+  StorePath,
+  fixed_output_path,
+  source_path,
+  text_path,
+)
+from sods.core.text import Text
+from sods.core.values import record
+from sods.store.db import open_database
+from sods.store.errors import (
+  PathCollision,
+  StoreError,
+  UnknownReference,
+)
+from sods.store.layout import default_db_path
+from sods.store.nar import (
+  dump_path,
+  dump_string,
+  make_read_only,
+  parse_nar,
+  remove_path,
+  restore_node,
+)
+from sods.store.refs import scan_references
+
+
+@record
+class PathInfo:
+  '''Everything the store knows about a valid path.'''
+
+  path: StorePath
+  nar_hash: Hash
+  nar_size: int
+  deriver: StorePath | None
+  references: frozenset[StorePath]
+  registration_time: int
+  ultimate: bool
+
+
+@record
+class VerifyIssue:
+  '''One inconsistency found by ``verify``.'''
+
+  path: StorePath
+  message: str
+
+
+@record
+class GcResult:
+  '''The outcome of a garbage collection.'''
+
+  removed: tuple[StorePath, ...]
+  bytes_freed: int
+
+
+class Store(Protocol):
+  '''The store interface shared by ``LocalStore`` and a future daemon client.'''
+
+  store_dir: str
+
+  def is_valid_path(self, path: StorePath) -> bool: ...
+
+  def query_path_info(self, path: StorePath) -> PathInfo | None: ...
+
+  def query_all_valid_paths(self) -> frozenset[StorePath]: ...
+
+  def add_text_to_store(
+    self, name: str, text: str | bytes | Text, *, references: Iterable[StorePath] = ()
+  ) -> StorePath: ...
+
+  def add_path_to_store(
+    self,
+    name: str,
+    source: Path,
+    *,
+    recursive: bool = True,
+    references: Iterable[StorePath] | None = None,
+  ) -> StorePath: ...
+
+  def references(self, path: StorePath) -> frozenset[StorePath]: ...
+
+  def referrers(self, path: StorePath) -> frozenset[StorePath]: ...
+
+  def closure(self, paths: Iterable[StorePath]) -> frozenset[StorePath]: ...
+
+  def verify(self) -> tuple[VerifyIssue, ...]: ...
+
+  def collect_garbage(self, roots: Iterable[StorePath]) -> GcResult: ...
+
+
+class LocalStore:
+  '''A store backed by a directory and a SQLite database.'''
+
+  def __init__(
+    self,
+    store_dir: str = DEFAULT_STORE_DIR,
+    db_path: Path | str | None = None,
+  ) -> None:
+    self.store_dir = store_dir
+    self.db_path = Path(db_path) if db_path is not None else default_db_path()
+    Path(self.store_dir).mkdir(parents=True, exist_ok=True)
+    self._db = open_database(self.db_path)
+
+  def close(self) -> None:
+    '''Close the metadata database.'''
+    self._db.close()
+
+  def __enter__(self) -> LocalStore:
+    return self
+
+  def __exit__(self, *arguments: object) -> None:
+    self.close()
+
+  def is_valid_path(self, path: StorePath) -> bool:
+    '''Return whether ``path`` is registered in this store.'''
+    if path.store_dir != self.store_dir:
+      return False
+    row = self._db.execute(
+      'SELECT 1 FROM ValidPaths WHERE path = ?', (str(path),)
+    ).fetchone()
+    return row is not None
+
+  def query_path_info(self, path: StorePath) -> PathInfo | None:
+    '''Return metadata for ``path``, or ``None`` if it is not valid.'''
+    row = self._db.execute(
+      'SELECT * FROM ValidPaths WHERE path = ?', (str(path),)
+    ).fetchone()
+    if row is None:
+      return None
+    deriver_row = row['deriver']
+    return PathInfo(
+      path=StorePath.parse(row['path'], self.store_dir),
+      nar_hash=Hash.parse(row['nar_hash']),
+      nar_size=int(row['nar_size']),
+      deriver=(
+        StorePath.parse(deriver_row, self.store_dir)
+        if deriver_row is not None
+        else None
+      ),
+      references=frozenset(self._references_for_id(int(row['id']))),
+      registration_time=int(row['registration_time']),
+      ultimate=bool(row['ultimate']),
+    )
+
+  def query_all_valid_paths(self) -> frozenset[StorePath]:
+    '''Return every registered path.'''
+    rows = self._db.execute('SELECT path FROM ValidPaths ORDER BY path').fetchall()
+    return frozenset(StorePath.parse(row['path'], self.store_dir) for row in rows)
+
+  def add_text_to_store(
+    self,
+    name: str,
+    text: str | bytes | Text,
+    *,
+    references: Iterable[StorePath] = (),
+  ) -> StorePath:
+    '''Add a text file to the store, returning its path.'''
+    if isinstance(text, Text):
+      data = text.value.encode('utf-8')
+      resolved_references = frozenset(references) | text.context
+    elif isinstance(text, str):
+      data = text.encode('utf-8')
+      resolved_references = frozenset(references)
+    elif isinstance(text, bytes):
+      data = text
+      resolved_references = frozenset(references)
+    else:
+      raise TypeError('text must be str, bytes, or Text')
+
+    path = text_path(name, sha256(data), resolved_references, store_dir=self.store_dir)
+    if path in resolved_references:
+      raise StoreError('a text file cannot reference itself')
+    self._validate_references(resolved_references)
+    if self.is_valid_path(path):
+      return path
+    self._ensure_absent(path)
+
+    nar = dump_string(data)
+    self._write_file(path, data)
+    try:
+      self._register(path, sha256(nar), len(nar), resolved_references)
+    except BaseException:
+      remove_path(Path(path.path))
+      raise
+    return path
+
+  def add_path_to_store(
+    self,
+    name: str,
+    source: Path,
+    *,
+    recursive: bool = True,
+    references: Iterable[StorePath] | None = None,
+  ) -> StorePath:
+    '''Copy ``source`` into the store, returning its path.
+
+    With ``recursive=True`` the path is a recursive-SHA256 fixed output
+    (Nix's ``source`` type).  With ``recursive=False`` the source must be a
+    regular file and the path is a flat fixed output.  If ``references`` is
+    omitted, the source is scanned for known store paths.
+    '''
+    source = Path(source)
+    if not source.exists() and not source.is_symlink():
+      raise FileNotFoundError(source)
+    if not recursive:
+      if references is not None:
+        raise ValueError('flat fixed outputs cannot carry references')
+      if source.is_symlink() or not source.is_file():
+        raise ValueError('flat fixed outputs must be regular files')
+
+    nar = dump_path(source)
+    nar_digest = sha256(nar)
+
+    if recursive:
+      resolved_references = (
+        scan_references(source, self.query_all_valid_paths())
+        if references is None
+        else frozenset(references)
+      )
+      path = source_path(
+        name, nar_digest, resolved_references, store_dir=self.store_dir
+      )
+    else:
+      path = fixed_output_path(
+        name,
+        sha256(source.read_bytes()),
+        recursive=False,
+        store_dir=self.store_dir,
+      )
+      resolved_references = frozenset()
+
+    if path in resolved_references:
+      raise StoreError('a store path cannot reference itself')
+    self._validate_references(resolved_references)
+    if self.is_valid_path(path):
+      return path
+    self._ensure_absent(path)
+
+    node = parse_nar(nar)
+    temporary_root = Path(self.store_dir) / f'.sods-tmp-{uuid4().hex}'
+    temporary_root.mkdir(parents=True)
+    staged = temporary_root / path.name
+    try:
+      restore_node(node, staged)
+      self._assert_references(staged, path, resolved_references)
+      self._ensure_absent(path)
+      os.rename(staged, Path(path.path))
+    finally:
+      if temporary_root.exists():
+        remove_path(temporary_root)
+    final = Path(path.path)
+    try:
+      make_read_only(final)
+      self._register(path, nar_digest, len(nar), resolved_references)
+    except BaseException:
+      remove_path(final)
+      raise
+    return path
+
+  def references(self, path: StorePath) -> frozenset[StorePath]:
+    '''Return the direct references of ``path``.'''
+    info = self.query_path_info(path)
+    return info.references if info is not None else frozenset()
+
+  def referrers(self, path: StorePath) -> frozenset[StorePath]:
+    '''Return the paths that directly reference ``path``.'''
+    row = self._db.execute(
+      'SELECT id FROM ValidPaths WHERE path = ?', (str(path),)
+    ).fetchone()
+    if row is None:
+      return frozenset()
+    rows = self._db.execute(
+      '''SELECT p.path FROM Refs r
+               JOIN ValidPaths p ON p.id = r.referrer
+               WHERE r.reference = ? ORDER BY p.path''',
+      (int(row['id']),),
+    ).fetchall()
+    return frozenset(StorePath.parse(row['path'], self.store_dir) for row in rows)
+
+  def closure(self, paths: Iterable[StorePath]) -> frozenset[StorePath]:
+    '''Return ``paths`` plus everything reachable through references.'''
+    start = frozenset(paths)
+    for path in start:
+      self._require_valid(path)
+    seen: set[StorePath] = set()
+    stack = list(start)
+    while stack:
+      current = stack.pop()
+      if current in seen:
+        continue
+      seen.add(current)
+      info = self.query_path_info(current)
+      if info is None:
+        continue
+      for reference in info.references:
+        if reference not in seen:
+          stack.append(reference)
+    return frozenset(seen)
+
+  def verify(self) -> tuple[VerifyIssue, ...]:
+    '''Check that every valid path's contents match its metadata.'''
+    issues: list[VerifyIssue] = []
+    for path in sorted(self.query_all_valid_paths(), key=str):
+      info = self.query_path_info(path)
+      if info is None:
+        continue
+      actual = Path(path.path)
+      if not actual.exists() and not actual.is_symlink():
+        issues.append(VerifyIssue(path, 'path is missing'))
+        continue
+      if actual.name != path.basename:
+        issues.append(VerifyIssue(path, 'path name does not match its hash'))
+      try:
+        nar = dump_path(actual)
+      except (OSError, StoreError, ValueError) as error:
+        issues.append(VerifyIssue(path, f'cannot read path: {error}'))
+        continue
+      if sha256(nar) != info.nar_hash:
+        issues.append(VerifyIssue(path, 'NAR hash mismatch'))
+      if len(nar) != info.nar_size:
+        issues.append(VerifyIssue(path, 'NAR size mismatch'))
+      for reference in info.references:
+        if not self.is_valid_path(reference):
+          issues.append(VerifyIssue(path, f'reference is not valid: {reference}'))
+    return tuple(issues)
+
+  def collect_garbage(self, roots: Iterable[StorePath]) -> GcResult:
+    '''Delete every valid path not reachable from ``roots``.'''
+    root_set = frozenset(roots)
+    for root in root_set:
+      self._require_valid(root)
+    live = self.closure(root_set)
+    dead = sorted(self.query_all_valid_paths() - live, key=str)
+    removed: list[StorePath] = []
+    freed = 0
+    for path in dead:
+      info = self.query_path_info(path)
+      if info is None:
+        continue
+      remove_path(Path(path.path))
+      with self._db:
+        self._db.execute('DELETE FROM ValidPaths WHERE path = ?', (str(path),))
+      removed.append(path)
+      freed += info.nar_size
+    return GcResult(tuple(removed), freed)
+
+  def _write_file(self, path: StorePath, data: bytes) -> None:
+    final = Path(path.path)
+    temporary = final.parent / f'.sods-tmp-{uuid4().hex}'
+    try:
+      temporary.write_bytes(data)
+      temporary.chmod(0o444)
+      os.replace(temporary, final)
+    except BaseException:
+      temporary.unlink(missing_ok=True)
+      raise
+
+  def _register(
+    self,
+    path: StorePath,
+    nar_hash: Hash,
+    nar_size: int,
+    references: frozenset[StorePath],
+  ) -> None:
+    try:
+      with self._db:
+        cursor = self._db.execute(
+          '''INSERT INTO ValidPaths
+                       (path, hash, nar_hash, nar_size, deriver,
+                        registration_time, ultimate)
+                       VALUES (?, ?, ?, ?, NULL, ?, 1)''',
+          (
+            str(path),
+            path.hash_bytes.hex(),
+            nar_hash.render(),
+            nar_size,
+            int(time.time()),
+          ),
+        )
+        referrer_id = cursor.lastrowid
+        if referrer_id is None:
+          raise StoreError('could not register path')
+        for reference in references:
+          row = self._db.execute(
+            'SELECT id FROM ValidPaths WHERE path = ?', (str(reference),)
+          ).fetchone()
+          if row is None:
+            raise UnknownReference(f'unknown reference: {reference}')
+          self._db.execute(
+            'INSERT OR IGNORE INTO Refs (referrer, reference) VALUES (?, ?)',
+            (referrer_id, int(row['id'])),
+          )
+    except sqlite3.IntegrityError as error:
+      raise StoreError(f'path is already registered: {path}') from error
+
+  def _references_for_id(self, path_id: int) -> tuple[StorePath, ...]:
+    rows = self._db.execute(
+      '''SELECT p.path FROM Refs r
+               JOIN ValidPaths p ON p.id = r.reference
+               WHERE r.referrer = ? ORDER BY p.path''',
+      (path_id,),
+    ).fetchall()
+    return tuple(StorePath.parse(row['path'], self.store_dir) for row in rows)
+
+  def _validate_references(self, references: Iterable[StorePath]) -> None:
+    for reference in references:
+      if not self.is_valid_path(reference):
+        raise UnknownReference(f'unknown reference: {reference}')
+
+  def _require_valid(self, path: StorePath) -> None:
+    if not self.is_valid_path(path):
+      raise UnknownReference(f'path is not valid: {path}')
+
+  def _ensure_absent(self, path: StorePath) -> None:
+    final = Path(path.path)
+    if final.exists() or final.is_symlink():
+      raise PathCollision(f'path exists but is not registered: {final}')
+
+  def _assert_references(
+    self,
+    staged: Path,
+    path: StorePath,
+    references: frozenset[StorePath],
+  ) -> None:
+    candidates = set(self.query_all_valid_paths()) | {path}
+    found = scan_references(staged, candidates)
+    if path in found:
+      raise StoreError('self-reference detected; hash rewriting is not implemented yet')
+    missing = found - set(references)
+    if missing:
+      names = ', '.join(sorted(str(reference) for reference in missing))
+      raise UnknownReference(f'unregistered reference(s): {names}')

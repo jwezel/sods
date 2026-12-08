@@ -29,7 +29,7 @@ build-backend = "poetry.core.masonry.api"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-q"
+addopts = "-q --import-mode=importlib"
 markers = [
   "network: requires network access; skipped by default",
   "slow: long-running",
@@ -60,3 +60,8 @@ forbidden_modules = [
   "sods.store",
   "sods.subst",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Store sits on core"
+type = "layers"
+layers = ["sods.store", "sods.core"]

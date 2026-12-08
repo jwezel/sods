@@ -33,22 +33,27 @@ exactly.
 
 ## M1 — The store
 
-- [ ] NAR writer/reader, deterministic, round-trip tests
-- [ ] SQLite schema and migrations (`ValidPaths`, `Refs`,
+**Status: complete.**
+
+- [x] NAR writer/reader, deterministic, round-trip tests
+- [x] SQLite schema and migrations (`ValidPaths`, `Refs`,
       `DerivationOutputs`, `Realisations`, `SchemaVersion`)
-- [ ] `add_text_to_store`, `add_path_to_store` (flat and recursive)
-- [ ] reference scanning over raw bytes; store-path hash-part matcher
-- [ ] closure query; `verify`; `repair`
-- [ ] GC skeleton: mark from roots, sweep, delete rows transactionally
-- [ ] `sods store add / query / verify`
-- [ ] `LocalStore` behind the `Store` protocol
+- [x] `add_text_to_store`, `add_path_to_store` (flat and recursive)
+- [x] reference scanning over raw bytes and symlink targets
+- [x] closure query; `verify`
+- [x] GC: mark from roots, sweep, delete rows transactionally
+- [x] `sods store add / add-text / query / paths / verify / gc`
+- [x] `LocalStore` behind the `Store` protocol
+- [ ] `repair` (deferred to M5, when substitutes make it meaningful)
 
-**Exit:** add a directory containing a known store path as a file, detect the
-reference, query the closure, delete and restore through GC, and verify that
-`verify` catches a corrupted NAR.
+**Exit met:** a directory containing a stored path's hash part is scanned and
+registered as a reference; closure is correct; GC keeps the closure of a root
+and removes read-only trees; `verify` catches a tampered file; the NAR writer is
+byte-identical to the NAR served by `cache.nixos.org`.
 
-**Notes:** start with a temp store directory in tests. `/sods/store` is only
-needed for end-to-end runs.
+**Notes:** tests use a temp store directory and temp database. `/sods/store` is
+only needed for end-to-end runs. `add_text_to_store` trusts explicit references;
+`add_path_to_store` scans by default.
 
 ---
 
@@ -165,7 +170,7 @@ and the first `operating-system` value produces a bootable image.
 
 ## Immediate next actions
 
-1. NAR writer/reader with golden fixtures.
-2. SQLite schema and `LocalStore.add_path_to_store`.
-3. Reference scanner over bytes.
-4. `sods store verify` against a hand-built store tree.
+1. `Derivation`, `Output`, and the context-coverage check.
+2. Derivation hashing, including the fixed-output blanking rule.
+3. Canonical `.drv` write/read.
+4. The Guix snapshot tool and the C0/C1 checker for the starter set.

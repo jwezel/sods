@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+import os
+import stat
+from pathlib import Path
+
+import pytest
+
+from sods.store.errors import NarError
+from sods.store.nar import (
+  MAGIC,
+  NarDirectory,
+  NarEntry,
+  NarRegular,
+  NarSymlink,
+  dump_node,
+  dump_path,
+  dump_string,
+  parse_nar,
+  restore_node,
+)
+
+
+def s(value: bytes) -> bytes:
+  '''Reference encoding of one NAR string: uint64-le length, data, padding.'''
+  return len(value).to_bytes(8, 'little') + value + b'\0' * (-len(value) % 8)
+
+
+def test_dump_string_matches_the_nar_layout() -> None:
+  expected = (
+    s(MAGIC) + s(b'(') + s(b'type') + s(b'regular') + s(b'contents') + s(b'') + s(b')')
+  )
+  assert dump_string(b'') == expected
+
+
+def test_executable_marker_is_present_only_for_executables() -> None:
+  plain = dump_node(NarRegular(b'x'))
+  executable = dump_node(NarRegular(b'x', True))
+  assert s(b'executable') not in plain
+  assert s(b'executable') in executable
+
+
+def test_tree_round_trip(tmp_path: Path) -> None:
+  source = tmp_path / 'tree'
+  source.mkdir()
+  (source / 'file').write_bytes(b'hello')
+  (source / 'sub').mkdir()
+  (source / 'sub' / 'nested').write_bytes(b'nested')
+  (source / 'link').symlink_to('file')
+  runnable = source / 'run'
+  runnable.write_bytes(b'#!/bin/sh\n')
+  runnable.chmod(0o755)
+
+  nar = dump_path(source)
+  node = parse_nar(nar)
+  assert dump_node(node) == nar
+
+  destination = tmp_path / 'restored'
+  restore_node(node, destination)
+  assert (destination / 'file').read_bytes() == b'hello'
+  assert (destination / 'sub' / 'nested').read_bytes() == b'nested'
+  assert os.readlink(destination / 'link') == 'file'
+  assert (destination / 'run').stat().st_mode & stat.S_IXUSR
+  assert dump_path(destination) == nar
+
+
+def test_read_only_restore(tmp_path: Path) -> None:
+  node = NarDirectory((NarEntry('file', NarRegular(b'x')),))
+  destination = tmp_path / 'readonly'
+  restore_node(node, destination, read_only=True)
+  assert stat.S_IMODE(destination.stat().st_mode) == 0o555
+  assert stat.S_IMODE((destination / 'file').stat().st_mode) == 0o444
+
+
+def test_parse_rejects_bad_magic() -> None:
+  with pytest.raises(NarError):
+    parse_nar(s(b'not-a-nar'))
+
+
+def test_parse_rejects_non_zero_padding() -> None:
+  data = bytearray(dump_string(b''))
+  data[21] = 1  # first padding byte after the 13-byte magic
+  with pytest.raises(NarError):
+    parse_nar(bytes(data))
+
+
+def test_parse_rejects_trailing_data() -> None:
+  with pytest.raises(NarError):
+    parse_nar(dump_string(b'') + b'x')
+
+
+def test_restore_rejects_unsafe_entry_names(tmp_path: Path) -> None:
+  node = NarDirectory((NarEntry('../escape', NarRegular(b'')),))
+  with pytest.raises(NarError):
+    restore_node(node, tmp_path / 'bad')
+
+
+def test_unsupported_files_are_rejected(tmp_path: Path) -> None:
+  fifo = tmp_path / 'fifo'
+  os.mkfifo(fifo)
+  with pytest.raises(NarError):
+    dump_path(fifo)

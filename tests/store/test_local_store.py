@@ -1,0 +1,183 @@
+from __future__ import annotations
+
+import shutil
+import stat
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from sods.core.hashing import sha256
+from sods.core.storepath import StorePath, text_path
+from sods.core.text import Text
+from sods.store.errors import PathCollision, UnknownReference
+from sods.store.nar import dump_path, dump_string
+from sods.store.store import LocalStore
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Iterator[LocalStore]:
+  with LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite') as instance:
+    yield instance
+
+
+def test_add_text_registers_a_read_only_file(store: LocalStore, tmp_path: Path) -> None:
+  path = store.add_text_to_store('hello.txt', b'hello')
+  assert path == text_path('hello.txt', sha256(b'hello'), store_dir=store.store_dir)
+  assert Path(path.path).read_bytes() == b'hello'
+  assert stat.S_IMODE(Path(path.path).stat().st_mode) == 0o444
+  assert store.is_valid_path(path)
+
+  info = store.query_path_info(path)
+  assert info is not None
+  assert info.nar_hash == sha256(dump_string(b'hello'))
+  assert info.nar_size == len(dump_string(b'hello'))
+  assert info.references == frozenset()
+  assert info.deriver is None
+  assert info.ultimate is True
+
+  assert store.add_text_to_store('hello.txt', b'hello') == path
+
+
+def test_text_accepts_a_text_value_and_keeps_its_context(store: LocalStore) -> None:
+  dependency = store.add_text_to_store('dependency', b'dependency')
+  value = Text(f'dep={dependency}', frozenset({dependency}))
+  path = store.add_text_to_store('dependent', value)
+  assert store.references(path) == frozenset({dependency})
+  assert store.closure([path]) == frozenset({path, dependency})
+
+
+def test_references_and_referrers(store: LocalStore) -> None:
+  dependency = store.add_text_to_store('dependency', b'dependency')
+  dependent = store.add_text_to_store(
+    'dependent', f'dep={dependency}', references=[dependency]
+  )
+  assert store.references(dependent) == frozenset({dependency})
+  assert store.referrers(dependency) == frozenset({dependent})
+
+
+def test_unknown_references_are_rejected(store: LocalStore) -> None:
+  stranger = StorePath('f' * 32, 'stranger', store.store_dir)
+  with pytest.raises(UnknownReference):
+    store.add_text_to_store('text', b'text', references=[stranger])
+
+
+def test_closure_rejects_invalid_roots(store: LocalStore) -> None:
+  stranger = StorePath('f' * 32, 'stranger', store.store_dir)
+  with pytest.raises(UnknownReference):
+    store.closure([stranger])
+
+
+def test_recursive_store_scans_references(store: LocalStore, tmp_path: Path) -> None:
+  dependency = store.add_text_to_store('dependency', b'dependency')
+  tree = tmp_path / 'tree'
+  tree.mkdir()
+  (tree / 'a.txt').write_text(f'dep={dependency}')
+  (tree / 'sub').mkdir()
+  (tree / 'sub' / 'b.txt').write_text('nothing')
+  (tree / 'link').symlink_to('a.txt')
+  executable = tree / 'run'
+  executable.write_text('#!/bin/sh\n')
+  executable.chmod(0o755)
+
+  path = store.add_path_to_store('tree-1.0', tree)
+  info = store.query_path_info(path)
+  assert info is not None
+  assert info.references == frozenset({dependency})
+  assert store.closure([path]) == frozenset({path, dependency})
+  assert (Path(path.path) / 'a.txt').read_text() == f'dep={dependency}'
+  assert (Path(path.path) / 'link').is_symlink()
+  assert stat.S_IMODE((Path(path.path) / 'sub').stat().st_mode) == 0o555
+  assert stat.S_IMODE((Path(path.path) / 'run').stat().st_mode) == 0o555
+
+  assert sha256(dump_path(Path(path.path))) == info.nar_hash
+  assert store.verify() == ()
+  assert store.add_path_to_store('tree-1.0', tree) == path
+
+
+def test_recursive_paths_are_content_addressed(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  tree = tmp_path / 'tree'
+  tree.mkdir()
+  (tree / 'file').write_bytes(b'payload')
+  first = store.add_path_to_store('payload', tree)
+
+  copy = tmp_path / 'copy'
+  shutil.copytree(tree, copy)
+  assert store.add_path_to_store('payload', copy) == first
+
+
+def test_flat_outputs_are_files_and_carry_no_references(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  source = tmp_path / 'data'
+  source.write_bytes(b'flat payload')
+  flat = store.add_path_to_store('data', source, recursive=False)
+  recursive = store.add_path_to_store('data', source)
+  assert flat != recursive
+  info = store.query_path_info(flat)
+  assert info is not None
+  assert info.references == frozenset()
+
+  with pytest.raises(ValueError):
+    store.add_path_to_store('tree', tmp_path, recursive=False)
+
+
+def test_verify_detects_tampering(store: LocalStore) -> None:
+  path = store.add_text_to_store('tamper', b'good')
+  assert store.verify() == ()
+  target = Path(path.path)
+  target.chmod(0o644)
+  target.write_bytes(b'bad')
+  issues = store.verify()
+  assert any('NAR hash mismatch' in issue.message for issue in issues)
+
+
+def test_gc_keeps_the_closure_of_roots(store: LocalStore) -> None:
+  dependency = store.add_text_to_store('dependency', b'dependency')
+  dependent = store.add_text_to_store(
+    'dependent', f'dep={dependency}', references=[dependency]
+  )
+  assert store.collect_garbage([dependent]).removed == ()
+  assert store.query_all_valid_paths() == frozenset({dependency, dependent})
+
+  result = store.collect_garbage([])
+  assert set(result.removed) == {dependency, dependent}
+  assert result.bytes_freed > 0
+  assert store.query_all_valid_paths() == frozenset()
+  assert not Path(dependency.path).exists()
+  assert not Path(dependent.path).exists()
+
+
+def test_gc_removes_read_only_trees(store: LocalStore, tmp_path: Path) -> None:
+  tree = tmp_path / 'tree'
+  tree.mkdir()
+  (tree / 'file').write_bytes(b'payload')
+  path = store.add_path_to_store('tree', tree)
+  store.collect_garbage([])
+  assert not Path(path.path).exists()
+
+
+def test_metadata_persists_across_reopen(store: LocalStore) -> None:
+  path = store.add_text_to_store('persisted', b'persisted')
+  db_path = store.db_path
+  store.close()
+  with LocalStore(store.store_dir, db_path) as reopened:
+    info = reopened.query_path_info(path)
+    assert info is not None
+    assert info.nar_hash == sha256(dump_string(b'persisted'))
+
+
+def test_unregistered_path_collision(store: LocalStore) -> None:
+  data = b'collision'
+  path = text_path('collision', sha256(data), store_dir=store.store_dir)
+  Path(path.path).write_bytes(b'orphan')
+  with pytest.raises(PathCollision):
+    store.add_text_to_store('collision', data)
+
+
+def test_query_all_valid_paths(store: LocalStore) -> None:
+  first = store.add_text_to_store('first', b'first')
+  second = store.add_text_to_store('second', b'second')
+  assert store.query_all_valid_paths() == frozenset({first, second})

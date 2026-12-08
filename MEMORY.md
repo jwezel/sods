@@ -23,6 +23,22 @@ topic; append rather than rewrite.
 
 ## Nix store paths
 
+- The NAR format uses an **8-byte little-endian length**, not an ASCII length
+  followed by a newline. The first bytes of a NAR are
+  `0d 00 00 00 00 00 00 00` then `nix-archive-1` then three zero padding bytes.
+  An early implementation used ASCII lengths and was wrong; the real archive
+  from `cache.nixos.org` settled it.
+- NAR layout: `str = uint64-le length + data + zero-padding-to-8`; the archive is
+  `str("nix-archive-1")` followed by a node. Regular files have an optional
+  `executable` marker (an empty string) before `contents`. Directory entries are
+  sorted by raw name bytes. Symlinks store their target as a string.
+- Validation was done by downloading the zstd-compressed NAR from
+  `https://cache.nixos.org/nar/<narhash>.nar.zst`, decompressing it with
+  Python 3.15's `compression.zstd`, and comparing bytes with `dump_path`. The
+  result is byte-identical, with `NarSize 1189320` and
+  `NarHash sha256:0fsxp2bg…`.
+- `NarHash` is the SHA-256 of the uncompressed NAR, not of the compressed file.
+  `FileHash` in the narinfo is the hash of the compressed file.
 - The recipe is `sha256(type + ":" + "sha256:<hex>" + ":" + store_dir + ":" +
   name)`, then XOR-fold to 20 bytes, then base32. The **inner hash must include
   the `sha256:` prefix** when passed to `makeStorePath`. Missing that prefix was
@@ -47,6 +63,16 @@ topic; append rather than rewrite.
 
 ## Python
 
+- **Renaming a read-only directory fails** with `EACCES` on Linux, even when the
+  source and destination parents are writable. Stage the tree writable, rename
+  it into place, then make it read-only. `mv` of a `0555` directory fails too.
+- `argparse` parent parsers can silently reset a value: if the same `--store-dir`
+  option appears on both a command and its nested subcommand, the nested
+  parser's default can win. Keep shared options on the outer parser only, or use
+  distinct destinations.
+- Pytest's default import mode derives module names from the file basename, so
+  two `test_nar.py` files in different directories collide. Use
+  `--import-mode=importlib` (set in `pyproject.toml`).
 - **f-strings discard `str` subclasses.** CPython's `BUILD_STRING` produces an
   exact `str`, so a context-carrying `str` subclass cannot survive
   `f"{value}"`. This is why `Text.__format__` raises instead of pretending.
@@ -88,6 +114,18 @@ topic; append rather than rewrite.
 
 ## Repository
 
-- The working directory started empty except for `.venv`; no git repository was
-  initialised at the time M0 was written.
-- `.mypy` and `.venv` were pre-existing; do not delete them.
+- The working directory started empty except for `.venv`; git was initialised
+  at the end of M0, with a pre-commit hook that runs black, basedpyright,
+  import-linter, and pytest.
+- `/sods` is not writable in this environment, so store tests always pass a temp
+  `--store-dir` and `--db`. `LocalStore` creates its store root in `__init__`.
+- `sods store` options (`--store-dir`, `--db`) must come **before** the nested
+  command: `sods store --store-dir X --db Y add PATH`.
+- SQLite foreign keys are enabled per connection; `Refs` rows cascade when a
+  path is deleted. `PRAGMA foreign_keys = ON` must be set on every connection.
+- Store objects are made read-only; deletion goes through `make_writable` and
+  `shutil.rmtree`.
+- `add_text_to_store` trusts explicit references. `add_path_to_store` scans the
+  source by default and re-checks the staged tree; a missing reference is an
+  error, not a silently broken closure.
+- Self-references are detected and rejected until hash rewriting exists.

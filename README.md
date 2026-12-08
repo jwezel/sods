@@ -17,8 +17,9 @@ Package code builds values. Only the build engine performs effects.
 
 ## Status
 
-Milestone **M0**: core value model, Nix-compatible base32 and store-path
-hashing, canonical serialisation, and the first hash-oracle tests.
+Milestone **M1**: core value model, Nix-compatible store paths, byte-exact NAR
+archives, a content-addressed store with reference scanning, closure queries,
+verification, garbage collection, and the `sods hash` / `sods store` commands.
 
 ## Quick start
 
@@ -27,6 +28,10 @@ poetry install
 poetry run pytest
 poetry run sods version
 poetry run sods hash /path/to/tarball
+
+poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db \
+  add ./some-directory
+poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db verify
 ```
 
 `docs` live at the repository root: `DESIGN.md`, `ROADMAP.md`, `MEMORY.md`.

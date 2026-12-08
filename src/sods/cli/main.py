@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from sods import __version__
+from sods.cli.store import add_store_parser, run_store_command
 from sods.core.hashing import sha256
 
 
@@ -25,6 +26,8 @@ def build_parser() -> argparse.ArgumentParser:
   subparsers = parser.add_subparsers(dest='command')
 
   subparsers.add_parser('version', help='print the SODS version')
+
+  add_store_parser(subparsers)
 
   hash_parser = subparsers.add_parser(
     'hash', help='hash files the way Guix package sources do'
@@ -51,6 +54,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
   if arguments.command == 'hash':
     return hash_files(arguments)
+  if arguments.command == 'store':
+    return run_store_command(arguments)
   parser.print_help()
   return 0
 

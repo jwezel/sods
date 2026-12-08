@@ -299,9 +299,54 @@ pass; the scan must be binary-safe and must not read text as UTF-8.
 
 ### NAR
 
-Deterministic archive format: sorted entries, explicit modes, no timestamps, no
-owner names. Used for `nar_hash`, `nar_size`, and substitutes. Round-trip tests
-come before closure tests.
+The NAR format is byte-exact with Nix, which matters because the NAR hash is the
+content hash used by substitutes. The format is not the textual one in older
+notes:
+
+```
+str   = uint64-little-endian length data zero-padding-to-8
+nar   = str("nix-archive-1") node
+node  = "(" "type" "regular" [ "executable" "" ] "contents" str ")"
+      | "(" "type" "directory" entry* ")"
+      | "(" "type" "symlink" "target" str ")"
+entry = "entry" "(" "name" str "node" node ")"
+```
+
+Only regular files, directories, and symlinks are representable; FIFOs, sockets,
+and devices are rejected. Directory entries are sorted by raw name bytes.
+Timestamps, ownership, and group names are absent by construction. Restoration
+materialises the tree and then makes store objects read-only (`0555`/`0444`,
+`0555` for executables).
+
+This implementation is validated byte-for-byte against the NAR that
+`cache.nixos.org` serves for the GNU hello tarball: same bytes, same `NarSize`,
+same `NarHash`.
+
+### Store operations
+
+- `add_text_to_store(name, text, references=...)` hashes the file contents,
+  derives a `text` path, writes the file read-only, and registers it. References
+  are explicit; a `Text` value contributes its context.
+- `add_path_to_store(name, source, recursive=True, references=None)` dumps the
+  source to a NAR, hashes it, derives a `source` path, stages the tree under a
+  temporary directory in the store, scans it for references, renames it into
+  place, makes it read-only, and registers it. If `references` is omitted, the
+  source is scanned for known store paths.
+- `recursive=False` is only for regular files and produces a flat fixed-output
+  path (`fixed:out:sha256:...`), which cannot carry references.
+- Registration is idempotent for an already-valid path. A path that exists on
+  disk but is not registered raises `PathCollision`; it is never overwritten.
+- Self-references are detected and rejected in M1. Hash rewriting is a later
+  milestone; silently registering a self-referencing path would corrupt the
+  closure.
+- `verify` re-dumps every valid path and compares NAR hash and size with the
+  database, and checks that every reference is valid.
+- `collect_garbage(roots)` marks the closure of the roots and deletes everything
+  else, filesystem first and database row second. Read-only trees are made
+  writable before removal.
+
+`repair` is deferred to M5, where substitutes make it meaningful (a corrupt path
+can be re-fetched). Without substitutes, the only possible repair is deletion.
 
 ### GC
 
@@ -565,19 +610,22 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 
 ## 18. Status
 
-**M0 complete.** Implemented and tested:
+**M1 complete.** Implemented and tested:
 
 - Nix base32 encode/decode with canonical-bit checks
 - `Hash` with hex, base32, and SRI renderings; XOR-fold compression
 - store paths: `source`, `text`, `output:<name>`, flat fixed-output
 - canonical s-expression writer
 - `Text` with store-path context, `Map`, `Lazy`, frozen records
-- `sods hash` CLI (base32/hex/SRI); it reproduces Guix's declared hash for the
-  real GNU hello 2.12.3 tarball
-- import-linter layer contract and the core purity audit
-- the `cache.nixos.org` oracle test
+- byte-exact NAR writer/reader with round-trip and read-only restoration
+- SQLite schema, `LocalStore`, reference scanning, closure, `verify`, GC
+- `sods hash` and `sods store add/add-text/query/paths/verify/gc`
+- import-linter layer contracts and the core purity audit
+- two external oracles: the `cache.nixos.org` store path and the
+  byte-identical NAR that `cache.nixos.org` serves for GNU hello
+- `sods hash` reproduces Guix's declared hello 2.12.3 source hash
 
-58 tests pass; basedpyright reports 0 errors; import-linter keeps the core
-contract.
+90 tests pass, 2 network tests pass when selected, basedpyright reports 0
+errors, and both import-linter contracts are kept.
 
-Next: M1, the store.
+Next: M2, derivations and the Guix conformance harness.
