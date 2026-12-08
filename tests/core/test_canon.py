@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import ClassVar
 
 import pytest
 
@@ -18,6 +19,18 @@ ZERO_HASH = '0' * 32
 class Point:
   x: int
   y: int
+
+
+@dataclass(frozen=True)
+class CachedPoint:
+  x: int
+  cache: int = field(init=False, compare=False, default=0)
+
+
+@dataclass(frozen=True)
+class NamedPoint:
+  canonical_name: ClassVar[str] = 'named-point'
+  x: int
 
 
 def test_scalars_and_sequences() -> None:
@@ -50,6 +63,27 @@ def test_text_serialises_its_content_and_not_its_context() -> None:
 
 def test_records_serialise_fields_in_sorted_order() -> None:
   assert write_canonical(Point(1, 2)) == b'(Point (x 1) (y 2))'
+
+
+def test_records_ignore_non_identity_fields() -> None:
+  first = CachedPoint(1)
+  second = CachedPoint(1)
+  object.__setattr__(second, 'cache', 99)
+  assert write_canonical(first) == write_canonical(second)
+  assert write_canonical(first) == b'(CachedPoint (x 1))'
+
+
+def test_records_can_declare_a_canonical_name() -> None:
+  assert write_canonical(NamedPoint(1)) == b'(named-point (x 1))'
+
+
+def test_local_records_need_a_canonical_name() -> None:
+  @dataclass(frozen=True)
+  class Local:
+    x: int
+
+  with pytest.raises(CanonicalError):
+    write_canonical(Local(1))
 
 
 def test_floats_are_forbidden() -> None:

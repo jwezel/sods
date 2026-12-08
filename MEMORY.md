@@ -105,6 +105,20 @@ topic; append rather than rewrite.
 
 ## Python
 
+- **`Map` keys are restricted** to `str`, `int`, `bytes`, `StorePath`, and
+  `Hash`. Each has a unique `str()` within its type, which makes
+  `(type-name, str(key))` a total order. `Text` is rejected because its
+  `str()` drops context; two Texts with the same value but different context
+  would tie and make `Map` equality depend on insertion order. Floats are
+  rejected for the usual reproducibility reason.
+- **Canonical records serialise only `compare=True` fields.** Caches and
+  metadata excluded from dataclass equality are also excluded from hashes. A
+  class-level `canonical_name: ClassVar[str]` overrides the qualified class
+  name; a class defined inside a function is rejected because `<locals>` is not
+  stable across refactors.
+- `Text.fmt(template, ...)` uses the template as the complete result; the
+  receiver contributes only its context, not a prefix. Use `receiver / template`
+  for a prefix. This is documented and tested.
 - **Renaming a read-only directory fails** with `EACCES` on Linux, even when the
   source and destination parents are writable. Stage the tree writable, rename
   it into place, then make it read-only. `mv` of a `0555` directory fails too.
@@ -153,6 +167,18 @@ topic; append rather than rewrite.
 - `bwrap` is available at `/usr/bin/bwrap` on this machine.
 - Neither Guix nor Nix is installed here. Guix source access is via Codeberg;
   hash oracles are via `cache.nixos.org`.
+
+## Core hardening
+
+- Doctests in the core modules are executed by `tests/test_doctests.py`, which
+  uses `doctest.testmod` on `base32`, `canon`, and `values`; they run in the
+  normal suite and in pre-commit.
+- `LICENSE` contains GPL-3.0; `README.md` has a License section matching the
+  `pyproject.toml` metadata.
+- `StorePath` has no interning table. Equality is structural and the value is
+  fully determined, so “identified by construction” is the accurate phrase.
+- `sods hash` reports the full `OSError` rather than `error.strerror`, which can
+  be `None`.
 
 ## Repository
 

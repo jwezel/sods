@@ -71,7 +71,7 @@ def hash_files(arguments: argparse.Namespace) -> int:
     try:
       digest = sha256(Path(path).read_bytes())
     except OSError as error:
-      print(f'sods: {path}: {error.strerror}', file=sys.stderr)
+      print(f'sods: {path}: {error}', file=sys.stderr)
       status = 1
       continue
     if arguments.format == 'hex':

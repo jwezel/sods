@@ -26,6 +26,7 @@ for `hello`, `zlib`, `sqlite`, and `python-attrs`.
 
 ```sh
 poetry install
+poetry run pre-commit install     # after poetry install; hooks use .venv tools
 poetry run pytest
 poetry run pytest -m network       # real Guix/Nix oracles
 poetry run sods version
@@ -40,3 +41,10 @@ poetry run sods drv path ./some.drv
 ```
 
 `docs` live at the repository root: `DESIGN.md`, `ROADMAP.md`, `MEMORY.md`.
+
+## License
+
+SODS is free software: you can redistribute it and/or modify it under the terms
+of the GNU General Public License as published by the Free Software Foundation,
+either version 3 of the License, or (at your option) any later version. See
+`LICENSE`.

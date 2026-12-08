@@ -11,6 +11,9 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Generic, TypeVar, dataclass_transform
 
+from sods.core.hashing import Hash
+from sods.core.storepath import StorePath
+
 T = TypeVar('T')
 K = TypeVar('K')
 V = TypeVar('V')
@@ -32,8 +35,21 @@ def record(cls: type[T]) -> type[T]:
   return dataclass(frozen=True, slots=True)(cls)
 
 
+_KEY_TYPES = (str, int, bytes, Hash, StorePath)
+
+
 def _sort_key(key: object) -> tuple[str, str]:
-  '''Order map keys deterministically, independent of hash randomisation.'''
+  '''Order map keys deterministically, independent of hash randomisation.
+
+  The supported key types all have a unique ``str`` representation within
+  their own type. ``Text`` is deliberately excluded: its ``str`` is only the
+  value, so two texts with the same value but different context would tie.
+  '''
+  if not isinstance(key, _KEY_TYPES):
+    raise TypeError(
+      'Map keys must be str, int, bytes, StorePath, or Hash; '
+      f'got {type(key).__name__}'
+    )
   return (type(key).__name__, str(key))
 
 
@@ -42,7 +58,10 @@ class Map(Generic[K, V]):
   '''An immutable, sorted mapping.
 
   Iteration order is a property of the value, so serialisation and hashing
-  never depend on insertion order.
+  never depend on insertion order.  Keys are restricted to ``str``, ``int``,
+  ``bytes``, ``StorePath``, or ``Hash`` so the ordering is total.  ``Text``
+  keys are rejected because two Texts can share a string but differ in
+  context.
   '''
 
   _items: tuple[tuple[K, V], ...]

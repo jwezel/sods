@@ -46,8 +46,10 @@ def valid_name(name: str) -> bool:
 class StorePath:
   '''A fully determined store path.
 
-  The value is interned by construction: equality is (store directory, hash
-  part, name) equality, which is exactly intensional identity.
+  The value is identified by construction: equality is (store directory, hash
+  part, name) equality, which is exactly intensional identity.  No interning
+  table is kept; structural equality is sufficient because store paths are
+  immutable and fully determined.
   '''
 
   hash_part: str

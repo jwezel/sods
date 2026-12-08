@@ -3,6 +3,8 @@ from __future__ import annotations
 import pytest
 from dataclasses import FrozenInstanceError
 
+from sods.core.storepath import StorePath
+from sods.core.text import Text
 from sods.core.values import Map, record
 
 
@@ -25,6 +27,15 @@ def test_map_lookup_and_membership() -> None:
 def test_map_rejects_duplicate_keys() -> None:
   with pytest.raises(ValueError):
     Map([('a', 1), ('a', 2)])
+
+
+def test_map_rejects_keys_without_a_total_order() -> None:
+  first = Text('same', frozenset({StorePath('0' * 32, 'a')}))
+  second = Text('same', frozenset({StorePath('1' * 32, 'b')}))
+  with pytest.raises(TypeError):
+    Map([(first, 1), (second, 2)])
+  with pytest.raises(TypeError):
+    Map([(1.5, 1)])
 
 
 def test_map_is_hashable_and_structurally_equal() -> None:

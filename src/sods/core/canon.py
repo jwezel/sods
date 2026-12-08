@@ -3,7 +3,7 @@
 Hashes are computed over canonical bytes, so the writer is deliberately
 boring: no floats, no timestamps, no dict iteration order, no object addresses.
 Everything is either a scalar, a sequence, a mapping, a store path, a hash, or a
-record whose fields are sorted by name.
+record whose identity fields are sorted by name.
 '''
 
 from __future__ import annotations
@@ -85,10 +85,27 @@ def _write_mapping(items: Iterable[tuple[object, object]], parts: list[bytes]) -
   parts.append(b')')
 
 
+def _canonical_name(cls: type[object]) -> str:
+  '''Return a stable name for a record type, rejecting local classes.'''
+  explicit = getattr(cls, 'canonical_name', None)
+  if isinstance(explicit, str) and explicit:
+    return explicit
+  qualname = cls.__qualname__
+  if '<locals>' in qualname:
+    raise CanonicalError(
+      f'local class {qualname!r} has no stable canonical name; '
+      'set canonical_name or move it to module scope'
+    )
+  return qualname
+
+
 def _write_record(value: object, parts: list[bytes]) -> None:
   parts.append(b'(')
-  parts.append(type(value).__qualname__.encode('utf-8'))
-  for field in sorted(fields(cast(Any, value)), key=lambda field: field.name):
+  parts.append(_canonical_name(type(value)).encode('utf-8'))
+  for field in sorted(
+    (field for field in fields(cast(Any, value)) if field.compare),
+    key=lambda field: field.name,
+  ):
     parts.append(b' (')
     parts.append(field.name.encode('utf-8'))
     parts.append(b' ')

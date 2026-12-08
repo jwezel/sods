@@ -95,9 +95,12 @@ class Point:
     y: int
 ```
 
-`Map` is an immutable mapping sorted by `(type-name, str(key))`, so iteration
-order is a property of the value and serialisation never depends on insertion
-order or on `PYTHONHASHSEED`. `Lazy` is a memoised thunk with self-reference
+`Map` is an immutable mapping sorted by `(type-name, str(key))`. Keys are
+restricted to `str`, `int`, `bytes`, `StorePath`, or `Hash`, each of which has a
+unique string form within its type; that makes the order total and keeps
+iteration, equality, and hashing independent of insertion order or
+`PYTHONHASHSEED`. `Text` keys are rejected because two Texts can share a string
+but differ in context. `Lazy` is a memoised thunk with self-reference
 detection; it is the basis for `rec { ... }` scopes.
 
 ### 4.1 `Text`: strings with provenance
@@ -117,8 +120,9 @@ script = t.fmt("{out}/bin/hello --version", out=out)
 `Text.__format__` **raises**. This is deliberate: CPython's `BUILD_STRING`
 returns an exact `str` and would silently drop a `str` subclass, so f-strings
 cannot be made context-preserving. The supported operations are `/` (join), `+`
-(concatenate), and `Text.fmt()` (named interpolation). `str(text)` is the
-explicit escape hatch and discards context.
+(concatenate), and `Text.fmt()` (named interpolation). `Text.fmt()` treats the
+template as the complete result: the receiver contributes only its context, not
+a prefix. `str(text)` is the explicit escape hatch and discards context.
 
 References are not recovered by scanning text later. They are accumulated by
 construction, which is the only sound way to do it.
@@ -212,7 +216,7 @@ nil | #t | #f | <integer> | "<escaped UTF-8>" | #bytes:<hex>
 ( <item>* )
 ( (<key> <value>)* )            keys sorted by canonical bytes
 (hash "<algorithm>" "<hex>")
-(<RecordQualName> (<field> <value>)*)   fields sorted by name
+(<RecordName> (<field> <value>)*)   identity fields, sorted by name
 ```
 
 `Text` serialises as its string content. Its context is not lost: a derivation
@@ -220,7 +224,13 @@ must list every referenced store path in `input_drvs`/`input_srcs`, and the
 constructor checks that the context is covered. Canonicality therefore lives in
 one place rather than being duplicated into every string.
 
-Floats, arbitrary objects, and dataclasses without stable field names are
+A record serialises only fields with `compare=True`, so caches and metadata
+excluded from equality are also excluded from hashes. Its name is the class's
+`canonical_name` string when present, otherwise the qualified class name; a
+class defined inside a function is rejected because `<locals>` makes the name
+unstable.
+
+Floats, arbitrary objects, and records without a stable canonical name are
 errors.
 
 ---
@@ -651,7 +661,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `tools/guix_snapshot.py --check` verifies all four `.scm` snapshots against
   the pinned Guix commit
 
-145 tests pass, 6 network tests pass when selected, basedpyright reports 0
+152 tests pass, 6 network tests pass when selected, basedpyright reports 0
 errors, and all three import-linter contracts are kept.
 
 Next: M3, the build engine with the host-toolchain bridge.

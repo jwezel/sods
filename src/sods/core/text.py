@@ -70,7 +70,12 @@ class Text:
     return Text(_join_paths(self.value, right.value), self.context | right.context)
 
   def fmt(self, template: str, **values: TextValue) -> Text:
-    '''Interpolate ``{name}`` placeholders while accumulating their context.'''
+    '''Interpolate ``{name}`` placeholders while accumulating their context.
+
+    ``template`` is the complete result; the receiver's value is not prefixed.
+    The receiver contributes only its context.  Use ``receiver / template``
+    when a prefix is wanted.
+    '''
     formatter = _ContextFormatter()
     rendered = formatter.vformat(template, (), values)
     return Text(rendered, self.context | formatter.context)
