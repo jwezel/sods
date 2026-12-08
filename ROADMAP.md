@@ -66,7 +66,10 @@ only needed for end-to-end runs. `add_text_to_store` trusts explicit references;
 
 - [x] `Derivation` and `Output` (input-addressed and fixed)
 - [x] output path derivation for `out` and named outputs
-- [x] derivation hashing, including the fixed-output blanking rule
+- [x] derivation hashing, including the fixed-output blanking rule, canonical
+      input ordering by hash, and output ordering by name
+- [x] `allowed_references` validated against inputs and included in `.drv`
+      references
 - [x] canonical `.drv` write/read, round-trip, stable bytes
 - [x] context coverage check: every `Text` reference appears in the inputs
 - [x] `sods drv show / path / hash`

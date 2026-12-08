@@ -77,6 +77,11 @@ def hash_form(
   input_keys: Mapping[StorePath, str],
 ) -> list[object]:
   '''Build the form that is hashed to identify the derivation.'''
+  input_entries = [
+    (input_keys[path], tuple(sorted(output_names)))
+    for path, output_names in derivation.input_drvs.items()
+  ]
+  input_entries.sort()
   return [
     'derivation-hash',
     ['name', derivation.name],
@@ -99,12 +104,7 @@ def hash_form(
     ],
     [
       'input-drvs',
-      [
-        [input_keys[path], sorted(output_names)]
-        for path, output_names in sorted(
-          derivation.input_drvs.items(), key=lambda item: str(item[0])
-        )
-      ],
+      [[key, list(names)] for key, names in input_entries],
     ],
     ['input-srcs', sorted(derivation.input_srcs, key=str)],
     ['impure-host-toolchain', derivation.impure_host_toolchain],

@@ -269,16 +269,24 @@ Derivation(
 
 - `hash(drv)` serialises the hash form: input-addressed output paths are
   masked, and each input derivation is identified by its own hash rather than
-  by its `.drv` store path. This is Nix's hash-modulo idea in SODS's canonical
-  form, and it makes the hash independent of the store directory.
+  by its `.drv` store path. Input entries are sorted by the replacement hash
+  (then by requested output names), and outputs are sorted by name, so neither
+  path order nor output declaration order can leak into the hash. This is Nix's
+  hash-modulo idea in SODS's canonical form. It removes the input `.drv` paths
+  from the hash, but it does **not** make the hash relocatable: store paths in
+  the builder, arguments, environment, `input_srcs`, and fixed output paths are
+  still part of the input, exactly as in Nix.
 - `output_paths(drv)` uses the hash for input-addressed outputs, and the
   declared content hash for fixed outputs.
 - `drv_path(drv)` hashes the full form and derives a `text` path named
-  `<name>.drv`, with input drv paths and sources as references.
+  `<name>.drv`, with input drv paths, input sources, and declared allowed
+  references as references.
 - `add(drv)` requires all inputs to be registered, validates requested output
   names, and enforces the context rule: every store path mentioned by a `Text`
   must be an input source or an output of an input derivation. A mention of
-  the derivation's own output is rejected until hash rewriting exists.
+  the derivation's own output is rejected until hash rewriting exists. Every
+  `allowed_references` entry must be an input source or a requested input
+  output; the build engine will enforce the whitelist itself in M3.
 
 The `.drv` full form includes the policy fields (`substitutable`, `timeout`,
 `cores`, `local-build`, `sandbox`, `impure-host-toolchain`). The hash form
@@ -671,7 +679,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `tools/guix_snapshot.py --check` verifies all four `.scm` snapshots against
   the pinned Guix commit
 
-158 tests pass, 6 network tests pass when selected, basedpyright reports 0
+163 tests pass, 6 network tests pass when selected, basedpyright reports 0
 errors, and all three import-linter contracts are kept.
 
 Next: M3, the build engine with the host-toolchain bridge.

@@ -30,7 +30,10 @@ class DerivationGraph:
 
   The graph is the pure analogue of Nix's store-backed hash modulo: a
   derivation's hash is computed from its inputs' hashes, not from their
-  ``.drv`` store paths, so relocating the store does not change it.
+  ``.drv`` store paths.  That removes the ``.drv`` path from the hash, but it
+  does not make the hash relocatable: store paths in the builder, arguments,
+  environment, input sources, and fixed outputs are still part of the input,
+  exactly as in Nix.
   '''
 
   def __init__(self, store_dir: str = DEFAULT_STORE_DIR) -> None:
@@ -57,7 +60,9 @@ class DerivationGraph:
           ) from error
 
     own_paths = self.output_paths(derivation)
-    self._check_context(derivation, own_paths)
+    allowed = self._input_paths(derivation)
+    self._check_allowed_references(derivation, allowed)
+    self._check_context(derivation, own_paths, allowed)
     drv_path = self.drv_path(derivation)
     existing = self._by_path.get(drv_path)
     if existing is not None and existing != derivation:
@@ -133,7 +138,7 @@ class DerivationGraph:
       return cached
     paths = self.output_paths(derivation)
     payload = drv_bytes(derivation, {name: str(path) for name, path in paths.items()})
-    references = frozenset(derivation.input_drvs) | derivation.input_srcs
+    references = self._drv_references(derivation)
     result = text_path(
       f'{derivation.name}.drv',
       sha256(payload),
@@ -152,7 +157,7 @@ class DerivationGraph:
       )
     paths = self.output_paths(derivation)
     payload = drv_bytes(derivation, {name: str(path) for name, path in paths.items()})
-    references = frozenset(derivation.input_drvs) | derivation.input_srcs
+    references = self._drv_references(derivation)
     expected = self.drv_path(derivation)
     actual = store.add_text_to_store(
       f'{derivation.name}.drv', payload, references=references
@@ -172,14 +177,11 @@ class DerivationGraph:
     )
 
   def _check_context(
-    self, derivation: Derivation, own_paths: Map[str, StorePath]
+    self,
+    derivation: Derivation,
+    own_paths: Map[str, StorePath],
+    allowed: set[StorePath],
   ) -> None:
-    allowed: set[StorePath] = set(derivation.input_srcs)
-    for input_path, requested in derivation.input_drvs.items():
-      input_derivation = self._by_path[input_path]
-      input_paths = self.output_paths(input_derivation)
-      for name in requested:
-        allowed.add(input_paths[name])
     own = set(own_paths.values())
     for text in derivation.texts():
       for reference in text.context:
@@ -193,3 +195,30 @@ class DerivationGraph:
             f'derivation {derivation.name} mentions {reference}, '
             'which is not an input'
           )
+
+  def _input_paths(self, derivation: Derivation) -> set[StorePath]:
+    allowed: set[StorePath] = set(derivation.input_srcs)
+    for input_path, requested in derivation.input_drvs.items():
+      input_paths = self.output_paths(self._by_path[input_path])
+      for name in requested:
+        allowed.add(input_paths[name])
+    return allowed
+
+  def _check_allowed_references(
+    self, derivation: Derivation, allowed: set[StorePath]
+  ) -> None:
+    if derivation.allowed_references is None:
+      return
+    invalid = derivation.allowed_references - allowed
+    if invalid:
+      names = ', '.join(sorted(str(reference) for reference in invalid))
+      raise InvalidDerivation(
+        f'derivation {derivation.name} allows references that are not inputs: '
+        f'{names}'
+      )
+
+  def _drv_references(self, derivation: Derivation) -> frozenset[StorePath]:
+    references = frozenset(derivation.input_drvs) | derivation.input_srcs
+    if derivation.allowed_references:
+      references |= derivation.allowed_references
+    return references

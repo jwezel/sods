@@ -93,7 +93,7 @@ def test_environment_changes_the_hash_and_outputs() -> None:
   assert graph.output_paths(first)['out'] != graph.output_paths(second)['out']
 
 
-def test_hash_is_independent_of_the_store_directory() -> None:
+def test_hash_is_independent_of_input_drv_paths() -> None:
   def build(store_dir: str) -> tuple[DerivationGraph, Derivation]:
     graph = DerivationGraph(store_dir)
     base_path = graph.add(base_derivation())
@@ -113,6 +113,69 @@ def test_hash_is_independent_of_the_store_directory() -> None:
   assert (
     first_graph.output_paths(first)['out'] != second_graph.output_paths(second)['out']
   )
+
+
+def test_hash_depends_on_input_source_paths() -> None:
+  def build(store_dir: str) -> tuple[DerivationGraph, Derivation]:
+    graph = DerivationGraph(store_dir)
+    source = StorePath('a' * 32, 'source', store_dir)
+    derivation = Derivation(
+      'pkg',
+      SYSTEM,
+      Text('/bin/sh'),
+      input_srcs=frozenset({source}),
+    )
+    graph.add(derivation)
+    return graph, derivation
+
+  first_graph, first = build('/sods/store')
+  second_graph, second = build('/elsewhere/store')
+  assert first_graph.hash(first) != second_graph.hash(second)
+
+
+def test_hash_form_sorts_inputs_by_hashed_key() -> None:
+  first = fake_path('0', 'first')
+  second = fake_path('1', 'second')
+  derivation = Derivation(
+    'dependent',
+    SYSTEM,
+    Text('/bin/sh'),
+    input_drvs=Map(
+      [
+        (first, frozenset({'out'})),
+        (second, frozenset({'out'})),
+      ]
+    ),
+  )
+  payload = hash_bytes(
+    derivation,
+    {'out': ''},
+    {first: 'sha256:ff', second: 'sha256:00'},
+  )
+  assert payload.index(b'sha256:00') < payload.index(b'sha256:ff')
+
+
+def test_output_order_does_not_change_identity() -> None:
+  first = Derivation(
+    'pkg',
+    SYSTEM,
+    Text('/bin/sh'),
+    outputs=(Output('out'), Output('bin')),
+  )
+  second = Derivation(
+    'pkg',
+    SYSTEM,
+    Text('/bin/sh'),
+    outputs=(Output('bin'), Output('out')),
+  )
+  assert first == second
+  assert first.outputs == (Output('bin'), Output('out'))
+
+  graph = DerivationGraph(STORE)
+  graph.add(first)
+  graph.add(second)
+  assert graph.hash(first) == graph.hash(second)
+  assert graph.output_paths(first) == graph.output_paths(second)
 
 
 def test_hash_replaces_input_drv_paths_with_hashes() -> None:
@@ -198,6 +261,8 @@ def test_requested_outputs_must_exist_on_the_input() -> None:
 def test_canonical_round_trip() -> None:
   graph = DerivationGraph(STORE)
   base_path = graph.add(base_derivation())
+  source = fake_path('a', 'source')
+  allowed = fake_path('b', 'allowed')
   derivation = Derivation(
     'dependent',
     SYSTEM,
@@ -206,8 +271,8 @@ def test_canonical_round_trip() -> None:
     env=Map.of(VERSION=Text('1')),
     outputs=(Output('out'), Output('bin')),
     input_drvs=Map([(base_path, frozenset({'out'}))]),
-    input_srcs=frozenset({fake_path('a', 'source')}),
-    allowed_references=frozenset({fake_path('b', 'allowed')}),
+    input_srcs=frozenset({source, allowed}),
+    allowed_references=frozenset({allowed}),
     substitutable=False,
     timeout=60,
     cores=4,
@@ -260,6 +325,63 @@ def test_write_drv_through_the_store(tmp_path) -> None:
     assert content == drv_bytes(
       dependent, {name: str(path) for name, path in paths.items()}
     )
+
+
+def test_allowed_references_must_be_inputs() -> None:
+  graph = DerivationGraph(STORE)
+  source = fake_path('a', 'source')
+  stranger = fake_path('b', 'stranger')
+
+  invalid = Derivation(
+    'pkg',
+    SYSTEM,
+    Text('/bin/sh'),
+    input_srcs=frozenset({source}),
+    allowed_references=frozenset({stranger}),
+  )
+  with pytest.raises(InvalidDerivation, match='not inputs'):
+    graph.add(invalid)
+
+  allowed = Derivation(
+    'pkg',
+    SYSTEM,
+    Text('/bin/sh'),
+    input_srcs=frozenset({source}),
+    allowed_references=frozenset({source}),
+  )
+  graph.add(allowed)
+
+
+def test_allowed_references_are_written_as_drv_references(tmp_path: Path) -> None:
+  with LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite') as store:
+    payload = tmp_path / 'payload'
+    payload.write_bytes(b'payload')
+    base_out = store.add_path_to_store('payload', payload, recursive=False)
+
+    base = Derivation(
+      'payload',
+      SYSTEM,
+      Text('/bin/sh'),
+      outputs=(Output('out', OutputKind.FIXED, sha256(b'payload')),),
+    )
+    graph = DerivationGraph(store.store_dir)
+    base_path = graph.add(base)
+    assert graph.output_paths(base)['out'] == base_out
+    graph.write_drv(store, base)
+
+    dependent = Derivation(
+      'dependent',
+      SYSTEM,
+      Text('/bin/sh'),
+      input_drvs=Map([(base_path, frozenset({'out'}))]),
+      allowed_references=frozenset({base_out}),
+    )
+    graph.add(dependent)
+    drv_path = graph.write_drv(store, dependent)
+
+    info = store.query_path_info(drv_path)
+    assert info is not None
+    assert info.references == frozenset({base_path, base_out})
 
 
 def test_derivation_validation() -> None:

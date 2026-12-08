@@ -50,10 +50,20 @@ topic; append rather than rewrite.
   for unknown algorithms instead of a bare `ValueError`.
 - The derivation hash is computed over a **hash form**, not over the `.drv`
   text: input-addressed output paths are masked (empty string) and each input
-  derivation is replaced by its own hash instead of its `.drv` store path. That
-  makes the hash independent of the store directory. A test builds the same
-  dependency graph under `/sods/store` and `/elsewhere/store` and asserts equal
-  hashes, different output paths.
+  derivation is replaced by its own hash instead of its `.drv` store path. The
+  replacement entries are sorted by **hash key**, then by requested output
+  names; sorting by the original `.drv` path is wrong because two inputs can
+  swap order when the store directory changes. Outputs are sorted by name in
+  `Derivation.__post_init__`, so `(out, bin)` and `(bin, out)` are the same
+  value.
+- The hash is independent of the **input `.drv` paths**, not of the store
+  directory in general. `input_srcs`, fixed output paths, and any store path
+  inside the builder, arguments, or environment remain store-dir sensitive, as
+  they are in Nix. The M2 test for this was single-input and did not catch the
+  input-order bug above.
+- `allowed_references` must be an input source or a requested input output, and
+  is included in the `.drv` path's references. Otherwise the `.drv` text could
+  mention a path that GC collects.
 - Fixed-output derivations include their content-addressed output path in the
   hash; input-addressed derivations mask theirs. Policy fields (`substitutable`,
   `timeout`, `cores`, `local-build`, `sandbox`) are excluded from the hash but

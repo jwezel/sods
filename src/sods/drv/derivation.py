@@ -51,6 +51,11 @@ class Derivation:
       raise InvalidDerivation(
         "fixed-output derivations have exactly one output named 'out'"
       )
+    object.__setattr__(
+      self,
+      'outputs',
+      tuple(sorted(self.outputs, key=lambda output: output.name)),
+    )
     if set(self.input_drvs.keys()) & self.input_srcs:
       raise InvalidDerivation('a path cannot be both an input drv and a source')
     for output_names_requested in self.input_drvs.values():
