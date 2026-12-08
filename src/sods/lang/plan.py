@@ -1,0 +1,202 @@
+'''Turn package values into derivations.
+
+This is the effectful edge of the package layer: it fetches origins, builds
+input packages recursively, and assembles a derivation.  Package definitions
+themselves remain pure.
+'''
+
+from __future__ import annotations
+
+import shlex
+import shutil
+import subprocess
+import tempfile
+import urllib.request
+from collections.abc import Iterable
+from pathlib import Path
+
+from sods.core.hashing import Hash, sha256
+from sods.core.storepath import StorePath
+from sods.core.text import Text
+from sods.core.values import Map
+from sods.drv.derivation import Derivation
+from sods.drv.graph import DerivationGraph
+from sods.drv.output import Output
+from sods.engine.build import BuildEngine, BuildResult
+from sods.pkgs.errors import OriginError, PackageError
+from sods.pkgs.origin import Origin
+from sods.pkgs.package import Package
+from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
+from sods.store.nar import dump_path
+from sods.store.store import Store
+
+
+def ensure_origin(store: Store, origin: Origin) -> StorePath:
+  '''Fetch and verify an origin, returning its fixed-output store path.'''
+  path = origin.store_path(store.store_dir)
+  if store.is_valid_path(path):
+    return path
+  temporary: Path | None = None
+  try:
+    if origin.path is not None:
+      source = Path(origin.path)
+    elif origin.method == 'url-fetch':
+      if origin.url is None:
+        raise OriginError(f'{origin.name}: missing URL')
+      temporary = Path(tempfile.mkdtemp(prefix='sods-origin-'))
+      source = temporary / origin.name
+      with urllib.request.urlopen(origin.url, timeout=120) as response:
+        source.write_bytes(response.read())
+    elif origin.method == 'git-fetch':
+      if origin.url is None:
+        raise OriginError(f'{origin.name}: missing URL')
+      temporary = Path(tempfile.mkdtemp(prefix='sods-origin-'))
+      source = temporary / 'checkout'
+      command = ['git', 'clone', '--quiet', '--depth', '1']
+      if origin.commit is not None:
+        command += ['--branch', origin.commit]
+      command += [origin.url, str(source)]
+      subprocess.run(command, check=True, capture_output=True)
+      shutil.rmtree(source / '.git')
+    else:
+      raise OriginError(f'{origin.name}: unsupported method {origin.method}')
+
+    actual = (
+      sha256(dump_path(source))
+      if origin.recursive
+      else sha256(Path(source).read_bytes())
+    )
+    if actual != origin.sha256:
+      raise OriginError(
+        f'{origin.name}: hash mismatch: got {actual.base32()}, '
+        f'expected {origin.sha256.base32()}'
+      )
+    added = store.add_path_to_store(
+      origin.name, Path(source), recursive=origin.recursive
+    )
+    if added != path:
+      raise OriginError(f'{origin.name}: store path {added} is not {path}')
+    return path
+  finally:
+    if temporary is not None:
+      shutil.rmtree(temporary, ignore_errors=True)
+
+
+def _flags_text(flags: Iterable[Text]) -> Text:
+  values = tuple(flag.value for flag in flags)
+  context: set[StorePath] = set()
+  for flag in flags:
+    context.update(flag.context)
+  return Text('\n'.join(values), frozenset(context))
+
+
+def _step_script(step: Step) -> str:
+  if isinstance(step, Shell):
+    return step.script.value
+  if isinstance(step, Run):
+    return ' '.join(
+      [shlex.quote(step.program.value)]
+      + [shlex.quote(argument.value) for argument in step.args]
+    )
+  if isinstance(step, Copy):
+    target = shlex.quote(step.destination.value)
+    source = shlex.quote(step.source.value)
+    copy = 'cp -a' if step.recursive else 'cp'
+    return f'mkdir -p "$(dirname {target})"\n{copy} {source} {target}'
+  raise PackageError(f'unknown step: {type(step).__name__}')
+
+
+def build_script(phases: Phases) -> Text:
+  '''Render phases to a shell script and collect its references.'''
+  lines = [
+    'set -eu',
+    'mkdir -p "$NIX_BUILD_TOP/source"',
+    'cd "$NIX_BUILD_TOP/source"',
+  ]
+  context: set[StorePath] = set()
+  for phase in phases.items:
+    if not phase.steps:
+      continue
+    lines.append(f'# phase: {phase.name}')
+    for step in phase.steps:
+      lines.append(_step_script(step))
+      context.update(step.references())
+  return Text('\n'.join(lines), frozenset(context))
+
+
+class PackagePlan:
+  '''Resolve packages to derivations through a store and a derivation graph.'''
+
+  def __init__(
+    self,
+    store: Store,
+    *,
+    system: str = 'x86_64-linux',
+    graph: DerivationGraph | None = None,
+  ) -> None:
+    self.store = store
+    self.system = system
+    self.graph = graph if graph is not None else DerivationGraph(store.store_dir)
+    self._derivations: dict[Package, Derivation] = {}
+    self._visiting: set[str] = set()
+
+  def derivation(self, package: Package) -> Derivation:
+    '''Return the derivation for ``package``, building inputs recursively.'''
+    cached = self._derivations.get(package)
+    if cached is not None:
+      return cached
+    if package.store_name in self._visiting:
+      raise PackageError(f'package cycle at {package.store_name}')
+    self._visiting.add(package.store_name)
+    try:
+      input_drvs: dict[StorePath, frozenset[str]] = {}
+      for dependency in (*package.inputs, *package.native_inputs):
+        input_derivation = self.derivation(dependency)
+        input_drvs[self.graph.add(input_derivation)] = frozenset(
+          input_derivation.output_names
+        )
+
+      source = (
+        ensure_origin(self.store, package.source)
+        if package.source is not None
+        else None
+      )
+      phases = package.effective_phases
+      script = build_script(phases)
+      configure_flags = package.build_system.configure_flags + package.configure_flags
+      make_flags = package.build_system.make_flags + package.make_flags
+
+      environment: dict[str, Text] = dict(package.env.items())
+      if source is not None:
+        environment['src'] = Text(str(source), frozenset({source}))
+      environment['SODS_SOURCE_KIND'] = Text(
+        'directory'
+        if package.source is not None and package.source.directory
+        else 'tarball'
+      )
+      environment['SODS_CONFIGURE_FLAGS'] = _flags_text(configure_flags)
+      environment['SODS_MAKE_FLAGS'] = _flags_text(make_flags)
+
+      derivation = Derivation(
+        name=package.store_name,
+        system=self.system,
+        builder=Text('/bin/sh'),
+        args=(Text('-c'), script),
+        env=Map(environment.items()),
+        outputs=tuple(Output(name) for name in package.outputs),
+        input_drvs=Map(input_drvs.items()),
+        input_srcs=frozenset({source}) if source is not None else frozenset(),
+        impure_host_toolchain=package.impure_host_toolchain,
+        substitutable=not package.impure_host_toolchain,
+      )
+      self.graph.add(derivation)
+      self._derivations[package] = derivation
+      return derivation
+    finally:
+      self._visiting.discard(package.store_name)
+
+  def build(
+    self, package: Package, engine: BuildEngine, *, check: bool = False
+  ) -> BuildResult:
+    '''Plan and build a package through ``engine``.'''
+    return engine.build(self.derivation(package), check=check)

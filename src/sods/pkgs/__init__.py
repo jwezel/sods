@@ -1,4 +1,64 @@
-'''Package records, origins, build systems, and the package set.
+'''The package set.'''
 
-Implemented in M4.
-'''
+from sods.core.values import Map
+from sods.pkgs.buildsystems import (
+  BuildSystem,
+  cmake_build_system,
+  copy_build_system,
+  gnu_build_system,
+  pyproject_build_system,
+  trivial_build_system,
+)
+from sods.pkgs.errors import PackageError
+from sods.pkgs.origin import Origin, origin
+from sods.pkgs.package import Package, call_package, package, package_scope
+from sods.pkgs.packages.hello import hello
+from sods.pkgs.packages.python_attrs import python_attrs
+from sods.pkgs.packages.sqlite import sqlite
+from sods.pkgs.packages.zlib import zlib
+from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
+
+PACKAGES: Map[str, Package] = Map(
+  [
+    ('hello', hello),
+    ('python-attrs', python_attrs),
+    ('sqlite', sqlite),
+    ('zlib', zlib),
+  ]
+)
+
+
+def package_by_name(name: str) -> Package:
+  '''Look up a package in the built-in set.'''
+  found = PACKAGES.get(name)
+  if found is None:
+    raise PackageError(f'unknown package: {name}')
+  return found
+
+
+__all__ = [
+  'BuildSystem',
+  'Copy',
+  'Origin',
+  'PACKAGES',
+  'Package',
+  'Phase',
+  'Phases',
+  'Run',
+  'Shell',
+  'Step',
+  'call_package',
+  'cmake_build_system',
+  'copy_build_system',
+  'gnu_build_system',
+  'hello',
+  'origin',
+  'package',
+  'package_by_name',
+  'package_scope',
+  'pyproject_build_system',
+  'python_attrs',
+  'sqlite',
+  'trivial_build_system',
+  'zlib',
+]

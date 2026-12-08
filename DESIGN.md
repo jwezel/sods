@@ -487,9 +487,9 @@ hello = package(
     name="hello",
     version="2.12.3",
     source=origin(
-        method="url-fetch",
-        url="mirror://gnu/hello/hello-${version}.tar.gz",
-        sha256="183a6rxnhixiyykd7qis0y9g9cfqhpkk872a245y3zl28can0pqd",
+        "hello-2.12.3.tar.gz",
+        "183a6rxnhixiyykd7qis0y9g9cfqhpkk872a245y3zl28can0pqd",
+        url="https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz",
     ),
     build_system=gnu_build_system,
     synopsis="Example GNU package",
@@ -497,18 +497,21 @@ hello = package(
 )
 ```
 
+`Package` carries the source origin, build system, phase override, configure
+and make flags, inputs, native inputs, outputs, environment, and metadata.  It
+is a frozen value: no file is opened while a package module is imported.
+
 Variation is value-level:
 
 ```python
-hello_minimal = hello.override(configure_flags=["--disable-nls"])
-hello_patched = hello.override_attrs(lambda attrs: {
-    **attrs,
-    "phases": attrs["phases"].replace("check", skip),
-})
+hello_minimal = hello.override(configure_flags=(Text("--disable-nls"),))
+hello_rewritten = hello.override_attrs(
+    lambda attrs: {**attrs, "synopsis": "rewritten"}
+)
 ```
 
 `override_attrs` is Nix's strongest idiom: a function of the whole attribute
-set. Python expresses it natively, and basedpyright checks the fields.
+set.  Basedpyright checks the resulting fields.
 
 ### `call_package`
 
@@ -519,60 +522,72 @@ hello = call_package(hello, scope)
 ```
 
 The signature is the dependency declaration; `inspect.signature` fills it from
-the scope. This replaces Guix's `package/inherit` bookkeeping with the type
-checker's.
+the scope.  `package_scope` builds the name→package map.
 
 ### Phases and steps
 
-Phases are an immutable algebra:
+`Phases` is an immutable sequence of uniquely named `Phase` values:
 
 ```python
 phases = (
-    Phases.default
-    .replace("check", skip)
-    .before("install", phase("patch-shebangs", patch_shebangs))
-    .after("build", phase("document", document))
+    gnu_build_system.phases
+    .replace("configure", (Shell(Text("./configure --prefix=\"$out\"")),))
+    .skip("check")
+    .before("install", Phase("document", (Shell(Text("make doc")),)))
 )
 ```
 
-Build steps are values, not shell:
+`skip` keeps the phase name but removes its steps, so phase-name contracts stay
+stable while the build skips the work.  `Shell`, `Run`, and `Copy` are value
+steps; `Run` takes a program and argv as `Text`, `Copy` copies files or trees.
+Build systems render these values to a shell script and carry their references.
 
-```python
-steps = [
-    run("make", ["install", f"DESTDIR={out}"]),
-    copy(source / "README", out / "share/doc"),
-    substitute(out / "bin/hello", "@PREFIX@", out),
-]
-```
+### Planning is effectful
 
-`run` takes a program and argv as `Text`; quoting bugs disappear because there
-is no shell parser in the default path. `run("/bin/sh", ["-ec", script])` is the
-escape hatch.
+`PackagePlan` lives in `sods.lang.plan`, above the package layer.  It:
 
-### Functional logic
+1. resolves `inputs`/`native_inputs` recursively into derivations;
+2. fetches and verifies source origins into fixed-output store paths;
+3. renders phases into a builder script and sets `src`,
+   `SODS_SOURCE_KIND`, `SODS_CONFIGURE_FLAGS`, and `SODS_MAKE_FLAGS`;
+4. builds a `Derivation` and registers it in the graph.
 
-- `fix` / `rec_scope` builds mutually recursive package scopes on top of
-  `Lazy`.
-- `override` is function composition; `override_attrs` is a higher-order
-  rewrite.
-- `Constraint` + `provides("ssl")` give version predicates and virtual
-  dependencies. Resolution is value-level unification over those predicates.
-- An SLD-resolution plan builder is an experiment, not a dependency of the core.
+The split is deliberate: package modules are pure, while planning is the
+capability-bearing edge that talks to the store and the network.
+
+### Purity and hash-seed checks
+
+`check_package_modules()` parses every package definition module and rejects
+forbidden imports and calls (`os`, `subprocess`, `urllib`, `open`, `exec`,
+`eval`, `id`, `hash`, ...).  A hash-seed test imports the package set under
+several `PYTHONHASHSEED` values and compares its canonical bytes.
+
+### Not yet
+
+- `fix` / `rec_scope` and recursive package sets.
+- `Substitute`, `PatchShebang`, `Mkdir`, and `Chdir` steps.
+- Full Guix `%standard-phases` parity; C1 currently covers build-system choice,
+  phase-name contracts, and transcribed flags.
+- Version constraints and virtual packages.
+
 
 ---
 
 ## 11. Packages, origins, build systems
 
-- **Origin**: `url-fetch`, `git-fetch`, `svn-fetch`, with `sha256`, patches,
-  and an optional snippet. `mirror://` URLs are expanded by the fetcher.
+- **Origin**: `url-fetch`, `git-fetch`, and `local` (for tests).  An origin
+  carries its store name, content hash, recursive/directory flag, URL, and git
+  commit.  Fetching and verification happen in `PackagePlan.ensure_origin`.
+  Patches, snippets, and `mirror://` expansion are not implemented yet.
 - **Build systems as values**: `trivial`, `copy`, `gnu`, `pyproject`, `cmake`.
-  Each carries default phases, default configure flags, and the inputs it
-  implies.
-- **Dependency fields**: `inputs`, `native_inputs`, `propagated_inputs`,
-  `check_inputs`; the distinction is preserved because it changes the build
-  environment and the closure.
-- **Outputs**: `out` by default; `bin`, `lib`, `dev`, `doc` are ordinary
-  values, not special cases.
+  Each carries default phases and default configure/make flags.  zlib replaces
+  the configure phase and skips check; sqlite transcribes Guix's CFLAGS.
+- **Dependency fields**: `inputs` and `native_inputs`.  `propagated_inputs` and
+  `check_inputs` are reserved.
+- **Outputs**: `out` by default; multiple outputs are ordinary values.
+- **Conversions**: `hello`, `zlib`, and `sqlite` pass C0, C1, and C3s with the
+  host-toolchain bridge.  `python-attrs` passes C0/C1; its C3s build needs a
+  host Python with pip/build backends and is deferred.
 
 Conversion from Guix keeps the same field names where they exist, so a reviewer
 can compare the two definitions side by side.
@@ -692,7 +707,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 
 ## 18. Status
 
-**M3 complete.** Implemented and tested:
+**M4 complete (partial).** Implemented and tested:
 
 - Nix base32 encode/decode with canonical-bit checks
 - `Hash` with hex, base32, and SRI renderings; XOR-fold compression
@@ -702,20 +717,20 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - byte-exact NAR writer/reader with round-trip and read-only restoration
 - SQLite schema, `LocalStore`, reference scanning, closure, `verify`, GC
 - `Derivation`, `Output`, `DerivationGraph`, hash modulo, canonical `.drv` I/O
-- context coverage, unknown-input, and output-name validation
-- `BuildEngine`, `BwrapSandbox`, staged outputs, log capture, reference and
-  `allowed_references` enforcement, transactional output registration
-- `--check` rebuilds with NAR comparison
-- host-toolchain bridge with impure/substitutable validation
-- self-references for input-addressed build outputs
-- `sods hash`, `sods store …`, `sods drv …`, `sods build FILE.drv`
-- C0 source fixtures for `hello`, `zlib`, `sqlite`, `python-attrs`
-- import-linter layer contracts and the core purity audit
-- external oracles: `cache.nixos.org` store paths and NARs, real Guix source
-  hashes, the `python-attrs` checkout NAR, and a full GNU hello build
-- `tools/guix_snapshot.py --check` verifies all four `.scm` snapshots
+- `BuildEngine`, `BwrapSandbox`, staged outputs, logs, `--check`
+- `Package`, `Origin`, `BuildSystem`, immutable `Phases`, `Shell`/`Run`/`Copy`
+- `override`, `override_attrs`, `call_package`, `package_scope`
+- `PackagePlan`: recursive inputs, source fetch/verification, phase rendering
+- converted packages: `hello`, `zlib`, `sqlite`, `python-attrs`
+- C0/C1 checks for all four; C3s builds for hello, zlib, and sqlite
+- AST purity gate and hash-seed sweep for package definitions
+- `sods build hello` and `sods build FILE.drv`, both with `--check`
+- `tools/guix_snapshot.py` and `tools/convert.py`
 
-174 tests pass, 7 network tests pass when selected, basedpyright reports 0
-errors, and the import-linter contracts are kept.
+205 tests pass, 10 network tests pass when selected, basedpyright reports 0
+errors, and all five import-linter contracts are kept.
 
-Next: M4, package records and the build-system layer.
+Deferred: `fix`/`rec_scope`, the remaining step types, full Guix phase parity,
+python-attrs C3s (host Python lacks pip/build backends), and `sods verify`.
+
+Next: M5, profiles, generations, substitutes, and the package manager CLI.

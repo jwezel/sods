@@ -155,6 +155,32 @@ topic; append rather than rewrite.
   `tests/network/test_build_hello.py`.
 - `NullSandbox` refuses to build rather than silently running unsandboxed.
 
+## Package layer and conversions
+
+- Package definitions are pure values; `PackagePlan` in `sods.lang.plan` is the
+  effectful edge that fetches origins and builds derivations. `sods/pkgs` must
+  not import the store or the engine.
+- **`cp -a` preserves the read-only mode of store sources.** Copying a store
+  directory into the build tree can leave it `0555`, and copying that tree into
+  `$out` can leave the output `0555`; `os.rename` of a read-only directory then
+  fails with `EACCES`. `chmod -R u+w` after both copies fixes it.
+- Shell flags are passed as a newline-separated environment value and read into
+  `set --` with a `while read` loop. Expanding a space-separated variable
+  normally splits `CFLAGS=-O2 -g` into two arguments; the loop preserves each
+  flag.
+- `Phases.skip` keeps the phase name and empties its steps. That preserves the
+  C1 phase-name contract while skipping work.
+- The host `/usr/bin/python3` in this environment has no `pip`, so
+  `python-attrs` C3s is deferred. Its C0/C1 checks pass.
+- `hello`, `zlib`, and `sqlite` build and `--check` through the package layer.
+  zlib needs a custom configure phase; sqlite transcribes Guix's CFLAGS.
+- `sods build hello` resolves the package, fetches the source, plans, builds,
+  and writes the `.drv`.
+- The purity AST gate scans `sods/pkgs/packages` only; the framework modules may
+  import `pathlib` for type annotations.
+- `Package` canonicalises deterministically across `PYTHONHASHSEED`; the
+  hash-seed test hashes the whole package set.
+
 ## Python
 
 - **`Map` keys are restricted** to `str`, `int`, `bytes`, `StorePath`, and

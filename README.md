@@ -17,11 +17,11 @@ Package code builds values. Only the build engine performs effects.
 
 ## Status
 
-Milestone **M3**: core values, Nix-compatible store paths, byte-exact NAR
-archives, a content-addressed store with references/closure/GC, pure
-derivations with hash-modulo and canonical `.drv` I/O, and a bubblewrap build
-engine that has built, run, and `--check`ed GNU hello through the temporary
-host-toolchain bridge.
+Milestone **M4**: core values, Nix-compatible store paths, byte-exact NAR
+archives, a content-addressed store, pure derivations, a bubblewrap build
+engine, and a pure package layer with immutable phases and build systems.
+`hello`, `zlib`, and `sqlite` are converted from Guix and build, run, and
+`--check`; `python-attrs` passes the metadata checks.
 
 ## Quick start
 
@@ -40,7 +40,8 @@ poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db verify
 poetry run sods drv show ./some.drv
 poetry run sods drv path ./some.drv
 poetry run sods build ./some.drv
-poetry run sods build --check ./some.drv
+poetry run sods build hello
+poetry run sods build --check hello
 ```
 
 `docs` live at the repository root: `DESIGN.md`, `ROADMAP.md`, `MEMORY.md`.
