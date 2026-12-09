@@ -280,7 +280,7 @@ class LocalStore:
     nar_digest = sha256(nar)
     node = parse_nar(nar)
     temporary_root = Path(self.store_dir) / f'.sods-nar-{uuid4().hex}'
-    temporary_root.mkdir(parents=True)
+    temporary_root.mkdir(parents=True, mode=0o700)
     staged = temporary_root / 'staged'
     try:
       restore_node(node, staged)

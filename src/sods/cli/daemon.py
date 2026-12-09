@@ -58,7 +58,21 @@ def add_daemon_parser(
     action='append',
     default=[],
     metavar='GROUP',
-    help='allow clients whose primary group is GROUP',
+    help='allow clients whose primary or supplementary group is GROUP',
+  )
+  daemon.add_argument(
+    '--admin-uid',
+    action='append',
+    type=int,
+    default=[],
+    help='allow a UID to run garbage collection and other admin operations',
+  )
+  daemon.add_argument(
+    '--admin-group',
+    action='append',
+    default=[],
+    metavar='GROUP',
+    help='allow a group to run garbage collection',
   )
   daemon.add_argument('--no-same-user', action='store_true')
   daemon.add_argument(
@@ -69,6 +83,13 @@ def add_daemon_parser(
     help='run builds as this unprivileged user (root daemon only)',
   )
   daemon.add_argument('--log-dir', default=None)
+  daemon.add_argument(
+    '--max-upload-bytes',
+    type=int,
+    default=256 * 1024 * 1024,
+    metavar='BYTES',
+    help='maximum NAR or flat-file upload size',
+  )
 
 
 def run_daemon_command(arguments: argparse.Namespace) -> int:
@@ -89,6 +110,8 @@ def run_daemon_command(arguments: argparse.Namespace) -> int:
       allow_same_user=not arguments.no_same_user,
       allowed_uids=frozenset(arguments.allow_uid),
       allowed_gids=frozenset(_gid(group) for group in arguments.allow_group),
+      admin_uids=frozenset(arguments.admin_uid),
+      admin_gids=frozenset(_gid(group) for group in arguments.admin_group),
     )
     socket_group = (
       _gid(arguments.socket_group) if arguments.socket_group is not None else None
@@ -96,6 +119,8 @@ def run_daemon_command(arguments: argparse.Namespace) -> int:
     socket_mode = (
       _mode(arguments.socket_mode) if arguments.socket_mode is not None else None
     )
+    if arguments.max_upload_bytes <= 0:
+      raise SodsError('--max-upload-bytes must be positive')
     with LocalStore(arguments.store_dir, arguments.db) as store:
       server = DaemonServer(
         store,
@@ -105,6 +130,7 @@ def run_daemon_command(arguments: argparse.Namespace) -> int:
         socket_mode=socket_mode,
         sandbox_factory=sandbox,
         log_dir=Path(arguments.log_dir) if arguments.log_dir else None,
+        max_upload_bytes=arguments.max_upload_bytes,
       )
       server.bind()
       print(f'listening on {arguments.socket}', flush=True)

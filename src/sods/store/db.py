@@ -68,6 +68,8 @@ def open_database(path: Path, *, cross_thread: bool = False) -> sqlite3.Connecti
   '''
   path = Path(path)
   path.parent.mkdir(parents=True, exist_ok=True)
+  descriptor = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+  os.close(descriptor)
   connection = sqlite3.connect(path, check_same_thread=not cross_thread)
   try:
     os.chmod(path, 0o600)

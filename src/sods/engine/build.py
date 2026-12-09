@@ -44,21 +44,28 @@ def write_derivation_graph(
   whole graph before asking the daemon to build the top derivation.
   '''
   seen: set[StorePath] = set()
+  visiting: set[StorePath] = set()
 
   def visit(value: Derivation) -> StorePath:
     drv_path = graph.add(value)
     if drv_path in seen:
       return drv_path
-    for input_path in value.input_drvs:
-      input_derivation = graph.get(input_path)
-      if input_derivation is None:
-        raise BuildError(f'input derivation is not in the graph: {input_path}')
-      visit(input_derivation)
-    written = graph.write_drv(store, value)
-    if written != drv_path:
-      raise BuildError(f'store wrote {written} for {drv_path}')
-    seen.add(drv_path)
-    return drv_path
+    if drv_path in visiting:
+      raise BuildError(f'derivation cycle at {drv_path}')
+    visiting.add(drv_path)
+    try:
+      for input_path in value.input_drvs:
+        input_derivation = graph.get(input_path)
+        if input_derivation is None:
+          raise BuildError(f'input derivation is not in the graph: {input_path}')
+        visit(input_derivation)
+      written = graph.write_drv(store, value)
+      if written != drv_path:
+        raise BuildError(f'store wrote {written} for {drv_path}')
+      seen.add(drv_path)
+      return drv_path
+    finally:
+      visiting.discard(drv_path)
 
   return visit(derivation)
 
@@ -70,6 +77,18 @@ def _chown(path: Path, user: BuildUser) -> None:
     raise BuildError(
       f'cannot give {path} to build user {user.name}: {error}'
     ) from error
+
+
+def _reclaim_tree(path: Path, uid: int, gid: int) -> None:
+  '''Return an output tree to the daemon, without following symlinks.'''
+  try:
+    os.lchown(path, uid, gid)
+  except OSError as error:
+    raise BuildError(f'cannot reclaim {path}: {error}') from error
+  if path.is_symlink() or not path.is_dir():
+    return
+  for child in path.iterdir():
+    _reclaim_tree(child, uid, gid)
 
 
 class BuildEngine:
@@ -236,10 +255,7 @@ class BuildEngine:
         renamed.append(final)
       if isinstance(user, BuildUser):
         for final in renamed:
-          try:
-            os.chown(final, os.geteuid(), os.getegid())
-          except OSError as error:
-            raise BuildError(f'cannot reclaim {final}: {error}') from error
+          _reclaim_tree(final, os.geteuid(), os.getegid())
 
       candidates = set(self.store.query_all_valid_paths()) | set(outputs.values())
       references: dict[StorePath, frozenset[StorePath]] = {}

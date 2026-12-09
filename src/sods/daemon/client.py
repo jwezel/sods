@@ -19,13 +19,15 @@ from sods.store.store import GcResult, PathInfo, VerifyIssue
 
 _LONG_OPERATIONS = frozenset(
   {
-    'add_path_to_store',
-    'register_paths',
+    'add_nar_to_store',
+    'add_data_to_store',
     'collect_garbage',
     'verify',
     'query_all_valid_paths',
   }
 )
+
+_UPLOAD_OPERATIONS = frozenset({'add_nar_to_store', 'add_data_to_store'})
 
 
 def _path_set(values: object, store_dir: str, operation: str) -> frozenset[StorePath]:
@@ -54,8 +56,12 @@ class DaemonStore:
     self.build_timeout = build_timeout
     self.store_dir: str = str(self._call('store_dir'))
 
-  def _call(self, operation: str, **payload: object) -> object:
+  def _request(
+    self, operation: str, payload: dict[str, object], body: bytes = b''
+  ) -> object:
     request = {'op': operation, **payload}
+    if operation in _UPLOAD_OPERATIONS:
+      request['size'] = len(body)
     if operation == 'build':
       timeout = self.build_timeout
     elif operation in _LONG_OPERATIONS:
@@ -67,6 +73,8 @@ class DaemonStore:
         connection.settimeout(timeout)
         connection.connect(str(self.socket_path))
         connection.sendall(json.dumps(request).encode('utf-8') + b'\n')
+        if body:
+          connection.sendall(body)
         data = bytearray()
         while b'\n' not in data:
           chunk = connection.recv(65536)
@@ -87,6 +95,12 @@ class DaemonStore:
     if not response.get('ok'):
       raise DaemonError(str(response.get('error', 'daemon error')))
     return response.get('value')
+
+  def _call(self, operation: str, **payload: object) -> object:
+    return self._request(operation, payload)
+
+  def _upload(self, operation: str, body: bytes, **payload: object) -> object:
+    return self._request(operation, payload, body)
 
   def is_valid_path(self, path: StorePath) -> bool:
     return bool(self._call('is_valid_path', path=str(path)))
@@ -162,10 +176,10 @@ class DaemonStore:
     *,
     references: Iterable[StorePath] | None = None,
   ) -> StorePath:
-    value = self._call(
+    value = self._upload(
       'add_nar_to_store',
+      nar,
       name=name,
-      nar=base64.b64encode(nar).decode('ascii'),
       references=(
         None
         if references is None
@@ -177,10 +191,10 @@ class DaemonStore:
   def add_data_to_store(
     self, name: str, data: bytes, *, executable: bool = False
   ) -> StorePath:
-    value = self._call(
+    value = self._upload(
       'add_data_to_store',
+      data,
       name=name,
-      data=base64.b64encode(data).decode('ascii'),
       executable=executable,
     )
     return StorePath.parse(str(value), self.store_dir)

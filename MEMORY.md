@@ -159,11 +159,11 @@ topic; append rather than rewrite.
 
 - The daemon is a **multi-user** Unix socket server. The socket directory is
   `0700`; with `--socket-group` a *new* directory is `0750` and group-owned, and
-  the socket is `0660`. An existing directory must already be group-traversable.
-  `SO_PEERCRED` identifies each peer. The default policy allows the daemon's
-  own UID; `--allow-uid`, `--allow-group`, and `--no-same-user` adjust it. A
-  denied peer gets `permission denied`. The allow-list grants full store
-  control (including GC), so it is for trusted users. This is Linux-only.
+  the socket is `0660`. An existing non-traversable directory is refused.
+  `SO_PEERCRED` plus `SO_PEERGROUPS` identifies each peer. The default policy
+  allows the daemon's own UID; `--allow-uid`, `--allow-group`, and
+  `--no-same-user` adjust access, and `--admin-uid`/`--admin-group` control GC.
+  A denied peer gets `permission denied`. This is Linux-only.
 - The daemon runs builds. A client registers the whole derivation graph with
   `write_derivation_graph`, then calls `DaemonStore.build`; the server reloads
   the graph from its store and runs `BuildEngine` there. `install`, `upgrade`,
@@ -171,15 +171,18 @@ topic; append rather than rewrite.
   into a shared store themselves.
 - `--build-user NAME:UID:GID` (repeatable, round-robin) runs builds as an
   unprivileged user; it requires a root daemon. The engine chowns the build and
-  staging trees to that user and reclaims the final outputs. Without it, an
-  unprivileged daemon builds in the sandbox as itself.
+  staging trees to that user and recursively `lchown`s the output tree back
+  (without following symlinks). Without it, an unprivileged daemon builds in
+  the sandbox as itself.
 - The daemon sets `umask 022`; store paths are world-readable, clients read the
   store directly, and writes go through the socket. The SQLite database is
-  `0600` and stays private to the daemon.
-- `add_path_to_store` over the daemon uploads a NAR or flat bytes; the daemon
+  created `0600` and stays private to the daemon.
+- `add_path_to_store` over the daemon streams a NAR or flat bytes; the daemon
   never reads a client-named path, which closes the root-file-read hole.
+  Uploads are bounded by `--max-upload-bytes` (default 256 MiB).
   `sods substitute --daemon` is rejected until restoration has a daemon-side
-  trust model.
+  trust model, and `register_paths` is rejected because builds run in the
+  daemon.
 - The protocol is one JSON request and one response per connection. The server
   handles requests sequentially, so a long build blocks other clients. SQLite's
   thread check stays enabled by default; `DaemonServer.start()` requires
@@ -194,13 +197,13 @@ topic; append rather than rewrite.
 - Binding probes an existing socket: a live daemon is refused, a dead socket is
   removed, and a non-socket path or symlink is left alone. `shutdown` only
   unlinks the socket inode it created.
-- `DaemonStore` implements the full `Store` protocol, including
-  `register_paths` and `build`. Paths are assumed to be on the same host;
-  remote builders need a NAR transport.
+- `DaemonStore` implements the full `Store` protocol, including `build`;
+  `register_paths` is rejected by the server. Paths are assumed to be on the
+  same host; remote builders need a NAR transport.
 - Client calls use a short `timeout` for queries, a longer
-  `operation_timeout` for path addition, registration, verification, GC, and
-  the full path listing, and `build_timeout` for builds. Malformed responses
-  are wrapped as `DaemonError` rather than leaking `KeyError`/`ValueError`.
+  `operation_timeout` for path addition, verification, GC, and the full path
+  listing, and `build_timeout` for builds. Malformed responses are wrapped as
+  `DaemonError` rather than leaking `KeyError`/`ValueError`.
 - `sods build`, `sods store`, the package-manager commands, and `sods system
   build` accept `--daemon` (default socket) or `--daemon-socket SOCKET`;
   `open_store` then returns a `DaemonStore`. `--db` is rejected and an explicit

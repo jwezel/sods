@@ -14,7 +14,12 @@ from pathlib import Path
 from sods.core.errors import SodsError
 from sods.core.storepath import StorePath
 from sods.daemon.errors import DaemonError
-from sods.daemon.peer import PeerPolicy, peer_credentials
+from sods.daemon.peer import (
+  PeerCredentials,
+  PeerPolicy,
+  peer_credentials,
+  peer_credentials_supported,
+)
 from sods.daemon.protocol import (
   build_result_payload,
   gc_result_payload,
@@ -27,7 +32,8 @@ from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox, Sandbox
 from sods.store.store import LocalStore
 
-_MAX_REQUEST_BYTES = 256 * 1024 * 1024
+_MAX_REQUEST_BYTES = 8 * 1024 * 1024
+_UPLOAD_OPERATIONS = frozenset({'add_nar_to_store', 'add_data_to_store'})
 
 
 class DaemonServer:
@@ -50,6 +56,7 @@ class DaemonServer:
     socket_mode: int | None = None,
     sandbox_factory: Callable[[], Sandbox] | None = None,
     log_dir: Path | None = None,
+    max_upload_bytes: int = 256 * 1024 * 1024,
   ) -> None:
     self.store = store
     self.socket_path = Path(socket_path)
@@ -59,6 +66,7 @@ class DaemonServer:
     self.socket_mode = socket_mode
     self.sandbox_factory = sandbox_factory or BwrapSandbox
     self.log_dir = Path(log_dir) if log_dir is not None else None
+    self.max_upload_bytes = max_upload_bytes
     self._socket: socket.socket | None = None
     self._thread: threading.Thread | None = None
     self._ready = threading.Event()
@@ -122,7 +130,7 @@ class DaemonServer:
             pass
           continue
         try:
-          self._serve_connection(connection)
+          self._serve_connection(connection, credentials)
         except Exception:
           # One bad connection must not end the accept loop.
           continue
@@ -156,9 +164,28 @@ class DaemonServer:
     self._socket_identity = None
 
   def _bind(self) -> None:
+    if not peer_credentials_supported():
+      raise DaemonError('SO_PEERCRED is not available; the daemon is Linux-only')
     parent = self.socket_path.parent
     parent_existed = parent.exists()
-    parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+      parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+      if self.socket_group is not None:
+        if not parent_existed:
+          os.chown(parent, -1, self.socket_group)
+          os.chmod(parent, 0o750)
+        else:
+          info = os.stat(parent, follow_symlinks=False)
+          reachable = bool(info.st_mode & 0o001) or (
+            info.st_gid == self.socket_group and bool(info.st_mode & 0o010)
+          )
+          if not reachable:
+            raise DaemonError(
+              f'socket directory {parent} is not traversable by group '
+              f'{self.socket_group}'
+            )
+    except OSError as error:
+      raise DaemonError(f'cannot prepare socket directory: {error}') from error
     try:
       self._remove_stale_socket()
       server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -171,9 +198,6 @@ class DaemonServer:
       info = os.stat(self.socket_path, follow_symlinks=False)
       self._socket_identity = (info.st_dev, info.st_ino)
       if self.socket_group is not None:
-        if not parent_existed:
-          os.chown(parent, -1, self.socket_group)
-          os.chmod(parent, 0o750)
         os.chown(self.socket_path, -1, self.socket_group)
       mode = self.socket_mode
       if mode is None:
@@ -213,7 +237,9 @@ class DaemonServer:
     finally:
       probe.close()
 
-  def _serve_connection(self, connection: socket.socket) -> None:
+  def _serve_connection(
+    self, connection: socket.socket, credentials: PeerCredentials
+  ) -> None:
     connection.settimeout(self.connection_timeout)
     data = bytearray()
     while b'\n' not in data:
@@ -226,18 +252,53 @@ class DaemonServer:
         return
       data.extend(chunk)
       if len(data) > _MAX_REQUEST_BYTES:
-        self._send(connection, {'ok': False, 'error': 'request too large'})
+        self._send(connection, {'ok': False, 'error': 'request header too large'})
         return
-    line, _, _ = bytes(data).partition(b'\n')
+    line, _, rest = bytes(data).partition(b'\n')
     try:
       request = json.loads(line.decode('utf-8'))
     except ValueError as error:
       self._send(connection, {'ok': False, 'error': f'invalid request: {error}'})
       return
+    if not isinstance(request, dict):
+      self._send(connection, {'ok': False, 'error': 'request must be a JSON object'})
+      return
+
+    body = b''
+    if request.get('op') in _UPLOAD_OPERATIONS:
+      try:
+        size = int(request.get('size', -1))
+      except (TypeError, ValueError):
+        self._send(connection, {'ok': False, 'error': 'invalid upload size'})
+        return
+      if size < 0 or size > self.max_upload_bytes:
+        self._send(
+          connection,
+          {
+            'ok': False,
+            'error': (
+              f'upload size must be between 0 and {self.max_upload_bytes} bytes'
+            ),
+          },
+        )
+        return
+      payload = bytearray(rest[:size])
+      while len(payload) < size:
+        try:
+          chunk = connection.recv(65536)
+        except TimeoutError:
+          self._send(connection, {'ok': False, 'error': 'upload timed out'})
+          return
+        if not chunk:
+          break
+        payload.extend(chunk)
+      if len(payload) != size:
+        self._send(connection, {'ok': False, 'error': 'truncated upload'})
+        return
+      body = bytes(payload)
+
     try:
-      if not isinstance(request, dict):
-        raise ValueError('request must be a JSON object')
-      value = self._dispatch(request)
+      value = self._dispatch(request, credentials, body)
     except (OSError, ValueError, SodsError) as error:
       self._send(connection, {'ok': False, 'error': str(error)})
       return
@@ -250,7 +311,12 @@ class DaemonServer:
   def _send(self, connection: socket.socket, payload: dict[str, object]) -> None:
     connection.sendall(json.dumps(payload).encode('utf-8') + b'\n')
 
-  def _dispatch(self, request: dict[str, object]) -> object:
+  def _dispatch(
+    self,
+    request: dict[str, object],
+    credentials: PeerCredentials,
+    body: bytes,
+  ) -> object:
     operation = request.get('op')
     if operation == 'store_dir':
       return self.store.store_dir
@@ -268,41 +334,23 @@ class DaemonServer:
         self.store.add_text_to_store(str(request['name']), data, references=references)
       )
     if operation == 'add_nar_to_store':
-      nar = base64.b64decode(str(request['nar']), validate=True)
       raw_references = request.get('references')
       references = None if raw_references is None else self._paths(raw_references)
       return str(
-        self.store.add_nar_to_store(str(request['name']), nar, references=references)
+        self.store.add_nar_to_store(str(request['name']), body, references=references)
       )
     if operation == 'add_data_to_store':
-      data = base64.b64decode(str(request['data']), validate=True)
       return str(
         self.store.add_data_to_store(
           str(request['name']),
-          data,
+          body,
           executable=bool(request.get('executable', False)),
         )
       )
     if operation == 'register_paths':
-      entries = request.get('entries')
-      if not isinstance(entries, list):
-        raise ValueError('register_paths needs an entries list')
-      parsed = []
-      for entry in entries:
-        path, references = entry
-        parsed.append(
-          (StorePath.parse(str(path), self.store.store_dir), self._paths(references))
-        )
-      deriver = request.get('deriver')
-      infos = self.store.register_paths(
-        parsed,
-        deriver=(
-          StorePath.parse(str(deriver), self.store.store_dir) if deriver else None
-        ),
-        ultimate=bool(request.get('ultimate', True)),
-        allow_self_references=bool(request.get('allow_self_references', False)),
+      raise DaemonError(
+        'register_paths is not available over the daemon; builds run in the daemon'
       )
-      return [path_info_payload(info) for info in infos]
     if operation in {'references', 'referrers'}:
       path = self._path(request, 'path')
       values = (
@@ -328,6 +376,10 @@ class DaemonServer:
       result = engine.build(derivation, check=bool(request.get('check', False)))
       return build_result_payload(result)
     if operation == 'collect_garbage':
+      if not self.peer_policy.is_admin(credentials, os.geteuid()):
+        raise DaemonError(
+          'permission denied: garbage collection requires an admin peer'
+        )
       roots = self._paths(request.get('roots', []))
       result = self.store.collect_garbage(
         roots, collect_all=bool(request.get('collect_all', False))
@@ -342,23 +394,30 @@ class DaemonServer:
     '''Load a derivation and its inputs from the store into a graph.'''
     graph = DerivationGraph(self.store.store_dir)
     seen: set[StorePath] = set()
+    visiting: set[StorePath] = set()
 
     def load(drv_path: StorePath) -> None:
       if drv_path in seen:
         return
-      if not self.store.is_valid_path(drv_path):
-        raise DaemonError(f'derivation is not in the store: {drv_path}')
+      if drv_path in visiting:
+        raise DaemonError(f'derivation cycle at {drv_path}')
+      visiting.add(drv_path)
       try:
-        data = Path(drv_path.path).read_bytes()
-      except OSError as error:
-        raise DaemonError(f'cannot read {drv_path}: {error}') from error
-      derivation = read_drv(data, self.store.store_dir)
-      for input_path in derivation.input_drvs:
-        load(input_path)
-      expected = graph.add(derivation)
-      if expected != drv_path:
-        raise DaemonError(f'{drv_path}: content maps to {expected}')
-      seen.add(drv_path)
+        if not self.store.is_valid_path(drv_path):
+          raise DaemonError(f'derivation is not in the store: {drv_path}')
+        try:
+          data = Path(drv_path.path).read_bytes()
+        except OSError as error:
+          raise DaemonError(f'cannot read {drv_path}: {error}') from error
+        derivation = read_drv(data, self.store.store_dir)
+        for input_path in derivation.input_drvs:
+          load(input_path)
+        expected = graph.add(derivation)
+        if expected != drv_path:
+          raise DaemonError(f'{drv_path}: content maps to {expected}')
+        seen.add(drv_path)
+      finally:
+        visiting.discard(drv_path)
 
     load(path)
     return graph

@@ -23,8 +23,6 @@ from sods.daemon.peer import PeerCredentials, PeerPolicy, peer_credentials
 from sods.daemon.server import DaemonServer
 from sods.drv.derivation import Derivation
 from sods.drv.graph import DerivationGraph
-from sods.engine.build import BuildEngine
-from sods.engine.sandbox import BwrapSandbox
 from sods.pkgs.buildsystems import trivial_build_system
 from sods.pkgs.package import Package
 from sods.profile.profile import ProfileManager
@@ -47,16 +45,25 @@ def daemon(tmp_path: Path) -> Iterator[tuple[LocalStore, DaemonStore, DaemonServ
     store.close()
 
 
-def test_peer_credentials_match_the_process() -> None:
-  left, right = socket.socketpair()
+def test_peer_credentials_match_the_process(tmp_path: Path) -> None:
+  socket_path = tmp_path / 'credentials'
+  listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+  listener.bind(str(socket_path))
+  listener.listen(1)
+  client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+  client.connect(str(socket_path))
+  connection, _ = listener.accept()
   try:
-    credentials = peer_credentials(left)
+    credentials = peer_credentials(connection)
     assert credentials.uid == os.geteuid()
     assert credentials.gid == os.getegid()
     assert credentials.pid == os.getpid()
+    assert os.getegid() in credentials.groups
+    assert set(os.getgroups()) <= credentials.groups
   finally:
-    left.close()
-    right.close()
+    connection.close()
+    client.close()
+    listener.close()
 
 
 def test_peer_policy() -> None:
@@ -68,7 +75,12 @@ def test_peer_policy() -> None:
   by_uid = PeerPolicy(allow_same_user=False, allowed_uids=frozenset({11}))
   assert by_uid.allows(PeerCredentials(1, 11, 99), 10)
   by_gid = PeerPolicy(allow_same_user=False, allowed_gids=frozenset({99}))
-  assert by_gid.allows(PeerCredentials(1, 11, 99), 10)
+  assert by_gid.allows(PeerCredentials(1, 11, 98, frozenset({98, 99})), 10)
+  assert not by_gid.allows(PeerCredentials(1, 11, 98), 10)
+  admin = PeerPolicy(allow_same_user=False, admin_uids=frozenset({11}))
+  assert admin.allows(PeerCredentials(1, 11, 98), 10)
+  assert admin.is_admin(PeerCredentials(1, 11, 98), 10)
+  assert not by_gid.is_admin(PeerCredentials(1, 11, 98), 10)
 
 
 def test_daemon_rejects_an_unlisted_peer(tmp_path: Path) -> None:
@@ -107,38 +119,110 @@ def test_daemon_allows_a_listed_group(tmp_path: Path) -> None:
       server.shutdown()
 
 
+def test_server_requires_peer_credentials(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  import sods.daemon.server as server_module
+
+  monkeypatch.setattr(server_module, 'peer_credentials_supported', lambda: False)
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(store, tmp_path / 'socket')
+    with pytest.raises(DaemonError, match='SO_PEERCRED'):
+      server.bind()
+
+
+def test_daemon_requires_admin_for_gc(tmp_path: Path) -> None:
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    path = store.add_text_to_store('gc-target', b'gc')
+    server = DaemonServer(
+      store,
+      tmp_path / 'socket',
+      peer_policy=PeerPolicy(
+        allow_same_user=False, allowed_uids=frozenset({os.geteuid()})
+      ),
+    )
+    server.start()
+    try:
+      client = DaemonStore(server.socket_path)
+      with pytest.raises(DaemonError, match='requires an admin'):
+        client.collect_garbage([], collect_all=True)
+      assert client.is_valid_path(path)
+    finally:
+      server.shutdown()
+
+
+def test_daemon_admin_can_gc(tmp_path: Path) -> None:
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    path = store.add_text_to_store('gc-target', b'gc')
+    server = DaemonServer(
+      store,
+      tmp_path / 'socket',
+      peer_policy=PeerPolicy(
+        allow_same_user=False, admin_uids=frozenset({os.geteuid()})
+      ),
+    )
+    server.start()
+    try:
+      client = DaemonStore(server.socket_path)
+      result = client.collect_garbage([], collect_all=True)
+      assert path in result.removed
+    finally:
+      server.shutdown()
+
+
+def test_daemon_rejects_an_oversized_upload(tmp_path: Path) -> None:
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(store, tmp_path / 'socket', max_upload_bytes=8)
+    server.start()
+    try:
+      client = DaemonStore(server.socket_path)
+      with pytest.raises(DaemonError, match='upload size'):
+        client.add_data_to_store('too-big', b'x' * 9)
+    finally:
+      server.shutdown()
+
+
 def test_socket_group_and_mode(tmp_path: Path) -> None:
+  socket_path = tmp_path / 'run' / 'socket'
   with LocalStore(
     str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
   ) as store:
     server = DaemonServer(
       store,
-      tmp_path / 'socket',
+      socket_path,
       socket_group=os.getegid(),
       socket_mode=0o660,
     )
     server.bind()
     try:
-      info = server.socket_path.stat()
+      info = socket_path.stat()
       assert stat.S_IMODE(info.st_mode) == 0o660
       assert info.st_gid == os.getegid()
+      parent = socket_path.parent.stat()
+      assert stat.S_IMODE(parent.st_mode) == 0o750
+      assert parent.st_gid == os.getegid()
     finally:
       server.shutdown()
 
 
-def test_new_socket_directory_is_group_traversable(tmp_path: Path) -> None:
-  socket_path = tmp_path / 'run' / 'socket'
+def test_socket_group_rejects_a_private_directory(tmp_path: Path) -> None:
+  locked = tmp_path / 'locked'
+  locked.mkdir()
+  locked.chmod(0o700)
   with LocalStore(
     str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
   ) as store:
-    server = DaemonServer(store, socket_path, socket_group=os.getegid())
-    server.bind()
-    try:
-      info = socket_path.parent.stat()
-      assert stat.S_IMODE(info.st_mode) == 0o750
-      assert info.st_gid == os.getegid()
-    finally:
-      server.shutdown()
+    server = DaemonServer(store, locked / 'socket', socket_group=os.getegid())
+    with pytest.raises(DaemonError, match='not traversable'):
+      server.bind()
 
 
 def test_store_operations_over_the_daemon(
@@ -399,6 +483,10 @@ def test_daemon_uploads_flat_files(
   script.chmod(0o755)
   executable = client.add_path_to_store('run', script, recursive=False)
   assert Path(executable.path).stat().st_mode & stat.S_IXUSR
+
+  large = b'x' * (1024 * 1024)
+  big = client.add_data_to_store('large', large)
+  assert Path(big.path).stat().st_size == len(large)
   assert client.verify() == ()
 
 
@@ -443,22 +531,19 @@ def test_substitute_rejects_daemon(
   assert 'does not support --daemon' in capsys.readouterr().err
 
 
-def test_register_paths_over_the_daemon(
+def test_register_paths_is_rejected_over_the_daemon(
   daemon: tuple[LocalStore, DaemonStore, DaemonServer],
 ) -> None:
   store, client, _ = daemon
-  path = text_path('registered-over-rpc', sha256(b'payload'), store_dir=store.store_dir)
+  path = text_path('rejected-over-rpc', sha256(b'payload'), store_dir=store.store_dir)
   Path(path.path).write_bytes(b'payload')
-  info = client.register_paths([(path, frozenset())])[0]
-  assert info.path == path
-  assert client.is_valid_path(path)
-  assert client.verify() == ()
+  with pytest.raises(DaemonError, match='not available'):
+    client.register_paths([(path, frozenset())])
 
 
 @pytest.mark.skipif(shutil.which('bwrap') is None, reason='bubblewrap is required')
-def test_build_engine_over_the_daemon(
+def test_daemon_builds_a_registered_derivation(
   daemon: tuple[LocalStore, DaemonStore, DaemonServer],
-  tmp_path: Path,
 ) -> None:
   store, client, _ = daemon
   graph = DerivationGraph(client.store_dir)
@@ -471,8 +556,8 @@ def test_build_engine_over_the_daemon(
     substitutable=False,
   )
   graph.add(derivation)
-  engine = BuildEngine(client, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
-  result = engine.build(derivation)
+  drv_path = graph.write_drv(client, derivation)
+  result = client.build(drv_path)
   assert (Path(result.outputs['out'].path) / 'data').read_text() == 'daemon'
   assert client.verify() == ()
   info = client.query_path_info(result.outputs['out'])

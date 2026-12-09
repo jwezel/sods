@@ -70,15 +70,19 @@ def test_build_user_drops_privileges_in_order(
 
 @pytest.mark.skipif(os.geteuid() == 0, reason='needs an unprivileged uid')
 def test_build_tree_is_shared_with_the_build_user(
-  store: LocalStore, tmp_path: Path
+  store: LocalStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+  reclaimed: list[Path] = []
+  monkeypatch.setattr(os, 'lchown', lambda path, uid, gid: reclaimed.append(Path(path)))
+
   class RecordingSandbox:
     def __init__(self, user: BuildUser) -> None:
       self.build_user = user
 
     def run(self, spec: SandboxSpec, log_path: Path) -> int:
       for staging, _final in spec.output_mounts:
-        (staging / 'data').write_text('ok')
+        (staging / 'nested').mkdir()
+        (staging / 'nested' / 'data').write_text('ok')
       log_path.parent.mkdir(parents=True, exist_ok=True)
       log_path.write_text('build\n')
       return 0
@@ -89,7 +93,9 @@ def test_build_tree_is_shared_with_the_build_user(
   graph.add(derivation)
   engine = BuildEngine(store, graph, RecordingSandbox(user), log_dir=tmp_path / 'log')
   result = engine.build(derivation)
-  assert (Path(result.outputs['out'].path) / 'data').read_text() == 'ok'
+  output = Path(result.outputs['out'].path)
+  assert (output / 'nested' / 'data').read_text() == 'ok'
+  assert {'nested', 'data'} <= {path.name for path in reclaimed}
   assert store.verify() == ()
 
 

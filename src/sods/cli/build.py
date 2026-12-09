@@ -30,7 +30,11 @@ def add_build_parser(
   build.add_argument('--store-dir', default=default_store_dir(), help='store directory')
   build.add_argument('--db', default=str(default_db_path()), help='store database')
   add_daemon_option(build)
-  build.add_argument('--log-dir', default=None, help='build log directory')
+  build.add_argument(
+    '--log-dir',
+    default=None,
+    help='local build log directory; daemon builds use the daemon log',
+  )
   build.add_argument('--system', default='x86_64-linux', help='target system')
   build.add_argument(
     '--check',

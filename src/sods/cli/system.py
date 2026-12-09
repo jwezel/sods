@@ -28,7 +28,11 @@ def add_system_parser(
   build.add_argument('--store-dir', default=default_store_dir())
   build.add_argument('--db', default=str(default_db_path()))
   add_daemon_option(build)
-  build.add_argument('--log-dir', default=None)
+  build.add_argument(
+    '--log-dir',
+    default=None,
+    help='local build log directory; daemon builds use the daemon log',
+  )
   build.add_argument('--state-dir', default=None)
   build.add_argument('--system', default='x86_64-linux')
   build.add_argument('config', metavar='CONFIG.py')

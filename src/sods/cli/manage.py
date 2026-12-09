@@ -31,7 +31,11 @@ def _add_store_options(parser: argparse.ArgumentParser) -> None:
   parser.add_argument('--state-dir', default=None)
   parser.add_argument('--profile', default='default')
   parser.add_argument('--system', default='x86_64-linux')
-  parser.add_argument('--log-dir', default=None)
+  parser.add_argument(
+    '--log-dir',
+    default=None,
+    help='local build log directory; daemon builds use the daemon log',
+  )
 
 
 def add_manage_parsers(

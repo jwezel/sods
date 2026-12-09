@@ -484,17 +484,20 @@ own fixed-output path in M5.
 `sods daemon` serves a `LocalStore` over a Unix socket.  The socket directory is
 created `0700`; when `--socket-group GROUP` is given and the directory is new, it
 is created `0750` and owned by that group, and the socket is `0660`.  An
-existing socket directory must already be traversable by the group.  The socket
-should live in a shared location such as `/run/sods`, not under a private home
-directory.  Each connection carries one JSON request and one JSON response; the
-server handles requests sequentially.
+existing socket directory that is not group-traversable is refused rather than
+silently producing an unreachable socket.  The socket should live in a shared
+location such as `/run/sods`, not under a private home directory.  Each
+connection carries one JSON request and one JSON response; the server handles
+requests sequentially.
 
 Peers are identified with `SO_PEERCRED`.  The default policy allows only the
 daemon's own UID; `--allow-uid` and `--allow-group` add trusted users or primary
-groups, and `--no-same-user` removes the implicit self-allow.  A denied peer
-receives `permission denied` and no request is dispatched.  The allow-list
-grants full store control, including GC, so only trusted users belong on it.
-This uses Linux peer credentials; the daemon remains Linux-only.
+and supplementary groups, and `--no-same-user` removes the implicit self-allow.
+A denied peer receives `permission denied` and no request is dispatched.
+Garbage collection requires an admin identity: the same user is admin by
+default, and `--admin-uid`/`--admin-group` extend that list.  Other allowed
+peers can query, add, and build.  This uses Linux peer credentials; the daemon
+remains Linux-only.
 
 Builds run in the daemon.  The client registers every derivation in the graph,
 then sends a `build` request for the top `.drv`; the daemon reloads the graph
@@ -503,20 +506,23 @@ operation, and `sods build`, `install`, `upgrade`, and `system build` use it
 when a daemon is selected, so a multi-user store is not built by clients.
 `--build-user NAME:UID:GID` (repeatable, round-robin) runs each build as an
 unprivileged user; this requires a root daemon, and the engine hands the build
-and staging trees to that user and reclaims the final outputs.  Without build
-users the daemon's own unprivileged user runs the sandbox.  Deployment is
-manual: create a dedicated user and group, put the socket in a shared directory
-such as `/run/sods`, let the daemon own the store, and add clients to the socket
-group.
+and staging trees to that user and recursively returns the output tree to the
+daemon without following symlinks.  Without build users the daemon's own
+unprivileged user runs the sandbox.  Deployment is manual: create a dedicated
+user and group, put the socket in a shared directory such as `/run/sods`, let
+the daemon own the store, and add clients to the socket group.
 
 The daemon sets `umask 022` so store paths stay world-readable.  Clients read
 the store directly and write only through the socket; the SQLite database is
-mode `0600` and stays private to the daemon.  A client adding a path uploads its
-NAR (or flat file bytes); the daemon never opens a client-named host path, so a
-root daemon cannot be used to read arbitrary files.  `sods substitute --daemon`
-is rejected for now: restoration needs a daemon-side trust model, so
-substitution runs as the store owner.  Builds are synchronous, so one long
-build blocks other clients until it finishes; a worker pool is future work.
+created `0600` and stays private to the daemon.  A client adding a path uploads
+its NAR (or flat file bytes) as a binary stream with a bounded
+`--max-upload-bytes`; the daemon never opens a client-named host path, so a root
+daemon cannot be used to read arbitrary files.  `register_paths` is not
+available over the daemon: builds run in the daemon and the operation only
+existed for client-side builds.  `sods substitute --daemon` is rejected for now:
+restoration needs a daemon-side trust model, so substitution runs as the store
+owner.  Builds are synchronous, so one long build blocks other clients until it
+finishes; a worker pool is future work.
 
 A connection has a read timeout, so a client that sends a partial request cannot
 stall the accept loop.  Requests must decode to a JSON object; a malformed body,
@@ -532,11 +538,11 @@ uses a background thread and therefore requires a store opened with
 check.
 
 `DaemonStore` implements the `Store` protocol over the socket, including
-`register_paths` and `build`.  Source paths and output paths are assumed to be
-on the same host; remote builders need a transport that moves NARs, not just
-paths.  Client calls use a short timeout for queries, a longer operation timeout
-for path addition, registration, verification, and GC, and a build timeout for
-`build`.
+`build`; `register_paths` is rejected by the server.  Source paths and output
+paths are assumed to be on the same host; remote builders need a transport that
+moves NARs, not just paths.  Client calls use a short timeout for queries, a
+longer operation timeout for path addition, verification, and GC, and a build
+timeout for `build`.
 
 `sods build`, `sods store`, the package-manager commands, and `sods system
 build` accept `--daemon` (the default socket) or `--daemon-socket SOCKET`.
@@ -547,7 +553,7 @@ daemon.  Substitute restores still write on the client's filesystem, so the
 daemon is single-host until a NAR transport exists.
 
 The server operations are: store directory, validity, path info, all paths,
-text/path addition, output registration, references/referrers, closure, verify,
+text/path addition with streamed NARs, references/referrers, closure, verify,
 build, and GC.
 
 ---
@@ -908,7 +914,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `OperatingSystem` value, service records, and `sods system build CONFIG.py`
 - `sods import pypi` with a local-index test path
 
-302 tests pass, 12 network tests pass when selected, basedpyright reports 0
+306 tests pass, 12 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `sods shell`/`repl`, recursive substitute dependencies,
