@@ -130,11 +130,13 @@ class LocalStore:
     self,
     store_dir: str = DEFAULT_STORE_DIR,
     db_path: Path | str | None = None,
+    *,
+    cross_thread: bool = False,
   ) -> None:
     self.store_dir = store_dir
     self.db_path = Path(db_path) if db_path is not None else default_db_path()
     Path(self.store_dir).mkdir(parents=True, exist_ok=True)
-    self._db = open_database(self.db_path)
+    self._db = open_database(self.db_path, cross_thread=cross_thread)
     try:
       bind_store(self._db, self.store_dir)
     except BaseException:

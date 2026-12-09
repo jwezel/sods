@@ -6,18 +6,15 @@ import base64
 import json
 import os
 import socket
+import stat
 import threading
 from pathlib import Path
 
 from sods.core.errors import SodsError
 from sods.core.storepath import StorePath
+from sods.daemon.errors import DaemonError
 from sods.daemon.protocol import gc_result_payload, issues_payload, path_info_payload
 from sods.store.store import LocalStore
-
-
-class DaemonError(SodsError):
-  '''The daemon rejected a request or could not be reached.'''
-
 
 _MAX_REQUEST_BYTES = 8 * 1024 * 1024
 
@@ -44,9 +41,14 @@ class DaemonServer:
     self._ready = threading.Event()
     self._stop = threading.Event()
     self._startup_error: BaseException | None = None
+    self._socket_identity: tuple[int, int] | None = None
 
   def start(self) -> None:
-    '''Start the accept loop in a background thread.'''
+    '''Start the accept loop in a background thread.
+
+    The store must have been opened with ``cross_thread=True`` because the
+    serving thread uses a connection created by the caller.
+    '''
     self._thread = threading.Thread(
       target=self.serve_forever, name='sods-daemon', daemon=True
     )
@@ -91,7 +93,7 @@ class DaemonServer:
           continue
 
   def shutdown(self) -> None:
-    '''Stop the server and remove the socket.'''
+    '''Stop the server and remove only the socket it created.'''
     self._stop.set()
     if self._socket is not None:
       try:
@@ -100,23 +102,71 @@ class DaemonServer:
         pass
     if self._thread is not None:
       self._thread.join(timeout=5)
+    self._remove_own_socket()
+
+  def _remove_own_socket(self) -> None:
+    '''Unlink the socket only while it is still the one this server bound.'''
+    if self._socket_identity is None:
+      return
+    try:
+      current = os.stat(self.socket_path, follow_symlinks=False)
+    except OSError:
+      return
+    if (current.st_dev, current.st_ino) != self._socket_identity:
+      return
     try:
       self.socket_path.unlink()
     except OSError:
       pass
+    self._socket_identity = None
 
   def _bind(self) -> None:
     self.socket_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
-      if self.socket_path.exists() or self.socket_path.is_symlink():
-        self.socket_path.unlink()
+      self._remove_stale_socket()
       server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-      server.bind(str(self.socket_path))
+      try:
+        server.bind(str(self.socket_path))
+      except OSError:
+        server.close()
+        raise
+      self._socket = server
+      info = os.stat(self.socket_path, follow_symlinks=False)
+      self._socket_identity = (info.st_dev, info.st_ino)
       os.chmod(self.socket_path, 0o600)
       server.listen(16)
-      self._socket = server
     except OSError as error:
+      if self._socket is not None:
+        try:
+          self._socket.close()
+        except OSError:
+          pass
+        self._socket = None
+      self._remove_own_socket()
       raise DaemonError(f'cannot bind daemon socket: {error}') from error
+
+  def _remove_stale_socket(self) -> None:
+    '''Refuse a live or foreign path; unlink only a dead daemon socket.'''
+    if not (self.socket_path.exists() or self.socket_path.is_symlink()):
+      return
+    if self.socket_path.is_symlink():
+      raise DaemonError(f'refusing to replace socket symlink: {self.socket_path}')
+    info = self.socket_path.stat()
+    if not stat.S_ISSOCK(info.st_mode):
+      raise DaemonError(f'refusing to replace non-socket path: {self.socket_path}')
+    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+      probe.settimeout(0.5)
+      probe.connect(str(self.socket_path))
+    except OSError:
+      try:
+        self.socket_path.unlink()
+      except OSError as error:
+        raise DaemonError(f'cannot remove stale socket: {error}') from error
+    else:
+      raise DaemonError(f'daemon already listening on {self.socket_path}')
+    finally:
+      probe.close()
 
   def _serve_connection(self, connection: socket.socket) -> None:
     connection.settimeout(self.connection_timeout)

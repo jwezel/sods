@@ -490,12 +490,21 @@ A connection has a read timeout, so a client that sends a partial request cannot
 stall the accept loop.  Requests must decode to a JSON object; a malformed body,
 a missing key, or an unexpected error in an operation produces an error response
 and leaves the daemon running.  `bind()` is separate from `serve_forever()` so
-the CLI announces the socket only after binding succeeds.
+the CLI announces the socket only after binding succeeds.  Binding refuses a
+live daemon, removes a dead socket, and refuses a symlink or non-socket path;
+`shutdown` only unlinks the socket inode it created.
+
+SQLite's cross-thread check stays enabled by default.  `DaemonServer.start()`
+uses a background thread and therefore requires a store opened with
+`cross_thread=True`; the CLI serves on the main thread and keeps the strict
+check.
 
 `DaemonStore` implements the `Store` protocol over the socket, including
 `register_paths`, so the build engine can run client-side and register outputs
 through the daemon.  Source paths and output paths are assumed to be on the same
-host; remote builders need a transport that moves NARs, not just paths.
+host; remote builders need a transport that moves NARs, not just paths.  Client
+calls use a short timeout for queries and a longer operation timeout for path
+addition, registration, verification, and GC.
 
 The server operations are: store directory, validity, path info, all paths,
 text/path addition, output registration, references/referrers, closure, verify,
@@ -825,7 +834,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - Unix-socket daemon and `DaemonStore`, including a build through the daemon
 - `OperatingSystem` value, service records, and `sods system build CONFIG.py`
 
-251 tests pass, 11 network tests pass when selected, basedpyright reports 0
+259 tests pass, 11 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `sods shell`/`repl`, recursive substitute dependencies,

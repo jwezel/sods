@@ -161,20 +161,26 @@ topic; append rather than rewrite.
   `0700` and the socket itself `0600`; there is no peer authentication, build
   user, or multi-user permission model yet.
 - The protocol is one JSON request and one response per connection. The server
-  handles requests sequentially; `LocalStore` opens SQLite with
-  `check_same_thread=False` so the background server thread can use a store
-  created by the caller.
+  handles requests sequentially. SQLite's thread check stays enabled by default;
+  `DaemonServer.start()` requires `LocalStore(..., cross_thread=True)` because
+  the serving thread uses a connection created by the caller. The `sods daemon`
+  CLI serves on the main thread and keeps the strict check.
 - Each connection has a read timeout, so a partial request cannot stall the
   accept loop. Requests must be JSON objects; malformed bodies and unexpected
   operation errors become error responses instead of killing the thread.
 - `bind()` is separate from `serve_forever()`; `sods daemon` announces the
   socket only after binding succeeds and reports bind failures as `sods:`.
+- Binding probes an existing socket: a live daemon is refused, a dead socket is
+  removed, and a non-socket path or symlink is left alone. `shutdown` only
+  unlinks the socket inode it created.
 - `DaemonStore` implements the full `Store` protocol, including
   `register_paths`, so `BuildEngine` can build client-side and register outputs
   through the daemon. Paths are assumed to be on the same host; remote builders
   need a NAR transport.
-- The daemon unlinks an existing socket before binding. That is convenient for
-  a single-user dev daemon and unsafe for two intentionally concurrent daemons.
+- Client calls use a short `timeout` for queries and a longer
+  `operation_timeout` for path addition, registration, verification, and GC.
+  Malformed responses are wrapped as `DaemonError` rather than leaking
+  `KeyError`/`ValueError`.
 - `OperatingSystem` is a value; `system_store_path` writes the `/etc` config,
   package manifest, and service JSON into a store object. It is a configuration
   tree, not a bootable image.

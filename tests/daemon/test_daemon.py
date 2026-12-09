@@ -3,6 +3,8 @@ from __future__ import annotations
 import shutil
 import socket
 import stat
+import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -13,6 +15,7 @@ from sods.core.hashing import sha256
 from sods.core.storepath import StorePath, text_path
 from sods.core.text import Text
 from sods.daemon.client import DaemonStore
+from sods.daemon.errors import DaemonError
 from sods.daemon.server import DaemonServer
 from sods.drv.derivation import Derivation
 from sods.drv.graph import DerivationGraph
@@ -25,7 +28,7 @@ from sods.store.store import LocalStore
 @pytest.fixture
 def daemon(tmp_path: Path) -> Iterator[tuple[LocalStore, DaemonStore, DaemonServer]]:
   store_dir = tmp_path / 'store'
-  store = LocalStore(str(store_dir), tmp_path / 'db.sqlite')
+  store = LocalStore(str(store_dir), tmp_path / 'db.sqlite', cross_thread=True)
   server = DaemonServer(store, tmp_path / 'socket')
   server.start()
   client = DaemonStore(server.socket_path)
@@ -88,7 +91,9 @@ def test_malformed_requests_do_not_kill_the_daemon(
 
 
 def test_idle_client_does_not_block_the_daemon(tmp_path: Path) -> None:
-  with LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite') as store:
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
     server = DaemonServer(store, tmp_path / 'socket', connection_timeout=0.2)
     server.start()
     idle = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -124,6 +129,156 @@ def test_daemon_cli_reports_bind_failure(
   assert 'listening' not in captured.out
   assert captured.err.startswith('sods:')
   assert 'cannot bind daemon socket' in captured.err
+
+
+def test_bind_refuses_a_live_daemon(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+) -> None:
+  _, _, server = daemon
+  other = DaemonServer(server.store, server.socket_path)
+  try:
+    with pytest.raises(DaemonError, match='already listening'):
+      other.start()
+  finally:
+    other.shutdown()
+
+
+def test_bind_replaces_a_stale_socket(tmp_path: Path) -> None:
+  socket_path = tmp_path / 'socket'
+  stale = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+  stale.bind(str(socket_path))
+  stale.close()
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(store, socket_path)
+    server.bind()
+    assert socket_path.exists()
+    server.shutdown()
+    assert not socket_path.exists()
+
+
+def test_bind_refuses_a_non_socket(tmp_path: Path) -> None:
+  socket_path = tmp_path / 'socket'
+  socket_path.write_text('not a socket', encoding='utf-8')
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(store, socket_path)
+    with pytest.raises(DaemonError, match='non-socket'):
+      server.bind()
+  assert socket_path.read_text(encoding='utf-8') == 'not a socket'
+
+
+def test_shutdown_does_not_remove_a_replacement_socket(tmp_path: Path) -> None:
+  socket_path = tmp_path / 'socket'
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(store, socket_path)
+    server.bind()
+    socket_path.unlink()
+    replacement = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    replacement.bind(str(socket_path))
+    try:
+      server.shutdown()
+      assert socket_path.exists()
+    finally:
+      replacement.close()
+      socket_path.unlink()
+
+
+def test_shutdown_while_a_client_is_idle(tmp_path: Path) -> None:
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(store, tmp_path / 'socket', connection_timeout=0.2)
+    server.start()
+    idle = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    idle.connect(str(server.socket_path))
+    idle.sendall(b'{"op":"store_dir"')
+    try:
+      server.shutdown()
+    finally:
+      idle.close()
+    assert server._thread is not None
+    assert not server._thread.is_alive()
+    assert not server.socket_path.exists()
+
+
+def test_long_operation_uses_the_operation_timeout(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  tmp_path: Path,
+  monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  store, _, server = daemon
+  original = store.add_path_to_store
+
+  def slow(
+    name: str,
+    source: Path,
+    *,
+    recursive: bool = True,
+    references: frozenset[StorePath] | None = None,
+  ) -> StorePath:
+    time.sleep(0.3)
+    return original(name, source, recursive=recursive, references=references)
+
+  monkeypatch.setattr(store, 'add_path_to_store', slow)
+  source = tmp_path / 'source'
+  source.mkdir()
+  (source / 'data').write_text('data', encoding='utf-8')
+  client = DaemonStore(server.socket_path, timeout=0.1, operation_timeout=5)
+  path = client.add_path_to_store('slow-source', source)
+  assert client.is_valid_path(path)
+
+
+def test_quick_operation_times_out(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  store, _, server = daemon
+  original = store.query_all_valid_paths
+
+  def slow() -> frozenset[StorePath]:
+    time.sleep(0.3)
+    return original()
+
+  monkeypatch.setattr(store, 'query_all_valid_paths', slow)
+  client = DaemonStore(server.socket_path, timeout=0.1, operation_timeout=5)
+  with pytest.raises(DaemonError, match='cannot reach daemon'):
+    client.query_all_valid_paths()
+
+
+def test_malformed_response_is_reported_as_daemon_error(tmp_path: Path) -> None:
+  socket_path = tmp_path / 'fake-socket'
+  responses = (
+    b'{"ok": true, "value": "/sods/store"}\n',
+    b'{"ok": true, "value": {"references": []}}\n',
+  )
+  listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+  listener.bind(str(socket_path))
+  listener.listen(len(responses))
+
+  def serve() -> None:
+    try:
+      for response in responses:
+        connection, _ = listener.accept()
+        with connection:
+          connection.recv(65536)
+          connection.sendall(response)
+    finally:
+      listener.close()
+
+  thread = threading.Thread(target=serve, daemon=True)
+  thread.start()
+  try:
+    client = DaemonStore(socket_path)
+    path = StorePath.parse(f'/sods/store/{"0" * 32}-thing', '/sods/store')
+    with pytest.raises(DaemonError, match='invalid path info response'):
+      client.query_path_info(path)
+  finally:
+    thread.join(timeout=5)
 
 
 def test_register_paths_over_the_daemon(

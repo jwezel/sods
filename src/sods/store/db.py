@@ -59,11 +59,15 @@ CREATE TABLE IF NOT EXISTS Realisations (
 '''
 
 
-def open_database(path: Path) -> sqlite3.Connection:
-  '''Open (and if necessary initialise) the store database.'''
+def open_database(path: Path, *, cross_thread: bool = False) -> sqlite3.Connection:
+  '''Open (and if necessary initialise) the store database.
+
+  ``cross_thread`` is opt-in for the daemon, whose serving thread uses a store
+  opened by its caller.  Normal stores stay bound to the creating thread.
+  '''
   path = Path(path)
   path.parent.mkdir(parents=True, exist_ok=True)
-  connection = sqlite3.connect(path, check_same_thread=False)
+  connection = sqlite3.connect(path, check_same_thread=not cross_thread)
   connection.row_factory = sqlite3.Row
   connection.execute('PRAGMA foreign_keys = ON')
   with connection:
