@@ -8,12 +8,21 @@ from contextlib import contextmanager
 
 from sods.daemon.client import DaemonStore
 from sods.daemon.errors import DaemonError
-from sods.store.layout import default_db_path, default_store_dir
+from sods.store.layout import (
+  default_db_path,
+  default_socket_path,
+  default_store_dir,
+)
 from sods.store.store import LocalStore, Store
 
 
 def add_daemon_option(parser: argparse.ArgumentParser) -> None:
-  '''Register ``--daemon-socket`` on a command parser.'''
+  '''Register ``--daemon`` and ``--daemon-socket`` on a command parser.'''
+  parser.add_argument(
+    '--daemon',
+    action='store_true',
+    help='use the daemon at the default socket path',
+  )
   parser.add_argument(
     '--daemon-socket',
     default=None,
@@ -23,6 +32,20 @@ def add_daemon_option(parser: argparse.ArgumentParser) -> None:
       '--db must be omitted and --store-dir must match the daemon'
     ),
   )
+
+
+def _daemon_socket(arguments: argparse.Namespace) -> str | None:
+  explicit = getattr(arguments, 'daemon_socket', None)
+  use_default = bool(getattr(arguments, 'daemon', False))
+  if explicit is not None and use_default:
+    raise DaemonError('--daemon and --daemon-socket are mutually exclusive')
+  if explicit is not None:
+    if not isinstance(explicit, str) or not explicit:
+      raise DaemonError('--daemon-socket requires a socket path')
+    return explicit
+  if use_default:
+    return str(default_socket_path())
+  return None
 
 
 def _check_daemon_options(arguments: argparse.Namespace, daemon_store_dir: str) -> None:
@@ -44,11 +67,9 @@ def _check_daemon_options(arguments: argparse.Namespace, daemon_store_dir: str) 
 
 @contextmanager
 def open_store(arguments: argparse.Namespace) -> Iterator[Store]:
-  '''Open the daemon when ``--daemon-socket`` is set, else the local store.'''
-  socket_path = getattr(arguments, 'daemon_socket', None)
+  '''Open the requested daemon, else the local store.'''
+  socket_path = _daemon_socket(arguments)
   if socket_path is not None:
-    if not isinstance(socket_path, str) or not socket_path:
-      raise DaemonError('--daemon-socket requires a socket path')
     client = DaemonStore(socket_path)
     try:
       _check_daemon_options(arguments, client.store_dir)

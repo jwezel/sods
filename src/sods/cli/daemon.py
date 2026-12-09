@@ -8,13 +8,12 @@ from pathlib import Path
 
 from sods.core.errors import SodsError
 from sods.daemon.server import DaemonServer
-from sods.store.layout import default_db_path, default_state_dir, default_store_dir
+from sods.store.layout import (
+  default_db_path,
+  default_socket_path,
+  default_store_dir,
+)
 from sods.store.store import LocalStore
-
-
-def default_socket_path() -> Path:
-  '''Return the single-user daemon socket path.'''
-  return default_state_dir() / 'daemon-socket' / 'socket'
 
 
 def add_daemon_parser(

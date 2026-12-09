@@ -72,6 +72,29 @@ def test_list_and_rollback(
   assert manager.current() != second
 
 
+def test_profile_commands_do_not_need_the_daemon(
+  store: LocalStore, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  manager, first = profile(store, tmp_path)
+  output = store.add_text_to_store('second', b'second')
+  manifest = manager.current_manifest().add(
+    ManifestEntry('second', '1.0', Map([('out', str(output))]))
+  )
+  create_generation(manager, store, manifest)
+  arguments = [
+    '--daemon-socket',
+    str(tmp_path / 'missing.sock'),
+    '--state-dir',
+    str(tmp_path / 'state'),
+    '--profile',
+    'test',
+  ]
+  assert main(['list-generations', *arguments]) == 0
+  assert '* 2' in capsys.readouterr().out
+  assert main(['roll-back', *arguments]) == 0
+  assert manager.current() == first
+
+
 def test_remove_creates_an_empty_generation(store: LocalStore, tmp_path: Path) -> None:
   manager, _ = profile(store, tmp_path)
   assert main(['remove', *base_arguments(tmp_path), 'demo']) == 0

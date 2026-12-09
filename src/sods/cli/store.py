@@ -8,11 +8,12 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 
-from sods.core.errors import InvalidStorePath
+from sods.cli.backend import add_daemon_option, open_store
+from sods.core.errors import InvalidStorePath, SodsError
 from sods.core.storepath import StorePath
-from sods.store import LocalStore, default_db_path, default_store_dir
+from sods.store import default_db_path, default_store_dir
 from sods.store.errors import StoreError
-from sods.store.store import PathInfo
+from sods.store.store import PathInfo, Store
 
 
 def add_store_parser(
@@ -30,6 +31,7 @@ def add_store_parser(
     default=str(default_db_path()),
     help='store database; must belong to the store directory (default: %(default)s)',
   )
+  add_daemon_option(common)
 
   store = subparsers.add_parser(
     'store',
@@ -92,7 +94,7 @@ def add_store_parser(
 def run_store_command(arguments: argparse.Namespace) -> int:
   '''Dispatch a parsed ``store`` command.'''
   try:
-    with LocalStore(arguments.store_dir, arguments.db) as store:
+    with open_store(arguments) as store:
       if arguments.store_command == 'add':
         return _add(store, arguments)
       if arguments.store_command == 'add-text':
@@ -105,18 +107,18 @@ def run_store_command(arguments: argparse.Namespace) -> int:
         return _verify(store, arguments)
       if arguments.store_command == 'gc':
         return _gc(store, arguments)
-  except (StoreError, InvalidStorePath, OSError, ValueError) as error:
+  except (StoreError, InvalidStorePath, OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
   print('sods: unknown store command', file=sys.stderr)
   return 2
 
 
-def _references(store: LocalStore, raw: Iterable[str]) -> list[StorePath]:
+def _references(store: Store, raw: Iterable[str]) -> list[StorePath]:
   return [StorePath.parse(value, store.store_dir) for value in raw]
 
 
-def _add(store: LocalStore, arguments: argparse.Namespace) -> int:
+def _add(store: Store, arguments: argparse.Namespace) -> int:
   if arguments.name is not None and len(arguments.paths) != 1:
     raise StoreError('--name can only be used with a single path')
   declared = _references(store, arguments.reference)
@@ -133,21 +135,21 @@ def _add(store: LocalStore, arguments: argparse.Namespace) -> int:
   return 0
 
 
-def _add_text(store: LocalStore, arguments: argparse.Namespace) -> int:
+def _add_text(store: Store, arguments: argparse.Namespace) -> int:
   declared = _references(store, arguments.reference)
   path = store.add_text_to_store(arguments.name, arguments.text, references=declared)
   print(path)
   return 0
 
 
-def _path_info(store: LocalStore, path: StorePath) -> PathInfo:
+def _path_info(store: Store, path: StorePath) -> PathInfo:
   info = store.query_path_info(path)
   if info is None:
     raise StoreError(f'path is not valid: {path}')
   return info
 
 
-def _query(store: LocalStore, arguments: argparse.Namespace) -> int:
+def _query(store: Store, arguments: argparse.Namespace) -> int:
   path = StorePath.parse(arguments.path, store.store_dir)
   if arguments.references:
     return _print_paths(sorted(store.references(path), key=str), arguments.json)
@@ -193,11 +195,11 @@ def _print_paths(paths: Iterable[StorePath], as_json: bool) -> int:
   return 0
 
 
-def _paths(store: LocalStore, arguments: argparse.Namespace) -> int:
+def _paths(store: Store, arguments: argparse.Namespace) -> int:
   return _print_paths(sorted(store.query_all_valid_paths(), key=str), arguments.json)
 
 
-def _verify(store: LocalStore, arguments: argparse.Namespace) -> int:
+def _verify(store: Store, arguments: argparse.Namespace) -> int:
   issues = store.verify()
   if arguments.json:
     print(
@@ -212,7 +214,7 @@ def _verify(store: LocalStore, arguments: argparse.Namespace) -> int:
   return 1 if issues else 0
 
 
-def _gc(store: LocalStore, arguments: argparse.Namespace) -> int:
+def _gc(store: Store, arguments: argparse.Namespace) -> int:
   roots = [StorePath.parse(value, store.store_dir) for value in arguments.root]
   result = store.collect_garbage(roots, collect_all=arguments.collect_all)
   if arguments.json:

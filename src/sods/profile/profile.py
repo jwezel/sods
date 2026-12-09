@@ -61,17 +61,38 @@ class ProfileManager:
     result: list[tuple[int, Path, StorePath]] = []
     for link in self.generation_links():
       number = int(link.name[len(self.name) + 1 : -len('-link')])
-      target = os.readlink(link)
-      result.append((number, link, StorePath.parse(target, self.store_dir)))
+      try:
+        target = os.readlink(link)
+      except OSError as error:
+        raise ProfileError(f'cannot read generation link {link}: {error}') from error
+      result.append((number, link, self._parse_target(link, target)))
     return tuple(result)
+
+  def _parse_target(self, link: Path, target: str) -> StorePath:
+    '''Parse a generation target, inferring the store from an absolute path.
+
+    Generation links store absolute paths.  Inferring the store directory from
+    the target lets ``list-generations`` and ``roll-back`` work without opening
+    the store or contacting a daemon.
+    '''
+    store_dir = str(Path(target).parent) if target.startswith('/') else self.store_dir
+    try:
+      return StorePath.parse(target, store_dir)
+    except (OSError, ValueError) as error:
+      raise ProfileError(f'{link} points at {target!r}: {error}') from error
 
   def current(self) -> tuple[int, Path, StorePath] | None:
     '''Return the current generation, if one exists.'''
     if not self.profile_path.is_symlink():
       return None
-    target = os.readlink(self.profile_path)
+    try:
+      target = os.readlink(self.profile_path)
+    except OSError as error:
+      raise ProfileError(
+        f'cannot read profile link {self.profile_path}: {error}'
+      ) from error
     if target.startswith('/'):
-      store_path = StorePath.parse(target, self.store_dir)
+      store_path = self._parse_target(self.profile_path, target)
       for number, link, path in self.generations():
         if path == store_path:
           return (number, link, path)
@@ -108,6 +129,12 @@ class ProfileManager:
   def add_generation(self, store_path: StorePath) -> tuple[int, Path, StorePath]:
     '''Add a generation link and switch to it.'''
     existing = self.generations()
+    for _, link, path in existing:
+      if path.store_dir != store_path.store_dir:
+        raise ProfileError(
+          f'profile {self.name!r} generation {link.name} uses store '
+          f'{path.store_dir}, not {store_path.store_dir}'
+        )
     number = max((item[0] for item in existing), default=0) + 1
     link = self.profiles_dir / f'{self.name}-{number}-link'
     os.symlink(str(store_path), link)
@@ -161,18 +188,32 @@ class ProfileManager:
     return frozenset(roots)
 
 
+def _merge_child(destination: Path, child: Path) -> None:
+  '''Merge one file or directory into a profile tree, first package wins.'''
+  if child.name == MANIFEST_NAME:
+    return
+  target = destination / child.name
+  if child.is_dir() and not child.is_symlink():
+    if target.is_symlink():
+      return
+    if target.exists() and not target.is_dir():
+      raise ProfileError(f'profile collision: {target} is not a directory')
+    _merge_tree(target, child)
+  elif not target.exists() and not target.is_symlink():
+    target.symlink_to(child)
+
+
 def _merge_tree(destination: Path, source: Path) -> None:
   if source.is_symlink() or not source.is_dir():
     return
-  destination.mkdir(parents=True, exist_ok=True)
+  try:
+    destination.mkdir(parents=True, exist_ok=True)
+  except OSError as error:
+    raise ProfileError(
+      f'profile collision: cannot create {destination}: {error}'
+    ) from error
   for child in sorted(source.iterdir(), key=lambda item: item.name):
-    target = destination / child.name
-    if child.name == MANIFEST_NAME:
-      continue
-    if child.is_dir() and not child.is_symlink():
-      _merge_tree(target, child)
-    elif not target.exists() and not target.is_symlink():
-      target.symlink_to(child)
+    _merge_child(destination, child)
 
 
 def create_generation(
@@ -193,13 +234,7 @@ def create_generation(
           raise ProfileError(f'{entry.name}: output is missing: {source}')
         if source.is_dir() and not source.is_symlink():
           for child in sorted(source.iterdir(), key=lambda item: item.name):
-            target = profile_dir / child.name
-            if child.name == MANIFEST_NAME:
-              continue
-            if child.is_dir() and not child.is_symlink():
-              _merge_tree(target, child)
-            elif not target.exists() and not target.is_symlink():
-              target.symlink_to(child)
+            _merge_child(profile_dir, child)
         else:
           target = profile_dir / source.name
           if not target.exists() and not target.is_symlink():

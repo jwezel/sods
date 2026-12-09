@@ -168,7 +168,7 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] `sods daemon`: unix socket, worker operations, single-user client
 - [ ] client authentication; build users and group; multi-user permissions
 - [x] `DaemonStore`
-- [x] `--daemon-socket` on build, install, and system build
+- [x] `--daemon`/`--daemon-socket` on build, store, package-manager, and system commands
 - [ ] bootstrap seed: static binaries, hex0 → … → gcc, drop the host bridge
 - [ ] remote builders
 - [ ] importers: PyPI, crates.io, git, Hackage

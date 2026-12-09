@@ -84,6 +84,8 @@ class DaemonServer:
       try:
         connection, _ = self._socket.accept()
       except OSError:
+        self._stop.set()
+        self._remove_own_socket()
         break
       with connection:
         try:

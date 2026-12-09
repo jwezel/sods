@@ -47,8 +47,12 @@ def _decode(data: bytes) -> tuple[int, int]:
   if len(data) != 32:
     raise ValueError('Ed25519 points are 32 bytes')
   y = int.from_bytes(data, 'little') & ((1 << 255) - 1)
+  if y >= P:
+    raise ValueError('non-canonical Ed25519 point encoding')
   sign = data[31] >> 7
   x = _recover_x(y, sign)
+  if x % P == 0 and sign:
+    raise ValueError('non-canonical Ed25519 point encoding')
   if (-x * x + y * y - 1 - D * x * x * y * y) % P != 0:
     raise ValueError('point is not on Ed25519')
   return (x, y)

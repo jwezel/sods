@@ -242,16 +242,17 @@ def test_quick_operation_times_out(
   monkeypatch: pytest.MonkeyPatch,
 ) -> None:
   store, _, server = daemon
-  original = store.query_all_valid_paths
+  original = store.is_valid_path
 
-  def slow() -> frozenset[StorePath]:
+  def slow(path: StorePath) -> bool:
     time.sleep(0.3)
-    return original()
+    return original(path)
 
-  monkeypatch.setattr(store, 'query_all_valid_paths', slow)
+  monkeypatch.setattr(store, 'is_valid_path', slow)
   client = DaemonStore(server.socket_path, timeout=0.1, operation_timeout=5)
+  probe = text_path('timeout', sha256(b'timeout'), store_dir=store.store_dir)
   with pytest.raises(DaemonError, match='cannot reach daemon'):
-    client.query_all_valid_paths()
+    client.is_valid_path(probe)
 
 
 def test_malformed_response_is_reported_as_daemon_error(tmp_path: Path) -> None:
@@ -435,13 +436,12 @@ def test_daemon_socket_rejects_a_mismatched_store_dir(
   assert (
     main(
       [
-        'list-generations',
+        'store',
         '--daemon-socket',
         str(server.socket_path),
         '--store-dir',
         str(tmp_path / 'other-store'),
-        '--state-dir',
-        str(tmp_path / 'state'),
+        'paths',
       ]
     )
     == 1
@@ -458,13 +458,12 @@ def test_daemon_socket_rejects_a_database_override(
   assert (
     main(
       [
-        'list-generations',
+        'store',
         '--daemon-socket',
         str(server.socket_path),
         '--db',
         str(tmp_path / 'other.sqlite'),
-        '--state-dir',
-        str(tmp_path / 'state'),
+        'paths',
       ]
     )
     == 1
@@ -474,19 +473,17 @@ def test_daemon_socket_rejects_a_database_override(
 
 def test_daemon_socket_accepts_a_matching_store_dir(
   daemon: tuple[LocalStore, DaemonStore, DaemonServer],
-  tmp_path: Path,
 ) -> None:
   store, _, server = daemon
   assert (
     main(
       [
-        'list-generations',
+        'store',
         '--daemon-socket',
         str(server.socket_path),
         '--store-dir',
         store.store_dir,
-        '--state-dir',
-        str(tmp_path / 'state'),
+        'paths',
       ]
     )
     == 0
@@ -494,18 +491,75 @@ def test_daemon_socket_accepts_a_matching_store_dir(
 
 
 def test_daemon_socket_rejects_an_empty_path(
-  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+  capsys: pytest.CaptureFixture[str],
 ) -> None:
+  assert main(['store', '--daemon-socket', '', 'paths']) == 1
+  assert '--daemon-socket requires a socket path' in capsys.readouterr().err
+
+
+def test_store_cli_uses_the_daemon(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  capsys: pytest.CaptureFixture[str],
+) -> None:
+  _, client, server = daemon
   assert (
     main(
       [
-        'list-generations',
+        'store',
         '--daemon-socket',
-        '',
-        '--state-dir',
-        str(tmp_path / 'state'),
+        str(server.socket_path),
+        'add-text',
+        'rpc-text',
+        '--name',
+        'rpc',
+      ]
+    )
+    == 0
+  )
+  path = StorePath.parse(capsys.readouterr().out.strip(), client.store_dir)
+  assert client.is_valid_path(path)
+  assert main(['store', '--daemon-socket', str(server.socket_path), 'paths']) == 0
+  assert str(path) in capsys.readouterr().out
+  assert main(['store', '--daemon-socket', str(server.socket_path), 'verify']) == 0
+
+
+def test_daemon_shortcut_uses_the_default_socket(
+  tmp_path: Path,
+  monkeypatch: pytest.MonkeyPatch,
+  capsys: pytest.CaptureFixture[str],
+) -> None:
+  from sods.store.layout import default_socket_path
+
+  monkeypatch.setenv('SODS_STATE_DIR', str(tmp_path / 'state'))
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(store, default_socket_path())
+    server.start()
+    try:
+      client = DaemonStore(server.socket_path)
+      path = client.add_text_to_store('default-socket', b'value')
+      assert main(['store', '--daemon', 'paths']) == 0
+      assert str(path) in capsys.readouterr().out
+    finally:
+      server.shutdown()
+
+
+def test_daemon_shortcut_conflicts_with_socket(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  capsys: pytest.CaptureFixture[str],
+) -> None:
+  _, _, server = daemon
+  assert (
+    main(
+      [
+        'store',
+        '--daemon',
+        '--daemon-socket',
+        str(server.socket_path),
+        'paths',
       ]
     )
     == 1
   )
-  assert '--daemon-socket requires a socket path' in capsys.readouterr().err
+  assert 'mutually exclusive' in capsys.readouterr().err

@@ -21,6 +21,11 @@ def default_db_path() -> Path:
   return default_state_dir() / 'db' / 'db.sqlite'
 
 
+def default_socket_path() -> Path:
+  '''Return the single-user daemon socket path.'''
+  return default_state_dir() / 'daemon-socket' / 'socket'
+
+
 def default_store_dir() -> str:
   '''Return the configured store directory.
 

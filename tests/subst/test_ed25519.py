@@ -35,3 +35,16 @@ def test_key_lengths_are_checked() -> None:
     SigningKey(b'short')
   with pytest.raises(ValueError):
     PublicKey(b'short')
+
+
+def test_non_canonical_encodings_are_rejected() -> None:
+  import pytest
+
+  from sods.subst.ed25519 import _decode
+
+  with pytest.raises(ValueError, match='non-canonical'):
+    _decode(b'\xff' * 32)
+  identity_with_sign = (1 | (1 << 255)).to_bytes(32, 'little')
+  with pytest.raises(ValueError, match='non-canonical'):
+    _decode(identity_with_sign)
+  assert not PublicKey(b'\xff' * 32).verify(b'', SIGNATURE)

@@ -178,14 +178,15 @@ topic; append rather than rewrite.
   through the daemon. Paths are assumed to be on the same host; remote builders
   need a NAR transport.
 - Client calls use a short `timeout` for queries and a longer
-  `operation_timeout` for path addition, registration, verification, and GC.
-  Malformed responses are wrapped as `DaemonError` rather than leaking
-  `KeyError`/`ValueError`.
-- `sods build`, the package-manager commands, and `sods system build` accept
-  `--daemon-socket SOCKET`; `open_store` then returns a `DaemonStore`. `--db`
-  is rejected and an explicit `--store-dir` must match the daemon's store.
-  Build staging and substitute restores remain local, so the daemon is for one
-  host until NAR transport exists.
+  `operation_timeout` for path addition, registration, verification, GC, and
+  the full path listing. Malformed responses are wrapped as `DaemonError`
+  rather than leaking `KeyError`/`ValueError`.
+- `sods build`, `sods store`, the package-manager commands, and `sods system
+  build` accept `--daemon` (default socket) or `--daemon-socket SOCKET`;
+  `open_store` then returns a `DaemonStore`. `--db` is rejected and an explicit
+  `--store-dir` must match the daemon's store.  Build staging and substitute
+  restores remain local, so the daemon is for one host until NAR transport
+  exists.
 - `OperatingSystem` is a value; `system_store_path` writes the `/etc` config,
   package manifest, and service JSON into a store object. It is a configuration
   tree, not a bootable image.
@@ -207,15 +208,21 @@ topic; append rather than rewrite.
 - Generation links hold absolute store paths; the profile symlink holds the
   relative generation-link name. Switching writes a temporary symlink and
   `os.replace`s it, so readers see either the old or the new generation.
+  `generations()` infers each store directory from its absolute target, so
+  `list-generations`/`roll-back` work without a store or daemon. Adding a
+  generation from another store is rejected, and a corrupt link raises a
+  `ProfileError` naming the link.
 - Every generation link is a GC root. `remove` creates a new generation without
   rebuilding; old generations keep their packages until links are deleted.
   `sods gc` uses profile generations, `gcroots/`, and a `result` symlink.
 - The profile symlink farm merges top-level directories (`bin`, `share`, `lib`,
-  …) with first-package-wins collisions. The profile manifest is the source of
-  truth; reading a profile whose output vanished fails during generation
-  creation.
-- Ed25519 is implemented in pure Python; the RFC 8032 vector passes. It is not
-  constant-time and protects cache metadata, not local secrets.
+  …) with first-package-wins collisions. A file symlink shadows a later
+  directory; a non-directory that cannot be merged raises `ProfileError` rather
+  than `FileExistsError`. The profile manifest is the source of truth; reading
+  a profile whose output vanished fails during generation creation.
+- Ed25519 is implemented in pure Python; the RFC 8032 vector passes. Non-canonical
+  point encodings (`y >= p` or the identity with the sign bit set) are rejected.
+  It is not constant-time and protects cache metadata, not local secrets.
 - Narinfo has both `FileHash` (compressed file) and `NarHash` (uncompressed
   NAR). The fingerprint is
   `1;<store-path>;<nar-hash>;<nar-size>;<comma-separated-refs>`. Signature

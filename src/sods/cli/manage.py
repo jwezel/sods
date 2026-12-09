@@ -82,12 +82,18 @@ def add_manage_parsers(
   substitute.add_argument('--allow-unsigned', action='store_true')
 
 
-def _manager(arguments: argparse.Namespace, store: Store) -> ProfileManager:
+def _profile_manager(
+  arguments: argparse.Namespace, store_dir: str | None = None
+) -> ProfileManager:
   return ProfileManager(
     arguments.profile,
     state_dir=Path(arguments.state_dir) if arguments.state_dir else None,
-    store_dir=store.store_dir,
+    store_dir=store_dir if store_dir is not None else arguments.store_dir,
   )
+
+
+def _manager(arguments: argparse.Namespace, store: Store) -> ProfileManager:
+  return _profile_manager(arguments, store.store_dir)
 
 
 def _engine(
@@ -153,21 +159,19 @@ def _upgrade(arguments: argparse.Namespace) -> int:
 
 
 def _list_generations(arguments: argparse.Namespace) -> int:
-  with open_store(arguments) as store:
-    manager = _manager(arguments, store)
-    current = manager.current()
-    for number, _link, store_path in manager.generations():
-      marker = '*' if current is not None and current[0] == number else ' '
-      print(f'{marker} {number} {store_path}')
-    return 0
+  manager = _profile_manager(arguments)
+  current = manager.current()
+  for number, _link, store_path in manager.generations():
+    marker = '*' if current is not None and current[0] == number else ' '
+    print(f'{marker} {number} {store_path}')
+  return 0
 
 
 def _rollback(arguments: argparse.Namespace) -> int:
-  with open_store(arguments) as store:
-    manager = _manager(arguments, store)
-    generation = manager.rollback()
-    print(f'generation {generation[0]} {generation[2]}')
-    return 0
+  manager = _profile_manager(arguments)
+  generation = manager.rollback()
+  print(f'generation {generation[0]} {generation[2]}')
+  return 0
 
 
 def _gc(arguments: argparse.Namespace) -> int:

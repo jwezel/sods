@@ -506,12 +506,13 @@ host; remote builders need a transport that moves NARs, not just paths.  Client
 calls use a short timeout for queries and a longer operation timeout for path
 addition, registration, verification, and GC.
 
-`sods build`, the package-manager commands, and `sods system build` accept
-`--daemon-socket SOCKET`.  With it, every store API call goes through
-`DaemonStore`; `--db` is rejected and an explicit `--store-dir` must match the
-daemon's store.  Profile and state paths stay local.  Build staging and
-substitute restores still write on the client's filesystem, so the daemon is
-single-host until a NAR transport exists.
+`sods build`, `sods store`, the package-manager commands, and `sods system
+build` accept `--daemon` (the default socket) or `--daemon-socket SOCKET`.
+With either, every store API call goes through `DaemonStore`; `--db` is
+rejected and an explicit `--store-dir` must match the daemon's store.  Profile
+and state paths stay local, and `list-generations`/`roll-back` never need the
+daemon.  Build staging and substitute restores still write on the client's
+filesystem, so the daemon is single-host until a NAR transport exists.
 
 The server operations are: store directory, validity, path info, all paths,
 text/path addition, output registration, references/referrers, closure, verify,
@@ -666,6 +667,18 @@ profile link; rollback switches to the previous numbered link.  Generation
 links are GC roots, so old generations keep their packages until the links are
 removed.
 
+Generation targets are absolute store paths, so the manager infers the store
+directory from each link instead of trusting the one it was constructed with.
+That lets `list-generations` and `roll-back` work without opening the store or
+contacting a daemon.  Adding a generation from a different store is rejected:
+one profile cannot mix stores.  A corrupt generation link is reported with the
+link name and target rather than aborting every profile operation.
+
+File-versus-directory collisions are first-wins: an existing file symlink
+shadows a later directory, and a later file never replaces a directory.  A
+non-directory that cannot be merged raises `ProfileError` instead of leaking
+`FileExistsError`.
+
 `sods install`, `remove`, and `upgrade` build or reuse the requested packages,
 update the manifest, create a new generation, and switch only after every build
 succeeded.  `remove` does not rebuild anything; `upgrade` re-plans every
@@ -682,8 +695,9 @@ and size).  Signatures are Ed25519 over the Nix fingerprint:
 ```
 
 `ed25519.py` is a pure-Python RFC 8032 implementation with the standard test
-vector.  It is not constant-time; it protects cache metadata, not local
-secrets.
+vector.  It rejects non-canonical point encodings (`y >= p`, or the identity
+with the sign bit set).  It is not constant-time; it protects cache metadata,
+not local secrets.
 
 `LocalBinaryCache` writes uncompressed NARs and signed narinfo files.
 `Substituter` fetches a narinfo, verifies the store path and signature,
@@ -841,7 +855,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - Unix-socket daemon and `DaemonStore`, including a build through the daemon
 - `OperatingSystem` value, service records, and `sods system build CONFIG.py`
 
-267 tests pass, 11 network tests pass when selected, basedpyright reports 0
+276 tests pass, 11 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `sods shell`/`repl`, recursive substitute dependencies,

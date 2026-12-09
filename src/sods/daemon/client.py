@@ -15,7 +15,13 @@ from sods.daemon.protocol import path_info_from_payload
 from sods.store.store import GcResult, PathInfo, VerifyIssue
 
 _LONG_OPERATIONS = frozenset(
-  {'add_path_to_store', 'register_paths', 'collect_garbage', 'verify'}
+  {
+    'add_path_to_store',
+    'register_paths',
+    'collect_garbage',
+    'verify',
+    'query_all_valid_paths',
+  }
 )
 
 
