@@ -155,6 +155,37 @@ topic; append rather than rewrite.
   `tests/network/test_build_hello.py`.
 - `NullSandbox` refuses to build rather than silently running unsandboxed.
 
+## Profiles and substitutes
+
+- A profile generation is a **store object**, not a mutable directory: a
+  `manifest.json` plus a symlink farm over package outputs. `add_path_to_store`
+  scans symlink targets and the manifest, so the generation path references its
+  packages and can be NAR-hashed.
+- Generation links hold absolute store paths; the profile symlink holds the
+  relative generation-link name. Switching writes a temporary symlink and
+  `os.replace`s it, so readers see either the old or the new generation.
+- Every generation link is a GC root. `remove` creates a new generation without
+  rebuilding; old generations keep their packages until links are deleted.
+  `sods gc` uses profile generations, `gcroots/`, and a `result` symlink.
+- The profile symlink farm merges top-level directories (`bin`, `share`, `lib`,
+  …) with first-package-wins collisions. The profile manifest is the source of
+  truth; reading a profile whose output vanished fails during generation
+  creation.
+- Ed25519 is implemented in pure Python; the RFC 8032 vector passes. It is not
+  constant-time and protects cache metadata, not local secrets.
+- Narinfo has both `FileHash` (compressed file) and `NarHash` (uncompressed
+  NAR). The fingerprint is
+  `1;<store-path>;<nar-hash>;<nar-size>;<comma-separated-refs>`. Signature
+  failures must not be swallowed by the multi-cache fallback.
+- `LocalBinaryCache` writes uncompressed NARs and signed narinfo files. The
+  substitute tests remove the seed store directory and reopen the same store
+  path with a fresh database; a binary cache is tied to its store directory.
+- `sods install hello` produces a profile with `bin/hello`; `upgrade` creates a
+  new generation, `roll-back` returns to the previous one, and `gc` keeps all
+  generation roots.
+- Deferred: `sods shell`/`repl`, recursive substitute dependencies,
+  `--substitute-urls` in `install`, and generation deletion.
+
 ## Package layer and conversions
 
 - Package definitions are pure values; `PackagePlan` in `sods.lang.plan` is the

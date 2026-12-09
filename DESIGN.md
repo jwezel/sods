@@ -604,16 +604,59 @@ can compare the two definitions side by side.
 
 ## 12. Profiles, generations, substitutes (M5)
 
-- A profile is a symlink to a generation, which points at a store directory.
-- Generations are numbered, atomically switched, and rollback is a switch to an
-  older generation.
-- A manifest is a value: a list of package specifications and transformations.
-- `sods install/remove/upgrade` build a transaction, then switch the profile
-  only if the whole transaction succeeds.
-- Substitutes: narinfo (`StorePath`, `URL`, `Compression`, `NarHash`,
-  `NarSize`, `References`, `Deriver`, `Sig`, `CA`), ed25519 signatures, and a
-  cache client. A substitute is accepted only if the store path, nar hash, and
-  references match what the derivation says.
+### Profiles
+
+A profile is a symlink to a generation link, which points at a store object:
+
+```
+<state>/profiles/default       -> default-3-link
+<state>/profiles/default-3-link -> /sods/store/…-profile-default
+```
+
+The generation store object contains a `manifest.json` and a symlink farm over
+the package outputs: `bin`, `share`, `lib`, and the other top-level entries are
+merged, first package wins on collision.  The profile store object is a
+reference-scanned `source` path, so its references are the package outputs and
+the paths inside the manifest.
+
+`Manifest` is a value: package name, version, and realised output paths.  It
+serialises deterministically and is the source of truth for a generation.
+Switching generations creates a temporary symlink and `os.replace`s it over the
+profile link; rollback switches to the previous numbered link.  Generation
+links are GC roots, so old generations keep their packages until the links are
+removed.
+
+`sods install`, `remove`, and `upgrade` build or reuse the requested packages,
+update the manifest, create a new generation, and switch only after every build
+succeeded.  `remove` does not rebuild anything; `upgrade` re-plans every
+manifest entry against the current package set.
+
+### Substitutes
+
+`NarInfo` models the narinfo fields (`StorePath`, `URL`, `Compression`,
+`NarHash`, `NarSize`, `References`, `Deriver`, `Sig`, `CA`, plus the file hash
+and size).  Signatures are Ed25519 over the Nix fingerprint:
+
+```
+1;<store-path>;<nar-hash>;<nar-size>;<comma-separated-references>
+```
+
+`ed25519.py` is a pure-Python RFC 8032 implementation with the standard test
+vector.  It is not constant-time; it protects cache metadata, not local
+secrets.
+
+`LocalBinaryCache` writes uncompressed NARs and signed narinfo files.
+`Substituter` fetches a narinfo, verifies the store path and signature,
+downloads the NAR, checks file and NAR hashes, restores it, and registers it.
+Signature failures are not swallowed by the multi-cache fallback.  Recursive
+dependency substitution and `--substitute-urls` integration into `install` are
+not implemented yet.
+
+### Commands
+
+Implemented: `install`, `remove`, `upgrade`, `list-generations`, `roll-back`,
+`gc`, `size`, `graph`, `describe`, and `substitute`.  `sods shell` and
+`sods repl` are deferred.
 
 ---
 
@@ -715,7 +758,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 
 ## 18. Status
 
-**M4 complete (partial).** Implemented and tested:
+**M5 complete (partial).** Implemented and tested:
 
 - Nix base32 encode/decode with canonical-bit checks
 - `Hash` with hex, base32, and SRI renderings; XOR-fold compression
@@ -727,18 +770,17 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `Derivation`, `Output`, `DerivationGraph`, hash modulo, canonical `.drv` I/O
 - `BuildEngine`, `BwrapSandbox`, staged outputs, logs, `--check`
 - `Package`, `Origin`, `BuildSystem`, immutable `Phases`, `Shell`/`Run`/`Copy`
-- `override`, `override_attrs`, `call_package`, `package_scope`
-- `PackagePlan`: recursive inputs, source fetch/verification, phase rendering
-- converted packages: `hello`, `zlib`, `sqlite`, `python-attrs`
-- C0/C1 checks for all four; C3s builds for hello, zlib, and sqlite
-- AST purity gate and hash-seed sweep for package definitions
+- `PackagePlan`, purity gate, hash-seed sweep, four Guix conversions
+- profile manifests, generations, atomic switch, rollback, GC roots
+- `sods install/remove/upgrade/list-generations/roll-back/gc/size/graph/describe`
+- narinfo, Ed25519 signatures, local binary cache, `sods substitute`
 - `sods build hello` and `sods build FILE.drv`, both with `--check`
-- `tools/guix_snapshot.py` and `tools/convert.py`
 
-212 tests pass, 10 network tests pass when selected, basedpyright reports 0
+235 tests pass, 11 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: `fix`/`rec_scope`, the remaining step types, full Guix phase parity,
-python-attrs C3s (host Python lacks pip/build backends), and `sods verify`.
+Deferred: `sods shell`/`repl`, recursive substitute dependencies,
+`--substitute-urls` in `install`, generation deletion, and the remaining M4
+package-fidelity gaps.
 
-Next: M5, profiles, generations, substitutes, and the package manager CLI.
+Next: M6, the daemon, bootstrap, and declarative system.

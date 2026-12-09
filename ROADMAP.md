@@ -139,18 +139,25 @@ manager UX and `sods verify` move to M5.
 
 ## M5 — Profiles, substitutes, and CLI
 
-- [ ] profile generations, atomic switch, rollback
-- [ ] manifests and transactions
-- [ ] `install`, `remove`, `upgrade`, `list-generations`, `roll-back`
-- [ ] `sods shell` (ad-hoc environment)
-- [ ] GC roots from profiles and `result` links
-- [ ] `sods gc`, `sods size`, `sods graph`
-- [ ] narinfo parsing, ed25519 signatures, local binary cache
-- [ ] `sods substitute`, `--substitute-urls`
-- [ ] `sods describe`, `sods repl`
+**Status: complete (partial).**
 
-**Exit:** install → upgrade → rollback → gc works offline, and a local cache
-round-trips a signed narinfo.
+- [x] profile generations, atomic switch, rollback
+- [x] manifests and transactions
+- [x] `install`, `remove`, `upgrade`, `list-generations`, `roll-back`
+- [ ] `sods shell` (deferred)
+- [x] GC roots from profiles and `result` links
+- [x] `sods gc`, `sods size`, `sods graph`
+- [x] narinfo parsing, ed25519 signatures, local binary cache
+- [x] `sods substitute`
+- [ ] `--substitute-urls` integration into `install`
+- [x] `sods describe`
+- [ ] `sods repl` (deferred)
+- [ ] recursive substitute dependency fetching
+- [ ] generation deletion policy
+
+**Exit met:** install → upgrade → rollback → gc works through the CLI with a
+real GNU hello build, and a signed local cache round-trips through
+`sods substitute`.
 
 ---
 

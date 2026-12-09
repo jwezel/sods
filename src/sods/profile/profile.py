@@ -1,0 +1,202 @@
+'''Profiles: generations of a manifest with a symlink farm.'''
+
+from __future__ import annotations
+
+import os
+import shutil
+import tempfile
+from pathlib import Path
+from uuid import uuid4
+
+from sods.core.storepath import DEFAULT_STORE_DIR, StorePath, valid_name
+from sods.profile.errors import ProfileError
+from sods.profile.manifest import Manifest
+from sods.store.layout import default_state_dir, gcroots_dir
+from sods.store.store import Store
+
+MANIFEST_NAME = 'manifest.json'
+
+_MERGE_DIRECTORIES = frozenset(
+  {'bin', 'sbin', 'share', 'lib', 'lib64', 'include', 'etc', 'libexec'}
+)
+
+
+class ProfileManager:
+  '''Manage generations of one profile.'''
+
+  def __init__(
+    self,
+    name: str = 'default',
+    *,
+    state_dir: Path | None = None,
+    store_dir: str = DEFAULT_STORE_DIR,
+  ) -> None:
+    if not valid_name(name):
+      raise ProfileError(f'invalid profile name: {name!r}')
+    self.name = name
+    self.store_dir = store_dir
+    self.state_dir = Path(state_dir) if state_dir is not None else default_state_dir()
+    self.profiles_dir = self.state_dir / 'profiles'
+    self.profiles_dir.mkdir(parents=True, exist_ok=True)
+    self.profile_path = self.profiles_dir / name
+
+  def generation_links(self) -> tuple[Path, ...]:
+    '''Return generation links in numeric order.'''
+    prefix = f'{self.name}-'
+    suffix = '-link'
+    found: list[tuple[int, Path]] = []
+    for link in self.profiles_dir.iterdir():
+      if not link.name.startswith(prefix) or not link.name.endswith(suffix):
+        continue
+      middle = link.name[len(prefix) : -len(suffix)]
+      try:
+        number = int(middle)
+      except ValueError:
+        continue
+      found.append((number, link))
+    return tuple(link for _, link in sorted(found))
+
+  def generations(self) -> tuple[tuple[int, Path, StorePath], ...]:
+    '''Return ``(number, link, store_path)`` for every generation.'''
+    result: list[tuple[int, Path, StorePath]] = []
+    for link in self.generation_links():
+      number = int(link.name[len(self.name) + 1 : -len('-link')])
+      target = os.readlink(link)
+      result.append((number, link, StorePath.parse(target, self.store_dir)))
+    return tuple(result)
+
+  def current(self) -> tuple[int, Path, StorePath] | None:
+    '''Return the current generation, if one exists.'''
+    if not self.profile_path.is_symlink():
+      return None
+    target = os.readlink(self.profile_path)
+    if target.startswith('/'):
+      store_path = StorePath.parse(target, self.store_dir)
+      for number, link, path in self.generations():
+        if path == store_path:
+          return (number, link, path)
+      return None
+    link = self.profiles_dir / target
+    for number, existing, path in self.generations():
+      if existing == link:
+        return (number, existing, path)
+    return None
+
+  def current_manifest(self) -> Manifest:
+    '''Read the manifest of the current generation.'''
+    current = self.current()
+    if current is None:
+      return Manifest()
+    manifest_path = Path(current[2].path) / MANIFEST_NAME
+    try:
+      return Manifest.from_json(manifest_path.read_text(encoding='utf-8'))
+    except OSError as error:
+      raise ProfileError(f'cannot read profile manifest: {error}') from error
+
+  def switch(self, generation: tuple[int, Path, StorePath]) -> None:
+    '''Atomically point the profile at ``generation``.'''
+    _, link, _ = generation
+    temporary = self.profiles_dir / f'.{self.name}.tmp-{uuid4().hex}'
+    try:
+      os.symlink(link.name, temporary)
+      os.replace(temporary, self.profile_path)
+    except OSError as error:
+      if temporary.exists() or temporary.is_symlink():
+        temporary.unlink()
+      raise ProfileError(f'cannot switch profile: {error}') from error
+
+  def add_generation(self, store_path: StorePath) -> tuple[int, Path, StorePath]:
+    '''Add a generation link and switch to it.'''
+    existing = self.generations()
+    number = max((item[0] for item in existing), default=0) + 1
+    link = self.profiles_dir / f'{self.name}-{number}-link'
+    os.symlink(str(store_path), link)
+    generation = (number, link, store_path)
+    self.switch(generation)
+    return generation
+
+  def rollback(self) -> tuple[int, Path, StorePath]:
+    '''Switch to the previous generation.'''
+    current = self.current()
+    if current is None:
+      raise ProfileError(f'profile {self.name!r} has no current generation')
+    generations = self.generations()
+    numbers = [number for number, _, _ in generations]
+    index = numbers.index(current[0])
+    if index == 0:
+      raise ProfileError(f'profile {self.name!r} has no previous generation')
+    previous = generations[index - 1]
+    self.switch(previous)
+    return previous
+
+  def roots(self) -> frozenset[StorePath]:
+    '''Return the store paths of every generation.'''
+    return frozenset(path for _, _, path in self.generations())
+
+  def gc_roots(self) -> frozenset[StorePath]:
+    '''Return profile generations plus explicit GC roots and result links.'''
+    roots: set[StorePath] = set(self.roots())
+    for link in gcroots_dir().glob('*'):
+      try:
+        target = os.readlink(link)
+        roots.add(StorePath.parse(target, self.store_dir))
+      except (OSError, ValueError):
+        continue
+    result = Path.cwd() / 'result'
+    if result.is_symlink():
+      try:
+        roots.add(StorePath.parse(os.readlink(result), self.store_dir))
+      except (OSError, ValueError):
+        pass
+    return frozenset(roots)
+
+
+def _merge_tree(destination: Path, source: Path) -> None:
+  if source.is_symlink() or not source.is_dir():
+    return
+  destination.mkdir(parents=True, exist_ok=True)
+  for child in sorted(source.iterdir(), key=lambda item: item.name):
+    target = destination / child.name
+    if child.name == MANIFEST_NAME:
+      continue
+    if child.is_dir() and not child.is_symlink():
+      _merge_tree(target, child)
+    elif not target.exists() and not target.is_symlink():
+      target.symlink_to(child)
+
+
+def create_generation(
+  manager: ProfileManager,
+  store: Store,
+  manifest: Manifest,
+) -> tuple[int, Path, StorePath]:
+  '''Materialise a manifest into a profile store object and switch to it.'''
+  temporary = Path(tempfile.mkdtemp(prefix='sods-profile-'))
+  profile_dir = temporary / 'profile'
+  profile_dir.mkdir()
+  try:
+    (profile_dir / MANIFEST_NAME).write_text(manifest.to_json(), encoding='utf-8')
+    for entry in manifest.entries:
+      for output_path in entry.store_outputs(store.store_dir).values():
+        source = Path(output_path.path)
+        if not source.exists() and not source.is_symlink():
+          raise ProfileError(f'{entry.name}: output is missing: {source}')
+        if source.is_dir() and not source.is_symlink():
+          for child in sorted(source.iterdir(), key=lambda item: item.name):
+            target = profile_dir / child.name
+            if child.name == MANIFEST_NAME:
+              continue
+            if child.is_dir() and not child.is_symlink():
+              _merge_tree(target, child)
+            elif not target.exists() and not target.is_symlink():
+              target.symlink_to(child)
+        else:
+          target = profile_dir / source.name
+          if not target.exists() and not target.is_symlink():
+            target.symlink_to(source)
+    store_path = store.add_path_to_store(
+      f'profile-{manager.name}', profile_dir, recursive=True
+    )
+  finally:
+    shutil.rmtree(temporary, ignore_errors=True)
+  return manager.add_generation(store_path)

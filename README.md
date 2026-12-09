@@ -17,11 +17,10 @@ Package code builds values. Only the build engine performs effects.
 
 ## Status
 
-Milestone **M4**: core values, Nix-compatible store paths, byte-exact NAR
+Milestone **M5**: core values, Nix-compatible store paths, byte-exact NAR
 archives, a content-addressed store, pure derivations, a bubblewrap build
-engine, and a pure package layer with immutable phases and build systems.
-`hello`, `zlib`, and `sqlite` are converted from Guix and build, run, and
-`--check`; `python-attrs` passes the metadata checks.
+engine, a pure package layer with conversions, profile generations with
+rollback and GC roots, and signed binary-cache substitutes.
 
 ## Quick start
 
@@ -42,6 +41,11 @@ poetry run sods drv path ./some.drv
 poetry run sods build ./some.drv
 poetry run sods build hello
 poetry run sods build --check hello
+
+poetry run sods install hello
+poetry run sods list-generations
+poetry run sods roll-back
+poetry run sods gc
 ```
 
 `docs` live at the repository root: `DESIGN.md`, `ROADMAP.md`, `MEMORY.md`.

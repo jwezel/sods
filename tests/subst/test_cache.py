@@ -1,0 +1,89 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from sods.core.storepath import StorePath
+from sods.subst.cache import LocalBinaryCache, Substituter
+from sods.subst.ed25519 import SigningKey
+from sods.subst.errors import SignatureError, SubstituteError
+from sods.store.nar import remove_path
+from sods.store.store import LocalStore
+
+
+def test_cache_round_trip_with_references(tmp_path: Path) -> None:
+  store_dir = tmp_path / 'store'
+  cache_root = tmp_path / 'cache'
+  key = SigningKey(b'\x04' * 32)
+
+  with LocalStore(str(store_dir), tmp_path / 'seed.sqlite') as store:
+    dependency = store.add_text_to_store('dependency', b'dependency')
+    path = store.add_text_to_store(
+      'dependent', f'dep={dependency}', references=[dependency]
+    )
+    cache = LocalBinaryCache(cache_root, signing_key=key, key_name='test-cache')
+    cache.add(store, dependency)
+    cache.add(store, path)
+  remove_path(store_dir)
+
+  with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+    substituter = Substituter(
+      target,
+      (cache_root.as_uri(),),
+      keys={'test-cache': key.public_key},
+    )
+    dependency = substituter.fetch(dependency)
+    fetched = substituter.fetch(path)
+    assert fetched.references == frozenset({dependency.path})
+    assert (Path(fetched.path.path)).read_text() == f'dep={dependency.path}'
+    assert target.verify() == ()
+
+
+def test_unsigned_cache_is_rejected_when_keys_are_required(tmp_path: Path) -> None:
+  store_dir = tmp_path / 'store'
+  cache_root = tmp_path / 'cache'
+  with LocalStore(str(store_dir), tmp_path / 'seed.sqlite') as store:
+    path = store.add_text_to_store('plain', b'plain')
+    LocalBinaryCache(cache_root).add(store, path)
+  remove_path(store_dir)
+  with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+    substituter = Substituter(
+      target,
+      (cache_root.as_uri(),),
+      keys={'test-cache': SigningKey(b'\x05' * 32).public_key},
+    )
+    with pytest.raises(SignatureError):
+      substituter.fetch(path)
+
+
+def test_tampered_narinfo_is_rejected(tmp_path: Path) -> None:
+  store_dir = tmp_path / 'store'
+  cache_root = tmp_path / 'cache'
+  key = SigningKey(b'\x06' * 32)
+  with LocalStore(str(store_dir), tmp_path / 'seed.sqlite') as store:
+    path = store.add_text_to_store('signed', b'signed')
+    cache = LocalBinaryCache(cache_root, signing_key=key, key_name='test-cache')
+    cache.add(store, path)
+    narinfo_path = cache_root / f'{path.hash_part}.narinfo'
+    narinfo_path.write_text(
+      narinfo_path.read_text(encoding='utf-8').replace('NarSize: ', 'NarSize: 999'),
+      encoding='utf-8',
+    )
+  remove_path(store_dir)
+  with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+    substituter = Substituter(
+      target,
+      (cache_root.as_uri(),),
+      keys={'test-cache': key.public_key},
+    )
+    with pytest.raises((SignatureError, SubstituteError)):
+      substituter.fetch(path)
+
+
+def test_missing_substitute_reports_an_error(tmp_path: Path) -> None:
+  store_dir = tmp_path / 'store'
+  with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+    substituter = Substituter(target, ((tmp_path / 'empty-cache').as_uri(),))
+    with pytest.raises(SubstituteError):
+      substituter.fetch(StorePath('0' * 32, 'missing', target.store_dir))

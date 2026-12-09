@@ -1,0 +1,251 @@
+'''Package-manager commands: profiles, generations, GC, and inspection.'''
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from sods.core.errors import SodsError
+from sods.core.storepath import StorePath
+from sods.core.values import Map
+from sods.engine.build import BuildEngine
+from sods.engine.sandbox import BwrapSandbox
+from sods.lang.plan import PackagePlan
+from sods.pkgs import package_by_name
+from sods.profile.manifest import Manifest, ManifestEntry
+from sods.profile.profile import ProfileManager, create_generation
+from sods.store.layout import default_db_path, default_store_dir
+from sods.store.store import LocalStore
+from sods.subst.cache import Substituter
+from sods.subst.narinfo import public_keys
+
+
+def _add_store_options(parser: argparse.ArgumentParser) -> None:
+  parser.add_argument('--store-dir', default=default_store_dir())
+  parser.add_argument('--db', default=str(default_db_path()))
+  parser.add_argument('--state-dir', default=None)
+  parser.add_argument('--profile', default='default')
+  parser.add_argument('--system', default='x86_64-linux')
+  parser.add_argument('--log-dir', default=None)
+
+
+def add_manage_parsers(
+  subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+  '''Register the package-manager commands.'''
+  install = subparsers.add_parser('install', help='install packages into a profile')
+  _add_store_options(install)
+  install.add_argument('names', nargs='+', metavar='PACKAGE')
+
+  remove = subparsers.add_parser('remove', help='remove packages from a profile')
+  _add_store_options(remove)
+  remove.add_argument('names', nargs='+', metavar='PACKAGE')
+
+  upgrade = subparsers.add_parser('upgrade', help='upgrade the current profile')
+  _add_store_options(upgrade)
+
+  list_generations = subparsers.add_parser(
+    'list-generations', help='list profile generations'
+  )
+  _add_store_options(list_generations)
+
+  rollback = subparsers.add_parser(
+    'roll-back', help='switch to the previous generation'
+  )
+  _add_store_options(rollback)
+
+  gc = subparsers.add_parser('gc', help='collect unreachable store paths')
+  _add_store_options(gc)
+  gc.add_argument('--all', dest='collect_all', action='store_true')
+
+  size = subparsers.add_parser('size', help='show the closure size of store paths')
+  _add_store_options(size)
+  size.add_argument('paths', nargs='+', metavar='PATH')
+
+  graph = subparsers.add_parser('graph', help='print the closure graph as DOT')
+  _add_store_options(graph)
+  graph.add_argument('path', metavar='PATH')
+
+  describe = subparsers.add_parser('describe', help='show package metadata')
+  describe.add_argument('name', metavar='PACKAGE')
+
+  substitute = subparsers.add_parser(
+    'substitute', help='fetch a store path from a cache'
+  )
+  _add_store_options(substitute)
+  substitute.add_argument('path', metavar='PATH')
+  substitute.add_argument('--url', action='append', default=[])
+  substitute.add_argument('--public-key', action='append', default=[])
+
+
+def _manager(arguments: argparse.Namespace, store: LocalStore) -> ProfileManager:
+  return ProfileManager(
+    arguments.profile,
+    state_dir=Path(arguments.state_dir) if arguments.state_dir else None,
+    store_dir=store.store_dir,
+  )
+
+
+def _engine(
+  store: LocalStore, plan: PackagePlan, arguments: argparse.Namespace
+) -> BuildEngine:
+  return BuildEngine(
+    store,
+    plan.graph,
+    BwrapSandbox(),
+    log_dir=Path(arguments.log_dir) if arguments.log_dir else None,
+  )
+
+
+def _entry(package, outputs: Map[str, StorePath]) -> ManifestEntry:
+  return ManifestEntry(
+    package.name,
+    package.version,
+    Map((name, str(path)) for name, path in outputs.items()),
+  )
+
+
+def _install(arguments: argparse.Namespace) -> int:
+  with LocalStore(arguments.store_dir, arguments.db) as store:
+    manager = _manager(arguments, store)
+    manifest = manager.current_manifest()
+    plan = PackagePlan(store, system=arguments.system)
+    engine = _engine(store, plan, arguments)
+    for name in arguments.names:
+      package = package_by_name(name)
+      derivation = plan.derivation(package)
+      engine.build(derivation)
+      manifest = manifest.add(_entry(package, plan.graph.output_paths(derivation)))
+    generation = create_generation(manager, store, manifest)
+    print(f'generation {generation[0]} {generation[2]}')
+    return 0
+
+
+def _remove(arguments: argparse.Namespace) -> int:
+  with LocalStore(arguments.store_dir, arguments.db) as store:
+    manager = _manager(arguments, store)
+    manifest = manager.current_manifest()
+    for name in arguments.names:
+      manifest = manifest.remove(name)
+    generation = create_generation(manager, store, manifest)
+    print(f'generation {generation[0]} {generation[2]}')
+    return 0
+
+
+def _upgrade(arguments: argparse.Namespace) -> int:
+  with LocalStore(arguments.store_dir, arguments.db) as store:
+    manager = _manager(arguments, store)
+    manifest = manager.current_manifest()
+    plan = PackagePlan(store, system=arguments.system)
+    engine = _engine(store, plan, arguments)
+    for entry in manifest.entries:
+      package = package_by_name(entry.name)
+      derivation = plan.derivation(package)
+      engine.build(derivation)
+      manifest = manifest.add(_entry(package, plan.graph.output_paths(derivation)))
+    generation = create_generation(manager, store, manifest)
+    print(f'generation {generation[0]} {generation[2]}')
+    return 0
+
+
+def _list_generations(arguments: argparse.Namespace) -> int:
+  with LocalStore(arguments.store_dir, arguments.db) as store:
+    manager = _manager(arguments, store)
+    current = manager.current()
+    for number, _link, store_path in manager.generations():
+      marker = '*' if current is not None and current[0] == number else ' '
+      print(f'{marker} {number} {store_path}')
+    return 0
+
+
+def _rollback(arguments: argparse.Namespace) -> int:
+  with LocalStore(arguments.store_dir, arguments.db) as store:
+    manager = _manager(arguments, store)
+    generation = manager.rollback()
+    print(f'generation {generation[0]} {generation[2]}')
+    return 0
+
+
+def _gc(arguments: argparse.Namespace) -> int:
+  with LocalStore(arguments.store_dir, arguments.db) as store:
+    manager = _manager(arguments, store)
+    result = store.collect_garbage(
+      manager.gc_roots(), collect_all=arguments.collect_all
+    )
+    for path in result.removed:
+      print(path)
+    print(f'freed {result.bytes_freed} bytes', file=sys.stderr)
+    return 0
+
+
+def _size(arguments: argparse.Namespace) -> int:
+  with LocalStore(arguments.store_dir, arguments.db) as store:
+    roots = [StorePath.parse(path, store.store_dir) for path in arguments.paths]
+    total = 0
+    for path in store.closure(roots):
+      info = store.query_path_info(path)
+      if info is not None:
+        total += info.nar_size
+    print(total)
+    return 0
+
+
+def _graph(arguments: argparse.Namespace) -> int:
+  with LocalStore(arguments.store_dir, arguments.db) as store:
+    root = StorePath.parse(arguments.path, store.store_dir)
+    closure = sorted(store.closure([root]), key=str)
+    print('digraph sods {')
+    for path in closure:
+      print(f'  "{path}";')
+    for path in closure:
+      for reference in sorted(store.references(path), key=str):
+        print(f'  "{path}" -> "{reference}";')
+    print('}')
+    return 0
+
+
+def _describe(arguments: argparse.Namespace) -> int:
+  package = package_by_name(arguments.name)
+  print(f'Name: {package.name}')
+  print(f'Version: {package.version}')
+  print(f'Build system: {package.build_system.name}')
+  print(f'Outputs: {", ".join(package.outputs)}')
+  print(f'Synopsis: {package.synopsis}')
+  print(f'Home page: {package.home_page}')
+  print(f'License: {package.license}')
+  if package.source is not None:
+    print(f'Source: {package.source.name} {package.source.sha256.base32()}')
+  return 0
+
+
+def _substitute(arguments: argparse.Namespace) -> int:
+  with LocalStore(arguments.store_dir, arguments.db) as store:
+    path = StorePath.parse(arguments.path, store.store_dir)
+    substituter = Substituter(
+      store, tuple(arguments.url), keys=public_keys(arguments.public_key)
+    )
+    info = substituter.fetch(path)
+    print(info.path)
+    return 0
+
+
+def run_manage_command(arguments: argparse.Namespace) -> int:
+  '''Dispatch a package-manager command.'''
+  handlers = {
+    'install': _install,
+    'remove': _remove,
+    'upgrade': _upgrade,
+    'list-generations': _list_generations,
+    'roll-back': _rollback,
+    'gc': _gc,
+    'size': _size,
+    'graph': _graph,
+    'describe': _describe,
+    'substitute': _substitute,
+  }
+  try:
+    return handlers[arguments.command](arguments)
+  except (OSError, SodsError, ValueError) as error:
+    print(f'sods: {error}', file=sys.stderr)
+    return 1

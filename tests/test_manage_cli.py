@@ -1,0 +1,134 @@
+from __future__ import annotations
+
+import base64
+from pathlib import Path
+
+import pytest
+
+from sods.cli.main import main
+from sods.core.storepath import StorePath
+from sods.core.values import Map
+from sods.profile.manifest import Manifest, ManifestEntry
+from sods.profile.profile import ProfileManager, create_generation
+from sods.store.nar import remove_path
+from sods.store.store import LocalStore
+from sods.subst.cache import LocalBinaryCache
+from sods.subst.ed25519 import SigningKey
+
+
+@pytest.fixture
+def store(tmp_path: Path):
+  with LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite') as instance:
+    yield instance
+
+
+def profile(
+  store: LocalStore, tmp_path: Path
+) -> tuple[ProfileManager, tuple[int, Path, StorePath]]:
+  output = store.add_text_to_store('demo', b'demo')
+  manifest = Manifest((ManifestEntry('demo', '1.0', Map([('out', str(output))])),))
+  manager = ProfileManager(
+    'test', state_dir=tmp_path / 'state', store_dir=store.store_dir
+  )
+  generation = create_generation(manager, store, manifest)
+  return manager, generation
+
+
+def base_arguments(tmp_path: Path) -> list[str]:
+  return [
+    '--store-dir',
+    str(tmp_path / 'store'),
+    '--db',
+    str(tmp_path / 'db.sqlite'),
+    '--state-dir',
+    str(tmp_path / 'state'),
+    '--profile',
+    'test',
+  ]
+
+
+def test_describe(capsys: pytest.CaptureFixture[str]) -> None:
+  assert main(['describe', 'hello']) == 0
+  assert 'Version: 2.12.3' in capsys.readouterr().out
+
+
+def test_list_and_rollback(
+  store: LocalStore, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  manager, first = profile(store, tmp_path)
+  output = store.add_text_to_store('second', b'second')
+  manifest = manager.current_manifest().add(
+    ManifestEntry('second', '1.0', Map([('out', str(output))]))
+  )
+  second = create_generation(manager, store, manifest)
+
+  assert main(['list-generations', *base_arguments(tmp_path)]) == 0
+  listing = capsys.readouterr().out
+  assert '* 2' in listing
+  assert ' 1' in listing
+
+  assert main(['roll-back', *base_arguments(tmp_path)]) == 0
+  assert manager.current() == first
+  assert manager.current() != second
+
+
+def test_remove_creates_an_empty_generation(store: LocalStore, tmp_path: Path) -> None:
+  manager, _ = profile(store, tmp_path)
+  assert main(['remove', *base_arguments(tmp_path), 'demo']) == 0
+  assert manager.current_manifest().entries == ()
+
+
+def test_gc_uses_profile_roots(store: LocalStore, tmp_path: Path) -> None:
+  manager, generation = profile(store, tmp_path)
+  unreachable = store.add_text_to_store('unreachable', b'unreachable')
+  assert main(['gc', *base_arguments(tmp_path)]) == 0
+  assert not store.is_valid_path(unreachable)
+  assert store.is_valid_path(generation[2])
+  assert generation[2] in manager.roots()
+
+
+def test_size_and_graph(
+  store: LocalStore, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  path = store.add_text_to_store('sized', b'sized')
+  info = store.query_path_info(path)
+  assert info is not None
+
+  assert main(['size', *base_arguments(tmp_path), str(path)]) == 0
+  assert capsys.readouterr().out.strip() == str(info.nar_size)
+
+  assert main(['graph', *base_arguments(tmp_path), str(path)]) == 0
+  output = capsys.readouterr().out
+  assert output.startswith('digraph sods {')
+  assert str(path) in output
+
+
+def test_substitute_command(tmp_path: Path) -> None:
+  store_dir = tmp_path / 'store'
+  cache_root = tmp_path / 'cache'
+  key = SigningKey(b'\x07' * 32)
+  with LocalStore(str(store_dir), tmp_path / 'seed.sqlite') as seed:
+    path = seed.add_text_to_store('substituted', b'substituted')
+    LocalBinaryCache(cache_root, signing_key=key, key_name='test').add(seed, path)
+  remove_path(store_dir)
+
+  public = base64.b64encode(key.public_key.data).decode('ascii')
+  assert (
+    main(
+      [
+        'substitute',
+        '--store-dir',
+        str(store_dir),
+        '--db',
+        str(tmp_path / 'target.sqlite'),
+        str(path),
+        '--url',
+        cache_root.as_uri(),
+        '--public-key',
+        f'test:{public}',
+      ]
+    )
+    == 0
+  )
+  with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+    assert target.is_valid_path(StorePath.parse(str(path), target.store_dir))
