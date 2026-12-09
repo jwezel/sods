@@ -164,6 +164,11 @@ topic; append rather than rewrite.
   handles requests sequentially; `LocalStore` opens SQLite with
   `check_same_thread=False` so the background server thread can use a store
   created by the caller.
+- Each connection has a read timeout, so a partial request cannot stall the
+  accept loop. Requests must be JSON objects; malformed bodies and unexpected
+  operation errors become error responses instead of killing the thread.
+- `bind()` is separate from `serve_forever()`; `sods daemon` announces the
+  socket only after binding succeeds and reports bind failures as `sods:`.
 - `DaemonStore` implements the full `Store` protocol, including
   `register_paths`, so `BuildEngine` can build client-side and register outputs
   through the daemon. Paths are assumed to be on the same host; remote builders
@@ -173,8 +178,14 @@ topic; append rather than rewrite.
 - `OperatingSystem` is a value; `system_store_path` writes the `/etc` config,
   package manifest, and service JSON into a store object. It is a configuration
   tree, not a bootable image.
+- `system_store_path` refuses a manifest whose package name/version set does not
+  cover `OperatingSystem.packages`.
+- `sods system build` writes `gcroots/system-<hostname>` atomically, so the
+  system object survives `sods gc` and a rebuild replaces the previous root.
 - `sods system build CONFIG.py` evaluates the config with `runpy`; the config is
-  user code, so this is an explicit, privileged evaluation edge.
+  user code, so this is an explicit, privileged evaluation edge. Exception
+  types other than `OSError`/`SodsError`/`ValueError` are wrapped as a config
+  evaluation error instead of escaping as a traceback.
 
 ## Profiles and substitutes
 

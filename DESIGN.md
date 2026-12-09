@@ -486,6 +486,12 @@ request and one JSON response; the server handles requests sequentially.  There
 is no peer authentication, build-user separation, or multi-user permission
 model yet; it is a single-user daemon.
 
+A connection has a read timeout, so a client that sends a partial request cannot
+stall the accept loop.  Requests must decode to a JSON object; a malformed body,
+a missing key, or an unexpected error in an operation produces an error response
+and leaves the daemon running.  `bind()` is separate from `serve_forever()` so
+the CLI announces the socket only after binding succeeds.
+
 `DaemonStore` implements the `Store` protocol over the socket, including
 `register_paths`, so the build engine can run client-side and register outputs
 through the daemon.  Source paths and output paths are assumed to be on the same
@@ -687,9 +693,13 @@ Implemented: `install`, `remove`, `upgrade`, `list-generations`, `roll-back`,
 `OperatingSystem` is a value: hostname, timezone, locale, packages, and
 services.  `system_store_path()` writes `/etc/hostname`, `/etc/timezone`,
 `/etc/locale.conf`, `/etc/os-release`, the package manifest, and the service
-descriptions into a store object.  `sods system build CONFIG.py` evaluates a
-Python config defining `OS = OperatingSystem(...)`, builds the packages, and
-prints the configuration store path.
+descriptions into a store object.  It refuses a manifest whose package names or
+versions do not match `OperatingSystem.packages`, so the system value and its
+realised outputs cannot drift apart.  `sods system build CONFIG.py` evaluates a
+Python config defining `OS = OperatingSystem(...)`, builds the packages, writes
+a `gcroots/system-<hostname>` link, and prints the configuration store path.
+The GC root is replaced atomically, so rebuilding keeps the new configuration
+and lets the previous one be collected.
 
 This is a configuration tree, not a bootable image.  A bootloader, kernel,
 initrd, `/run/current-system`, and a Shepherd-style service manager are future
@@ -815,7 +825,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - Unix-socket daemon and `DaemonStore`, including a build through the daemon
 - `OperatingSystem` value, service records, and `sods system build CONFIG.py`
 
-245 tests pass, 11 network tests pass when selected, basedpyright reports 0
+251 tests pass, 11 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `sods shell`/`repl`, recursive substitute dependencies,

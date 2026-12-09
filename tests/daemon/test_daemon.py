@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import shutil
+import socket
 import stat
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
+from sods.cli.main import main
 from sods.core.hashing import sha256
 from sods.core.storepath import StorePath, text_path
 from sods.core.text import Text
@@ -63,6 +65,65 @@ def test_store_operations_over_the_daemon(
   assert result.removed == ()
   result = client.collect_garbage([], collect_all=True)
   assert set(result.removed) == {dependency, dependent, path}
+
+
+def test_malformed_requests_do_not_kill_the_daemon(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+) -> None:
+  store, client, server = daemon
+  bodies = (
+    b'[]\n',
+    b'"text"\n',
+    b'{not json}\n',
+    b'{"op":"add_text_to_store"}\n',
+  )
+  for body in bodies:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+      connection.connect(str(server.socket_path))
+      connection.sendall(body)
+      assert connection.recv(4096)
+  assert server._thread is not None
+  assert server._thread.is_alive()
+  assert client.store_dir == store.store_dir
+
+
+def test_idle_client_does_not_block_the_daemon(tmp_path: Path) -> None:
+  with LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite') as store:
+    server = DaemonServer(store, tmp_path / 'socket', connection_timeout=0.2)
+    server.start()
+    idle = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    idle.connect(str(server.socket_path))
+    idle.sendall(b'{"op":"store_dir"')
+    try:
+      client = DaemonStore(server.socket_path, timeout=5)
+      assert client.store_dir == store.store_dir
+    finally:
+      idle.close()
+      server.shutdown()
+
+
+def test_daemon_cli_reports_bind_failure(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  socket_path = tmp_path / ('d' * 60) / ('e' * 60) / 'socket'
+  assert (
+    main(
+      [
+        'daemon',
+        '--store-dir',
+        str(tmp_path / 'store'),
+        '--db',
+        str(tmp_path / 'db.sqlite'),
+        '--socket',
+        str(socket_path),
+      ]
+    )
+    == 1
+  )
+  captured = capsys.readouterr()
+  assert 'listening' not in captured.out
+  assert captured.err.startswith('sods:')
+  assert 'cannot bind daemon socket' in captured.err
 
 
 def test_register_paths_over_the_daemon(

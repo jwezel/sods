@@ -19,6 +19,9 @@ class DaemonError(SodsError):
   '''The daemon rejected a request or could not be reached.'''
 
 
+_MAX_REQUEST_BYTES = 8 * 1024 * 1024
+
+
 class DaemonServer:
   '''Serve store operations over a Unix socket.
 
@@ -26,13 +29,21 @@ class DaemonServer:
   user; there is no authentication yet, so this is a single-user daemon.
   '''
 
-  def __init__(self, store: LocalStore, socket_path: Path) -> None:
+  def __init__(
+    self,
+    store: LocalStore,
+    socket_path: Path,
+    *,
+    connection_timeout: float = 5.0,
+  ) -> None:
     self.store = store
     self.socket_path = Path(socket_path)
+    self.connection_timeout = connection_timeout
     self._socket: socket.socket | None = None
     self._thread: threading.Thread | None = None
     self._ready = threading.Event()
     self._stop = threading.Event()
+    self._startup_error: BaseException | None = None
 
   def start(self) -> None:
     '''Start the accept loop in a background thread.'''
@@ -42,10 +53,29 @@ class DaemonServer:
     self._thread.start()
     if not self._ready.wait(timeout=5):
       raise DaemonError('daemon did not become ready')
+    if self._startup_error is not None:
+      error = self._startup_error
+      self._startup_error = None
+      raise DaemonError(f'daemon failed to start: {error}') from error
+
+  def bind(self) -> None:
+    '''Bind the socket without serving.
+
+    Callers that need to report readiness can bind first and only announce the
+    socket once this returns.  ``serve_forever`` binds on demand if needed.
+    '''
+    if self._socket is None:
+      self._bind()
 
   def serve_forever(self) -> None:
-    '''Bind the socket and serve until ``shutdown``.'''
-    self._bind()
+    '''Bind the socket if needed and serve until ``shutdown``.'''
+    if self._socket is None:
+      try:
+        self._bind()
+      except BaseException as error:
+        self._startup_error = error
+        self._ready.set()
+        return
     self._ready.set()
     assert self._socket is not None
     while not self._stop.is_set():
@@ -56,7 +86,8 @@ class DaemonServer:
       with connection:
         try:
           self._serve_connection(connection)
-        except (OSError, ValueError, SodsError):
+        except Exception:
+          # One bad connection must not end the accept loop.
           continue
 
   def shutdown(self) -> None:
@@ -88,22 +119,38 @@ class DaemonServer:
       raise DaemonError(f'cannot bind daemon socket: {error}') from error
 
   def _serve_connection(self, connection: socket.socket) -> None:
+    connection.settimeout(self.connection_timeout)
     data = bytearray()
     while b'\n' not in data:
-      chunk = connection.recv(65536)
+      try:
+        chunk = connection.recv(65536)
+      except TimeoutError:
+        self._send(connection, {'ok': False, 'error': 'request timed out'})
+        return
       if not chunk:
         return
       data.extend(chunk)
-      if len(data) > 8 * 1024 * 1024:
+      if len(data) > _MAX_REQUEST_BYTES:
         self._send(connection, {'ok': False, 'error': 'request too large'})
         return
     line, _, _ = bytes(data).partition(b'\n')
     try:
       request = json.loads(line.decode('utf-8'))
+    except ValueError as error:
+      self._send(connection, {'ok': False, 'error': f'invalid request: {error}'})
+      return
+    try:
+      if not isinstance(request, dict):
+        raise ValueError('request must be a JSON object')
       value = self._dispatch(request)
-      self._send(connection, {'ok': True, 'value': value})
     except (OSError, ValueError, SodsError) as error:
       self._send(connection, {'ok': False, 'error': str(error)})
+      return
+    except Exception as error:
+      # Keep the daemon alive even if a request triggers a bug in an operation.
+      self._send(connection, {'ok': False, 'error': f'internal daemon error: {error}'})
+      return
+    self._send(connection, {'ok': True, 'value': value})
 
   def _send(self, connection: socket.socket, payload: dict[str, object]) -> None:
     connection.sendall(json.dumps(payload).encode('utf-8') + b'\n')

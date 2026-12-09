@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from sods.core.errors import SodsError
 from sods.daemon.server import DaemonServer
 from sods.store.layout import default_db_path, default_state_dir, default_store_dir
 from sods.store.store import LocalStore
@@ -31,6 +32,7 @@ def run_daemon_command(arguments: argparse.Namespace) -> int:
   try:
     with LocalStore(arguments.store_dir, arguments.db) as store:
       server = DaemonServer(store, Path(arguments.socket))
+      server.bind()
       print(f'listening on {arguments.socket}', flush=True)
       try:
         server.serve_forever()
@@ -38,7 +40,7 @@ def run_daemon_command(arguments: argparse.Namespace) -> int:
         pass
       finally:
         server.shutdown()
-  except OSError as error:
+  except (OSError, SodsError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
   return 0

@@ -13,9 +13,9 @@ from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan
 from sods.profile.manifest import Manifest, ManifestEntry
-from sods.store.layout import default_db_path, default_store_dir
+from sods.store.layout import default_db_path, default_state_dir, default_store_dir
 from sods.store.store import LocalStore
-from sods.system import OperatingSystem, system_store_path
+from sods.system import OperatingSystem, root_system_path, system_store_path
 
 
 def add_system_parser(
@@ -28,6 +28,7 @@ def add_system_parser(
   build.add_argument('--store-dir', default=default_store_dir())
   build.add_argument('--db', default=str(default_db_path()))
   build.add_argument('--log-dir', default=None)
+  build.add_argument('--state-dir', default=None)
   build.add_argument('--system', default='x86_64-linux')
   build.add_argument('config', metavar='CONFIG.py')
 
@@ -35,7 +36,11 @@ def add_system_parser(
 def run_system_command(arguments: argparse.Namespace) -> int:
   '''Dispatch ``sods system``.'''
   try:
-    namespace = runpy.run_path(str(Path(arguments.config)))
+    config = Path(arguments.config)
+    try:
+      namespace = runpy.run_path(str(config))
+    except Exception as error:
+      raise SodsError(f'cannot evaluate {config}: {error}') from error
     operating_system = namespace.get('OS') or namespace.get('operating_system')
     if not isinstance(operating_system, OperatingSystem):
       raise SodsError('config must define OS = OperatingSystem(...)')
@@ -60,6 +65,10 @@ def run_system_command(arguments: argparse.Namespace) -> int:
           )
         )
       path = system_store_path(store, operating_system, manifest)
+      state_dir = (
+        Path(arguments.state_dir) if arguments.state_dir else default_state_dir()
+      )
+      root_system_path(state_dir, operating_system, path)
       print(path)
       return 0
   except (OSError, SodsError, ValueError) as error:
