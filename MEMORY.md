@@ -182,8 +182,10 @@ topic; append rather than rewrite.
   Malformed responses are wrapped as `DaemonError` rather than leaking
   `KeyError`/`ValueError`.
 - `sods build`, the package-manager commands, and `sods system build` accept
-  `--daemon-socket SOCKET`; `open_store` then returns a `DaemonStore` and
-  ignores `--store-dir`/`--db`.
+  `--daemon-socket SOCKET`; `open_store` then returns a `DaemonStore`. `--db`
+  is rejected and an explicit `--store-dir` must match the daemon's store.
+  Build staging and substitute restores remain local, so the daemon is for one
+  host until NAR transport exists.
 - `OperatingSystem` is a value; `system_store_path` writes the `/etc` config,
   package manifest, and service JSON into a store object. It is a configuration
   tree, not a bootable image.

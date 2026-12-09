@@ -14,6 +14,7 @@ from sods.cli.main import main
 from sods.core.hashing import sha256
 from sods.core.storepath import StorePath, text_path
 from sods.core.text import Text
+from sods.core.values import Map
 from sods.daemon.client import DaemonStore
 from sods.daemon.errors import DaemonError
 from sods.daemon.server import DaemonServer
@@ -21,6 +22,9 @@ from sods.drv.derivation import Derivation
 from sods.drv.graph import DerivationGraph
 from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
+from sods.pkgs.buildsystems import trivial_build_system
+from sods.pkgs.package import Package
+from sods.profile.profile import ProfileManager
 from sods.store.nar import dump_string
 from sods.store.store import LocalStore
 
@@ -322,6 +326,7 @@ def test_build_engine_over_the_daemon(
 @pytest.mark.skipif(shutil.which('bwrap') is None, reason='bubblewrap is required')
 def test_build_cli_uses_the_daemon(
   daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  tmp_path: Path,
   capsys: pytest.CaptureFixture[str],
 ) -> None:
   store, client, server = daemon
@@ -342,6 +347,8 @@ def test_build_cli_uses_the_daemon(
         'build',
         '--daemon-socket',
         str(server.socket_path),
+        '--log-dir',
+        str(tmp_path / 'log'),
         str(drv_path.path),
       ]
     )
@@ -373,3 +380,132 @@ def test_manage_cli_uses_the_daemon(
   assert not client.is_valid_path(path)
   captured = capsys.readouterr()
   assert str(path) in captured.out
+
+
+@pytest.mark.skipif(shutil.which('bwrap') is None, reason='bubblewrap is required')
+def test_install_cli_uses_the_daemon(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  tmp_path: Path,
+  capsys: pytest.CaptureFixture[str],
+  monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  store, client, server = daemon
+  package = Package(
+    'daemon-trivial',
+    '1.0',
+    build_system=trivial_build_system,
+    env=Map.of(SODS_TRIVIAL_TEXT=Text('via-daemon')),
+    impure_host_toolchain=True,
+  )
+  monkeypatch.setattr('sods.cli.manage.package_by_name', lambda name: package)
+  assert (
+    main(
+      [
+        'install',
+        '--daemon-socket',
+        str(server.socket_path),
+        '--state-dir',
+        str(tmp_path / 'state'),
+        '--profile',
+        'demo',
+        '--log-dir',
+        str(tmp_path / 'log'),
+        'daemon-trivial',
+      ]
+    )
+    == 0
+  )
+  assert 'generation 1' in capsys.readouterr().out
+  manager = ProfileManager(
+    'demo', state_dir=tmp_path / 'state', store_dir=store.store_dir
+  )
+  current = manager.current()
+  assert current is not None
+  assert client.is_valid_path(current[2])
+  assert (Path(current[2].path) / 'text').read_text().strip() == 'via-daemon'
+  assert manager.gc_roots() == frozenset({current[2]})
+
+
+def test_daemon_socket_rejects_a_mismatched_store_dir(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  tmp_path: Path,
+  capsys: pytest.CaptureFixture[str],
+) -> None:
+  _, _, server = daemon
+  assert (
+    main(
+      [
+        'list-generations',
+        '--daemon-socket',
+        str(server.socket_path),
+        '--store-dir',
+        str(tmp_path / 'other-store'),
+        '--state-dir',
+        str(tmp_path / 'state'),
+      ]
+    )
+    == 1
+  )
+  assert 'does not match the daemon store' in capsys.readouterr().err
+
+
+def test_daemon_socket_rejects_a_database_override(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  tmp_path: Path,
+  capsys: pytest.CaptureFixture[str],
+) -> None:
+  _, _, server = daemon
+  assert (
+    main(
+      [
+        'list-generations',
+        '--daemon-socket',
+        str(server.socket_path),
+        '--db',
+        str(tmp_path / 'other.sqlite'),
+        '--state-dir',
+        str(tmp_path / 'state'),
+      ]
+    )
+    == 1
+  )
+  assert 'the daemon owns its database' in capsys.readouterr().err
+
+
+def test_daemon_socket_accepts_a_matching_store_dir(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  tmp_path: Path,
+) -> None:
+  store, _, server = daemon
+  assert (
+    main(
+      [
+        'list-generations',
+        '--daemon-socket',
+        str(server.socket_path),
+        '--store-dir',
+        store.store_dir,
+        '--state-dir',
+        str(tmp_path / 'state'),
+      ]
+    )
+    == 0
+  )
+
+
+def test_daemon_socket_rejects_an_empty_path(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  assert (
+    main(
+      [
+        'list-generations',
+        '--daemon-socket',
+        '',
+        '--state-dir',
+        str(tmp_path / 'state'),
+      ]
+    )
+    == 1
+  )
+  assert '--daemon-socket requires a socket path' in capsys.readouterr().err
