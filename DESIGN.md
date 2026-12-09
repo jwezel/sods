@@ -482,10 +482,41 @@ own fixed-output path in M5.
 ### Daemon and DaemonStore (M6)
 
 `sods daemon` serves a `LocalStore` over a Unix socket.  The socket directory is
-created `0700` and the socket is `0600`.  Each connection carries one JSON
-request and one JSON response; the server handles requests sequentially.  There
-is no peer authentication, build-user separation, or multi-user permission
-model yet; it is a single-user daemon.
+created `0700`; when `--socket-group GROUP` is given and the directory is new, it
+is created `0750` and owned by that group, and the socket is `0660`.  An
+existing socket directory must already be traversable by the group.  The socket
+should live in a shared location such as `/run/sods`, not under a private home
+directory.  Each connection carries one JSON request and one JSON response; the
+server handles requests sequentially.
+
+Peers are identified with `SO_PEERCRED`.  The default policy allows only the
+daemon's own UID; `--allow-uid` and `--allow-group` add trusted users or primary
+groups, and `--no-same-user` removes the implicit self-allow.  A denied peer
+receives `permission denied` and no request is dispatched.  The allow-list
+grants full store control, including GC, so only trusted users belong on it.
+This uses Linux peer credentials; the daemon remains Linux-only.
+
+Builds run in the daemon.  The client registers every derivation in the graph,
+then sends a `build` request for the top `.drv`; the daemon reloads the graph
+from its store and runs `BuildEngine` there.  `DaemonStore.build()` exposes the
+operation, and `sods build`, `install`, `upgrade`, and `system build` use it
+when a daemon is selected, so a multi-user store is not built by clients.
+`--build-user NAME:UID:GID` (repeatable, round-robin) runs each build as an
+unprivileged user; this requires a root daemon, and the engine hands the build
+and staging trees to that user and reclaims the final outputs.  Without build
+users the daemon's own unprivileged user runs the sandbox.  Deployment is
+manual: create a dedicated user and group, put the socket in a shared directory
+such as `/run/sods`, let the daemon own the store, and add clients to the socket
+group.
+
+The daemon sets `umask 022` so store paths stay world-readable.  Clients read
+the store directly and write only through the socket; the SQLite database is
+mode `0600` and stays private to the daemon.  A client adding a path uploads its
+NAR (or flat file bytes); the daemon never opens a client-named host path, so a
+root daemon cannot be used to read arbitrary files.  `sods substitute --daemon`
+is rejected for now: restoration needs a daemon-side trust model, so
+substitution runs as the store owner.  Builds are synchronous, so one long
+build blocks other clients until it finishes; a worker pool is future work.
 
 A connection has a read timeout, so a client that sends a partial request cannot
 stall the accept loop.  Requests must decode to a JSON object; a malformed body,
@@ -501,23 +532,23 @@ uses a background thread and therefore requires a store opened with
 check.
 
 `DaemonStore` implements the `Store` protocol over the socket, including
-`register_paths`, so the build engine can run client-side and register outputs
-through the daemon.  Source paths and output paths are assumed to be on the same
-host; remote builders need a transport that moves NARs, not just paths.  Client
-calls use a short timeout for queries and a longer operation timeout for path
-addition, registration, verification, and GC.
+`register_paths` and `build`.  Source paths and output paths are assumed to be
+on the same host; remote builders need a transport that moves NARs, not just
+paths.  Client calls use a short timeout for queries, a longer operation timeout
+for path addition, registration, verification, and GC, and a build timeout for
+`build`.
 
 `sods build`, `sods store`, the package-manager commands, and `sods system
 build` accept `--daemon` (the default socket) or `--daemon-socket SOCKET`.
 With either, every store API call goes through `DaemonStore`; `--db` is
 rejected and an explicit `--store-dir` must match the daemon's store.  Profile
 and state paths stay local, and `list-generations`/`roll-back` never need the
-daemon.  Build staging and substitute restores still write on the client's
-filesystem, so the daemon is single-host until a NAR transport exists.
+daemon.  Substitute restores still write on the client's filesystem, so the
+daemon is single-host until a NAR transport exists.
 
 The server operations are: store directory, validity, path info, all paths,
 text/path addition, output registration, references/referrers, closure, verify,
-and GC.
+build, and GC.
 
 ---
 
@@ -871,15 +902,16 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods install/remove/upgrade/list-generations/roll-back/delete-generations/gc/size/graph/describe`
 - narinfo, Ed25519 signatures, local binary cache, `sods substitute`
 - `sods build hello` and `sods build FILE.drv`, both with `--check`
-- Unix-socket daemon and `DaemonStore`, including a build through the daemon
+- Unix-socket daemon with peer credentials, group sockets, server-side builds,
+  optional build users, and `DaemonStore`
 - `--daemon`/`--daemon-socket` on build, store, manager, and system commands
 - `OperatingSystem` value, service records, and `sods system build CONFIG.py`
 - `sods import pypi` with a local-index test path
 
-287 tests pass, 12 network tests pass when selected, basedpyright reports 0
+302 tests pass, 12 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `sods shell`/`repl`, recursive substitute dependencies,
-`--substitute-urls` in `install`, the remaining M4 package-fidelity gaps,
-multi-user daemon and build users, the bootstrap seed, remote builders,
-crates.io/git/Hackage importers, and a bootable system image.
+`--substitute-urls` in `install`, the remaining M4 package-fidelity gaps, the
+bootstrap seed, remote builders, crates.io/git/Hackage importers, and a
+bootable system image.

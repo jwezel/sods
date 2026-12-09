@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import os
 import shutil
 import socket
 import stat
@@ -17,6 +19,7 @@ from sods.core.text import Text
 from sods.core.values import Map
 from sods.daemon.client import DaemonStore
 from sods.daemon.errors import DaemonError
+from sods.daemon.peer import PeerCredentials, PeerPolicy, peer_credentials
 from sods.daemon.server import DaemonServer
 from sods.drv.derivation import Derivation
 from sods.drv.graph import DerivationGraph
@@ -33,7 +36,7 @@ from sods.store.store import LocalStore
 def daemon(tmp_path: Path) -> Iterator[tuple[LocalStore, DaemonStore, DaemonServer]]:
   store_dir = tmp_path / 'store'
   store = LocalStore(str(store_dir), tmp_path / 'db.sqlite', cross_thread=True)
-  server = DaemonServer(store, tmp_path / 'socket')
+  server = DaemonServer(store, tmp_path / 'socket', log_dir=tmp_path / 'daemon-log')
   server.start()
   client = DaemonStore(server.socket_path)
   try:
@@ -42,6 +45,100 @@ def daemon(tmp_path: Path) -> Iterator[tuple[LocalStore, DaemonStore, DaemonServ
     client.close()
     server.shutdown()
     store.close()
+
+
+def test_peer_credentials_match_the_process() -> None:
+  left, right = socket.socketpair()
+  try:
+    credentials = peer_credentials(left)
+    assert credentials.uid == os.geteuid()
+    assert credentials.gid == os.getegid()
+    assert credentials.pid == os.getpid()
+  finally:
+    left.close()
+    right.close()
+
+
+def test_peer_policy() -> None:
+  same = PeerPolicy()
+  assert same.allows(PeerCredentials(1, 10, 10), 10)
+  assert not same.allows(PeerCredentials(1, 11, 11), 10)
+  strict = PeerPolicy(allow_same_user=False)
+  assert not strict.allows(PeerCredentials(1, 10, 10), 10)
+  by_uid = PeerPolicy(allow_same_user=False, allowed_uids=frozenset({11}))
+  assert by_uid.allows(PeerCredentials(1, 11, 99), 10)
+  by_gid = PeerPolicy(allow_same_user=False, allowed_gids=frozenset({99}))
+  assert by_gid.allows(PeerCredentials(1, 11, 99), 10)
+
+
+def test_daemon_rejects_an_unlisted_peer(tmp_path: Path) -> None:
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(
+      store,
+      tmp_path / 'socket',
+      peer_policy=PeerPolicy(allow_same_user=False),
+    )
+    server.start()
+    try:
+      with pytest.raises(DaemonError, match='permission denied'):
+        DaemonStore(server.socket_path)
+    finally:
+      server.shutdown()
+
+
+def test_daemon_allows_a_listed_group(tmp_path: Path) -> None:
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(
+      store,
+      tmp_path / 'socket',
+      peer_policy=PeerPolicy(
+        allow_same_user=False, allowed_gids=frozenset({os.getegid()})
+      ),
+    )
+    server.start()
+    try:
+      client = DaemonStore(server.socket_path)
+      assert client.store_dir == store.store_dir
+    finally:
+      server.shutdown()
+
+
+def test_socket_group_and_mode(tmp_path: Path) -> None:
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(
+      store,
+      tmp_path / 'socket',
+      socket_group=os.getegid(),
+      socket_mode=0o660,
+    )
+    server.bind()
+    try:
+      info = server.socket_path.stat()
+      assert stat.S_IMODE(info.st_mode) == 0o660
+      assert info.st_gid == os.getegid()
+    finally:
+      server.shutdown()
+
+
+def test_new_socket_directory_is_group_traversable(tmp_path: Path) -> None:
+  socket_path = tmp_path / 'run' / 'socket'
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(store, socket_path, socket_group=os.getegid())
+    server.bind()
+    try:
+      info = socket_path.parent.stat()
+      assert stat.S_IMODE(info.st_mode) == 0o750
+      assert info.st_gid == os.getegid()
+    finally:
+      server.shutdown()
 
 
 def test_store_operations_over_the_daemon(
@@ -286,6 +383,66 @@ def test_malformed_response_is_reported_as_daemon_error(tmp_path: Path) -> None:
     thread.join(timeout=5)
 
 
+def test_daemon_uploads_flat_files(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  tmp_path: Path,
+) -> None:
+  _, client, _ = daemon
+  source = tmp_path / 'flat.txt'
+  source.write_text('flat', encoding='utf-8')
+  path = client.add_path_to_store('flat', source, recursive=False)
+  assert Path(path.path).read_text() == 'flat'
+  assert client.query_path_info(path) is not None
+
+  script = tmp_path / 'run.sh'
+  script.write_text('#!/bin/sh\n', encoding='utf-8')
+  script.chmod(0o755)
+  executable = client.add_path_to_store('run', script, recursive=False)
+  assert Path(executable.path).stat().st_mode & stat.S_IXUSR
+  assert client.verify() == ()
+
+
+def test_daemon_does_not_read_client_paths(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+) -> None:
+  _, _, server = daemon
+  with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+    connection.connect(str(server.socket_path))
+    connection.sendall(
+      json.dumps(
+        {'op': 'add_path_to_store', 'name': 'x', 'source': '/etc/hostname'}
+      ).encode('utf-8')
+      + b'\n'
+    )
+    response = json.loads(connection.recv(65536))
+  assert response['ok'] is False
+  assert 'unknown daemon operation' in response['error']
+
+
+def test_substitute_rejects_daemon(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  tmp_path: Path,
+  capsys: pytest.CaptureFixture[str],
+) -> None:
+  _, _, server = daemon
+  probe = '/sods/store/' + '0' * 32 + '-probe'
+  assert (
+    main(
+      [
+        'substitute',
+        '--daemon-socket',
+        str(server.socket_path),
+        '--url',
+        (tmp_path / 'cache').as_uri(),
+        '--allow-unsigned',
+        probe,
+      ]
+    )
+    == 1
+  )
+  assert 'does not support --daemon' in capsys.readouterr().err
+
+
 def test_register_paths_over_the_daemon(
   daemon: tuple[LocalStore, DaemonStore, DaemonServer],
 ) -> None:
@@ -360,6 +517,31 @@ def test_build_cli_uses_the_daemon(
   built = Path(output[0].split(' ', 1)[1])
   assert (built / 'data').read_text() == 'cli'
   assert client.verify() == ()
+  checked = client.build(drv_path, check=True)
+  assert checked.built
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason='root would start the daemon')
+def test_daemon_build_user_requires_root(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  assert (
+    main(
+      [
+        'daemon',
+        '--store-dir',
+        str(tmp_path / 'store'),
+        '--db',
+        str(tmp_path / 'db.sqlite'),
+        '--socket',
+        str(tmp_path / 'socket'),
+        '--build-user',
+        'builder:1001:1001',
+      ]
+    )
+    == 1
+  )
+  assert 'requires a root daemon' in capsys.readouterr().err
 
 
 def test_manage_cli_uses_the_daemon(

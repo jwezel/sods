@@ -127,9 +127,9 @@ def dump_node(node: NarNode) -> bytes:
   return writer.bytes()
 
 
-def dump_string(contents: bytes) -> bytes:
+def dump_string(contents: bytes, *, executable: bool = False) -> bytes:
   '''Serialise ``contents`` as a NAR regular file.'''
-  return dump_node(NarRegular(contents))
+  return dump_node(NarRegular(contents, executable))
 
 
 def node_from_path(path: Path) -> NarNode:

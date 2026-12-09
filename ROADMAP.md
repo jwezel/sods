@@ -165,8 +165,8 @@ real GNU hello build, and a signed local cache round-trips through
 
 **Status: partial.**
 
-- [x] `sods daemon`: unix socket, worker operations, single-user client
-- [ ] client authentication; build users and group; multi-user permissions
+- [x] `sods daemon`: unix socket, peer credentials, socket groups, server-side builds
+- [x] client authentication; build users and group; multi-user permissions
 - [x] `DaemonStore`
 - [x] `--daemon`/`--daemon-socket` on build, store, package-manager, and system commands
 - [ ] bootstrap seed: static binaries, hex0 → … → gcc, drop the host bridge
@@ -179,9 +179,10 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] Linux-only sandbox documented; macOS deferred
 
 **Partial exit:** a local client can use the daemon through the full `Store`
-protocol, and an `OperatingSystem` value materialises a configuration store
-object.  The bootstrap seed, multi-user daemon, remote builders, and bootable
-image remain.
+protocol, peers are authenticated, builds run in the daemon (optionally as
+build users), and an `OperatingSystem` value materialises a configuration store
+object.  The bootstrap seed, remote builders, importers beyond PyPI, and
+bootable image remain.
 
 ---
 
@@ -191,8 +192,8 @@ image remain.
   and realisation model must be right first. The `Output` sum already has room.
 - **Derivation JSON.** The canonical text is the contract; a JSON view can be
   added for tooling without changing hashes.
-- **Remote builders.** They are a variant of `Store` plus a transport; wait for
-  the daemon protocol.
+- **Remote builders.** The daemon can now build; a remote builder adds a
+  transport for derivations and NARs rather than just paths.
 - **Binary cache signing key management.** Design after the daemon trust model.
 - **`sods import guix`.** Full Scheme parsing is out of scope; the snapshot tool
   only extracts the fields needed for C0/C1.
@@ -209,9 +210,8 @@ image remain.
 
 ## Immediate next actions
 
-1. Multi-user daemon: peer authentication, build users/group, store permissions.
-2. Bootstrap seed and remove the host-toolchain bridge.
-3. Remote builders and a NAR transport for substitutes/builds.
-4. crates.io/git/Hackage importers and the remaining conversion-fidelity gaps.
-5. `sods shell`/`repl`, recursive substitute dependencies, generation deletion.
-6. Bootable system image: kernel, initrd, bootloader, service manager.
+1. Bootstrap seed and remove the host-toolchain bridge.
+2. Remote builders and a NAR transport for substitutes/builds.
+3. crates.io/git/Hackage importers and the remaining conversion-fidelity gaps.
+4. `sods shell`/`repl`, recursive substitute dependencies, generation deletion.
+5. Bootable system image: kernel, initrd, bootloader, service manager.

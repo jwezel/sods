@@ -34,6 +34,38 @@ class SandboxSpec:
   work_dir: str = '/mnt'
 
 
+@record
+class BuildUser:
+  '''An unprivileged identity used to run one build.'''
+
+  name: str
+  uid: int
+  gid: int
+
+  def __post_init__(self) -> None:
+    if not self.name:
+      raise SandboxError('build user needs a name')
+    if self.uid <= 0 or self.gid <= 0:
+      raise SandboxError('build users must not use the root uid or gid')
+
+  @classmethod
+  def parse(cls, spec: str) -> BuildUser:
+    '''Parse ``NAME:UID:GID`` or ``UID:GID``.'''
+    parts = spec.split(':')
+    if len(parts) == 2:
+      name, uid_text, gid_text = 'build', parts[0], parts[1]
+    elif len(parts) == 3:
+      name, uid_text, gid_text = parts
+    else:
+      raise SandboxError('build users are NAME:UID:GID or UID:GID')
+    try:
+      uid = int(uid_text)
+      gid = int(gid_text)
+    except ValueError as error:
+      raise SandboxError(f'invalid build user: {spec!r}') from error
+    return cls(name, uid, gid)
+
+
 class Sandbox(Protocol):
   '''A build sandbox.'''
 
@@ -47,8 +79,21 @@ def _umask_022() -> None:
 class BwrapSandbox:
   '''Bubblewrap sandbox with the host root or the store read-only.'''
 
-  def __init__(self, executable: str = 'bwrap') -> None:
+  def __init__(
+    self,
+    executable: str = 'bwrap',
+    build_user: BuildUser | None = None,
+  ) -> None:
     self.executable = executable
+    self.build_user = build_user
+
+  def _prepare(self) -> None:
+    _umask_022()
+    user = self.build_user
+    if user is not None:
+      os.setgroups([user.gid])
+      os.setgid(user.gid)
+      os.setuid(user.uid)
 
   def available(self) -> bool:
     '''Return whether the bubblewrap executable exists.'''
@@ -114,12 +159,12 @@ class BwrapSandbox:
           stderr=subprocess.STDOUT,
           env={},
           timeout=spec.timeout,
-          preexec_fn=_umask_022,
+          preexec_fn=self._prepare,
           check=False,
         )
     except subprocess.TimeoutExpired as error:
       raise SandboxError(f'build timed out after {spec.timeout}s') from error
-    except OSError as error:
+    except (OSError, subprocess.SubprocessError) as error:
       raise SandboxError(f'cannot run sandbox: {error}') from error
     return completed.returncode
 

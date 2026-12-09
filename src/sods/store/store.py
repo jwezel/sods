@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import stat
 import time
 from collections.abc import Iterable
 from pathlib import Path
@@ -89,6 +90,18 @@ class Store(Protocol):
     *,
     recursive: bool = True,
     references: Iterable[StorePath] | None = None,
+  ) -> StorePath: ...
+
+  def add_nar_to_store(
+    self,
+    name: str,
+    nar: bytes,
+    *,
+    references: Iterable[StorePath] | None = None,
+  ) -> StorePath: ...
+
+  def add_data_to_store(
+    self, name: str, data: bytes, *, executable: bool = False
   ) -> StorePath: ...
 
   def register_path(
@@ -249,51 +262,73 @@ class LocalStore:
         raise ValueError('flat fixed outputs cannot carry references')
       if source.is_symlink() or not source.is_file():
         raise ValueError('flat fixed outputs must be regular files')
+      return self.add_data_to_store(
+        name,
+        source.read_bytes(),
+        executable=bool(source.stat().st_mode & stat.S_IXUSR),
+      )
+    return self.add_nar_to_store(name, dump_path(source), references=references)
 
-    nar = dump_path(source)
+  def add_nar_to_store(
+    self,
+    name: str,
+    nar: bytes,
+    *,
+    references: Iterable[StorePath] | None = None,
+  ) -> StorePath:
+    '''Add a recursive NAR, scanning for references when none are declared.'''
     nar_digest = sha256(nar)
-
-    if recursive:
+    node = parse_nar(nar)
+    temporary_root = Path(self.store_dir) / f'.sods-nar-{uuid4().hex}'
+    temporary_root.mkdir(parents=True)
+    staged = temporary_root / 'staged'
+    try:
+      restore_node(node, staged)
       resolved_references = (
-        scan_references(source, self.query_all_valid_paths())
+        scan_references(staged, self.query_all_valid_paths())
         if references is None
         else frozenset(references)
       )
       path = source_path(
         name, nar_digest, resolved_references, store_dir=self.store_dir
       )
-    else:
-      path = fixed_output_path(
-        name,
-        sha256(source.read_bytes()),
-        recursive=False,
-        store_dir=self.store_dir,
-      )
-      resolved_references = frozenset()
-
-    if path in resolved_references:
-      raise StoreError('a store path cannot reference itself')
-    self._validate_references(resolved_references)
-    if self.is_valid_path(path):
-      return path
-    self._ensure_absent(path)
-
-    node = parse_nar(nar)
-    temporary_root = Path(self.store_dir) / f'.sods-tmp-{uuid4().hex}'
-    temporary_root.mkdir(parents=True)
-    staged = temporary_root / path.name
-    try:
-      restore_node(node, staged)
-      self._assert_references(staged, path, resolved_references)
+      if path in resolved_references:
+        raise StoreError('a store path cannot reference itself')
+      self._validate_references(resolved_references)
+      if self.is_valid_path(path):
+        return path
       self._ensure_absent(path)
+      self._assert_references(staged, path, resolved_references)
       os.rename(staged, Path(path.path))
+      final = Path(path.path)
+      try:
+        make_read_only(final)
+        self._register(path, nar_digest, len(nar), resolved_references)
+      except BaseException:
+        remove_path(final)
+        raise
+      return path
     finally:
       if temporary_root.exists():
         remove_path(temporary_root)
+
+  def add_data_to_store(
+    self, name: str, data: bytes, *, executable: bool = False
+  ) -> StorePath:
+    '''Add a flat fixed-output regular file.'''
+    path = fixed_output_path(
+      name, sha256(data), recursive=False, store_dir=self.store_dir
+    )
+    if self.is_valid_path(path):
+      return path
+    self._ensure_absent(path)
+    nar = dump_string(data, executable=executable)
+    self._write_file(path, data)
     final = Path(path.path)
     try:
+      os.chmod(final, 0o755 if executable else 0o644)
       make_read_only(final)
-      self._register(path, nar_digest, len(nar), resolved_references)
+      self._register(path, sha256(nar), len(nar), frozenset())
     except BaseException:
       remove_path(final)
       raise

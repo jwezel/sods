@@ -7,6 +7,7 @@ by garbage collection.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from pathlib import Path
 
@@ -68,6 +69,10 @@ def open_database(path: Path, *, cross_thread: bool = False) -> sqlite3.Connecti
   path = Path(path)
   path.parent.mkdir(parents=True, exist_ok=True)
   connection = sqlite3.connect(path, check_same_thread=not cross_thread)
+  try:
+    os.chmod(path, 0o600)
+  except OSError:
+    pass
   connection.row_factory = sqlite3.Row
   connection.execute('PRAGMA foreign_keys = ON')
   with connection:

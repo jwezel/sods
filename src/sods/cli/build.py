@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from sods.cli.backend import add_daemon_option, open_store
+from sods.cli.backend import add_daemon_option, build_derivation, open_store
 from sods.core.errors import InvalidStorePath, SodsError
 from sods.core.storepath import StorePath
 from sods.drv.canonical import read_drv
@@ -79,7 +79,7 @@ def run_build_command(arguments: argparse.Namespace) -> int:
         sandbox,
         log_dir=Path(arguments.log_dir) if arguments.log_dir else None,
       )
-      result = engine.build(derivation, check=arguments.check)
+      result = build_derivation(store, graph, derivation, engine, check=arguments.check)
       if not result.built:
         print('already built')
       for name, path in result.outputs.items():

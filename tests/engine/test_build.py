@@ -12,8 +12,8 @@ from sods.core.values import Map
 from sods.drv.derivation import Derivation
 from sods.drv.graph import DerivationGraph
 from sods.engine.build import BuildEngine
-from sods.engine.errors import BuildError
-from sods.engine.sandbox import BwrapSandbox
+from sods.engine.errors import BuildError, SandboxError
+from sods.engine.sandbox import BwrapSandbox, BuildUser, SandboxSpec
 from sods.store.store import LocalStore
 
 pytestmark = pytest.mark.skipif(
@@ -38,6 +38,59 @@ def host_derivation(name: str, script: str) -> Derivation:
     impure_host_toolchain=True,
     substitutable=False,
   )
+
+
+def test_build_user_parse() -> None:
+  assert BuildUser.parse('builder:1001:1002') == BuildUser('builder', 1001, 1002)
+  assert BuildUser.parse('1001:1002') == BuildUser('build', 1001, 1002)
+  for invalid in ('0:0', 'bad', 'a:b:c:d'):
+    with pytest.raises(SandboxError):
+      BuildUser.parse(invalid)
+  with pytest.raises(SandboxError):
+    BuildUser('root', 0, 1)
+
+
+def test_build_user_drops_privileges_in_order(
+  monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  calls: list[tuple[str, object]] = []
+  monkeypatch.setattr(
+    os, 'setgroups', lambda groups: calls.append(('setgroups', groups))
+  )
+  monkeypatch.setattr(os, 'setgid', lambda gid: calls.append(('setgid', gid)))
+  monkeypatch.setattr(os, 'setuid', lambda uid: calls.append(('setuid', uid)))
+  sandbox = BwrapSandbox(build_user=BuildUser('builder', 1001, 1002))
+  sandbox._prepare()
+  assert calls == [
+    ('setgroups', [1002]),
+    ('setgid', 1002),
+    ('setuid', 1001),
+  ]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason='needs an unprivileged uid')
+def test_build_tree_is_shared_with_the_build_user(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  class RecordingSandbox:
+    def __init__(self, user: BuildUser) -> None:
+      self.build_user = user
+
+    def run(self, spec: SandboxSpec, log_path: Path) -> int:
+      for staging, _final in spec.output_mounts:
+        (staging / 'data').write_text('ok')
+      log_path.parent.mkdir(parents=True, exist_ok=True)
+      log_path.write_text('build\n')
+      return 0
+
+  user = BuildUser('builder', os.geteuid(), os.getegid())
+  graph = DerivationGraph(store.store_dir)
+  derivation = host_derivation('shared-build', 'mkdir -p "$out"')
+  graph.add(derivation)
+  engine = BuildEngine(store, graph, RecordingSandbox(user), log_dir=tmp_path / 'log')
+  result = engine.build(derivation)
+  assert (Path(result.outputs['out'].path) / 'data').read_text() == 'ok'
+  assert store.verify() == ()
 
 
 def test_build_writes_and_registers_an_output(

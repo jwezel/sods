@@ -8,22 +8,35 @@ import os
 import socket
 import stat
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from sods.core.errors import SodsError
 from sods.core.storepath import StorePath
 from sods.daemon.errors import DaemonError
-from sods.daemon.protocol import gc_result_payload, issues_payload, path_info_payload
+from sods.daemon.peer import PeerPolicy, peer_credentials
+from sods.daemon.protocol import (
+  build_result_payload,
+  gc_result_payload,
+  issues_payload,
+  path_info_payload,
+)
+from sods.drv.canonical import read_drv
+from sods.drv.graph import DerivationGraph
+from sods.engine.build import BuildEngine
+from sods.engine.sandbox import BwrapSandbox, Sandbox
 from sods.store.store import LocalStore
 
-_MAX_REQUEST_BYTES = 8 * 1024 * 1024
+_MAX_REQUEST_BYTES = 256 * 1024 * 1024
 
 
 class DaemonServer:
   '''Serve store operations over a Unix socket.
 
-  Requests are handled sequentially.  The socket directory is private to the
-  user; there is no authentication yet, so this is a single-user daemon.
+  Requests are handled sequentially.  Peers are identified with
+  ``SO_PEERCRED``; by default only the daemon's own user may connect, and
+  ``PeerPolicy`` can allow extra UIDs or groups.  Builds run in the daemon so
+  a multi-user store is not built by the clients.
   '''
 
   def __init__(
@@ -32,10 +45,20 @@ class DaemonServer:
     socket_path: Path,
     *,
     connection_timeout: float = 5.0,
+    peer_policy: PeerPolicy | None = None,
+    socket_group: int | None = None,
+    socket_mode: int | None = None,
+    sandbox_factory: Callable[[], Sandbox] | None = None,
+    log_dir: Path | None = None,
   ) -> None:
     self.store = store
     self.socket_path = Path(socket_path)
     self.connection_timeout = connection_timeout
+    self.peer_policy = peer_policy or PeerPolicy()
+    self.socket_group = socket_group
+    self.socket_mode = socket_mode
+    self.sandbox_factory = sandbox_factory or BwrapSandbox
+    self.log_dir = Path(log_dir) if log_dir is not None else None
     self._socket: socket.socket | None = None
     self._thread: threading.Thread | None = None
     self._ready = threading.Event()
@@ -89,6 +112,16 @@ class DaemonServer:
         break
       with connection:
         try:
+          credentials = peer_credentials(connection)
+        except DaemonError:
+          continue
+        if not self.peer_policy.allows(credentials, os.geteuid()):
+          try:
+            self._send(connection, {'ok': False, 'error': 'permission denied'})
+          except OSError:
+            pass
+          continue
+        try:
           self._serve_connection(connection)
         except Exception:
           # One bad connection must not end the accept loop.
@@ -123,7 +156,9 @@ class DaemonServer:
     self._socket_identity = None
 
   def _bind(self) -> None:
-    self.socket_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    parent = self.socket_path.parent
+    parent_existed = parent.exists()
+    parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
       self._remove_stale_socket()
       server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -135,7 +170,15 @@ class DaemonServer:
       self._socket = server
       info = os.stat(self.socket_path, follow_symlinks=False)
       self._socket_identity = (info.st_dev, info.st_ino)
-      os.chmod(self.socket_path, 0o600)
+      if self.socket_group is not None:
+        if not parent_existed:
+          os.chown(parent, -1, self.socket_group)
+          os.chmod(parent, 0o750)
+        os.chown(self.socket_path, -1, self.socket_group)
+      mode = self.socket_mode
+      if mode is None:
+        mode = 0o660 if self.socket_group is not None else 0o600
+      os.chmod(self.socket_path, mode)
       server.listen(16)
     except OSError as error:
       if self._socket is not None:
@@ -224,15 +267,20 @@ class DaemonServer:
       return str(
         self.store.add_text_to_store(str(request['name']), data, references=references)
       )
-    if operation == 'add_path_to_store':
+    if operation == 'add_nar_to_store':
+      nar = base64.b64decode(str(request['nar']), validate=True)
       raw_references = request.get('references')
       references = None if raw_references is None else self._paths(raw_references)
       return str(
-        self.store.add_path_to_store(
+        self.store.add_nar_to_store(str(request['name']), nar, references=references)
+      )
+    if operation == 'add_data_to_store':
+      data = base64.b64decode(str(request['data']), validate=True)
+      return str(
+        self.store.add_data_to_store(
           str(request['name']),
-          Path(str(request['source'])),
-          recursive=bool(request.get('recursive', True)),
-          references=references,
+          data,
+          executable=bool(request.get('executable', False)),
         )
       )
     if operation == 'register_paths':
@@ -268,6 +316,17 @@ class DaemonServer:
       return sorted(str(path) for path in self.store.closure(roots))
     if operation == 'verify':
       return issues_payload(self.store.verify())
+    if operation == 'build':
+      derivation_path = self._path(request, 'path')
+      graph = self._load_graph(derivation_path)
+      derivation = graph.get(derivation_path)
+      if derivation is None:
+        raise DaemonError(f'derivation is not in the graph: {derivation_path}')
+      engine = BuildEngine(
+        self.store, graph, self.sandbox_factory(), log_dir=self.log_dir
+      )
+      result = engine.build(derivation, check=bool(request.get('check', False)))
+      return build_result_payload(result)
     if operation == 'collect_garbage':
       roots = self._paths(request.get('roots', []))
       result = self.store.collect_garbage(
@@ -278,6 +337,31 @@ class DaemonServer:
 
   def _path(self, request: dict[str, object], key: str) -> StorePath:
     return StorePath.parse(str(request[key]), self.store.store_dir)
+
+  def _load_graph(self, path: StorePath) -> DerivationGraph:
+    '''Load a derivation and its inputs from the store into a graph.'''
+    graph = DerivationGraph(self.store.store_dir)
+    seen: set[StorePath] = set()
+
+    def load(drv_path: StorePath) -> None:
+      if drv_path in seen:
+        return
+      if not self.store.is_valid_path(drv_path):
+        raise DaemonError(f'derivation is not in the store: {drv_path}')
+      try:
+        data = Path(drv_path.path).read_bytes()
+      except OSError as error:
+        raise DaemonError(f'cannot read {drv_path}: {error}') from error
+      derivation = read_drv(data, self.store.store_dir)
+      for input_path in derivation.input_drvs:
+        load(input_path)
+      expected = graph.add(derivation)
+      if expected != drv_path:
+        raise DaemonError(f'{drv_path}: content maps to {expected}')
+      seen.add(drv_path)
+
+    load(path)
+    return graph
 
   def _paths(self, values: object) -> tuple[StorePath, ...]:
     if not isinstance(values, list):

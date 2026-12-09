@@ -15,7 +15,7 @@ from sods.drv.derivation import Derivation
 from sods.drv.graph import DerivationGraph
 from sods.drv.output import OutputKind
 from sods.engine.errors import BuildError
-from sods.engine.sandbox import Sandbox, SandboxSpec
+from sods.engine.sandbox import BuildUser, Sandbox, SandboxSpec
 from sods.store.layout import log_dir as default_log_dir
 from sods.store.nar import dump_path, remove_path
 from sods.store.refs import scan_references
@@ -31,6 +31,45 @@ class BuildResult:
   log_path: Path | None
   built: bool
   duration: float
+
+
+def write_derivation_graph(
+  store: Store,
+  graph: DerivationGraph,
+  derivation: Derivation,
+) -> StorePath:
+  '''Write every derivation reachable from ``derivation`` to ``store``.
+
+  A daemon build reloads inputs from the store, so a client must register the
+  whole graph before asking the daemon to build the top derivation.
+  '''
+  seen: set[StorePath] = set()
+
+  def visit(value: Derivation) -> StorePath:
+    drv_path = graph.add(value)
+    if drv_path in seen:
+      return drv_path
+    for input_path in value.input_drvs:
+      input_derivation = graph.get(input_path)
+      if input_derivation is None:
+        raise BuildError(f'input derivation is not in the graph: {input_path}')
+      visit(input_derivation)
+    written = graph.write_drv(store, value)
+    if written != drv_path:
+      raise BuildError(f'store wrote {written} for {drv_path}')
+    seen.add(drv_path)
+    return drv_path
+
+  return visit(derivation)
+
+
+def _chown(path: Path, user: BuildUser) -> None:
+  try:
+    os.chown(path, user.uid, user.gid)
+  except OSError as error:
+    raise BuildError(
+      f'cannot give {path} to build user {user.name}: {error}'
+    ) from error
 
 
 class BuildEngine:
@@ -134,6 +173,16 @@ class BuildEngine:
           final.mkdir()
           placeholders.append(final)
 
+      user = getattr(self.sandbox, 'build_user', None)
+      if isinstance(user, BuildUser):
+        for shared in (
+          build_dir,
+          build_dir / 'tmp',
+          staging_root,
+          *staged.values(),
+        ):
+          _chown(shared, user)
+
       env = {key: value.value for key, value in derivation.env.items()}
       for name, path in outputs.items():
         env[name] = str(path)
@@ -185,6 +234,12 @@ class BuildEngine:
         placeholders.remove(final)
         os.rename(staged[name], final)
         renamed.append(final)
+      if isinstance(user, BuildUser):
+        for final in renamed:
+          try:
+            os.chown(final, os.geteuid(), os.getegid())
+          except OSError as error:
+            raise BuildError(f'cannot reclaim {final}: {error}') from error
 
       candidates = set(self.store.query_all_valid_paths()) | set(outputs.values())
       references: dict[StorePath, frozenset[StorePath]] = {}

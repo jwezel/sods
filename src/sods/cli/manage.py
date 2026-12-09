@@ -6,10 +6,11 @@ import argparse
 import sys
 from pathlib import Path
 
-from sods.cli.backend import add_daemon_option, open_store
+from sods.cli.backend import add_daemon_option, build_derivation, open_store
 from sods.core.errors import SodsError
 from sods.core.storepath import StorePath
 from sods.core.values import Map
+from sods.daemon.client import DaemonStore
 from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan
@@ -140,7 +141,7 @@ def _install(arguments: argparse.Namespace) -> int:
     for name in arguments.names:
       package = package_by_name(name)
       derivation = plan.derivation(package)
-      engine.build(derivation)
+      build_derivation(store, plan.graph, derivation, engine)
       manifest = manifest.add(_entry(package, plan.graph.output_paths(derivation)))
     generation = create_generation(manager, store, manifest)
     print(f'generation {generation[0]} {generation[2]}')
@@ -167,7 +168,7 @@ def _upgrade(arguments: argparse.Namespace) -> int:
     for entry in manifest.entries:
       package = package_by_name(entry.name)
       derivation = plan.derivation(package)
-      engine.build(derivation)
+      build_derivation(store, plan.graph, derivation, engine)
       manifest = manifest.add(_entry(package, plan.graph.output_paths(derivation)))
     generation = create_generation(manager, store, manifest)
     print(f'generation {generation[0]} {generation[2]}')
@@ -267,6 +268,11 @@ def _describe(arguments: argparse.Namespace) -> int:
 
 def _substitute(arguments: argparse.Namespace) -> int:
   with open_store(arguments) as store:
+    if isinstance(store, DaemonStore):
+      raise SodsError(
+        'sods substitute does not support --daemon yet; '
+        'substitution must run as the store owner'
+      )
     path = StorePath.parse(arguments.path, store.store_dir)
     substituter = Substituter(
       store,

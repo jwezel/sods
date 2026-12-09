@@ -7,7 +7,7 @@ import runpy
 import sys
 from pathlib import Path
 
-from sods.cli.backend import add_daemon_option, open_store
+from sods.cli.backend import add_daemon_option, build_derivation, open_store
 from sods.core.errors import SodsError
 from sods.core.values import Map
 from sods.engine.build import BuildEngine
@@ -56,7 +56,7 @@ def run_system_command(arguments: argparse.Namespace) -> int:
       manifest = Manifest()
       for package in operating_system.packages:
         derivation = plan.derivation(package)
-        engine.build(derivation)
+        build_derivation(store, plan.graph, derivation, engine)
         outputs = plan.graph.output_paths(derivation)
         manifest = manifest.add(
           ManifestEntry(

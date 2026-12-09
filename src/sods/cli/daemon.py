@@ -3,17 +3,41 @@
 from __future__ import annotations
 
 import argparse
+import grp
+import itertools
+import os
 import sys
 from pathlib import Path
 
 from sods.core.errors import SodsError
+from sods.daemon.peer import PeerPolicy
 from sods.daemon.server import DaemonServer
+from sods.engine.sandbox import BwrapSandbox, BuildUser
 from sods.store.layout import (
   default_db_path,
   default_socket_path,
   default_store_dir,
 )
 from sods.store.store import LocalStore
+
+
+def _gid(value: str) -> int:
+  if value.isdigit():
+    return int(value)
+  try:
+    return grp.getgrnam(value).gr_gid
+  except KeyError as error:
+    raise SodsError(f'unknown group: {value}') from error
+
+
+def _mode(value: str) -> int:
+  try:
+    mode = int(value, 8)
+  except ValueError as error:
+    raise SodsError(f'invalid socket mode: {value!r}') from error
+  if not 0 <= mode <= 0o777:
+    raise SodsError(f'invalid socket mode: {value!r}')
+  return mode
 
 
 def add_daemon_parser(
@@ -24,13 +48,64 @@ def add_daemon_parser(
   daemon.add_argument('--store-dir', default=default_store_dir())
   daemon.add_argument('--db', default=str(default_db_path()))
   daemon.add_argument('--socket', default=str(default_socket_path()))
+  daemon.add_argument('--socket-group', default=None, metavar='GROUP')
+  daemon.add_argument(
+    '--socket-mode', default=None, metavar='MODE', help='octal, e.g. 0660'
+  )
+  daemon.add_argument('--allow-uid', action='append', type=int, default=[])
+  daemon.add_argument(
+    '--allow-group',
+    action='append',
+    default=[],
+    metavar='GROUP',
+    help='allow clients whose primary group is GROUP',
+  )
+  daemon.add_argument('--no-same-user', action='store_true')
+  daemon.add_argument(
+    '--build-user',
+    action='append',
+    default=[],
+    metavar='NAME:UID:GID',
+    help='run builds as this unprivileged user (root daemon only)',
+  )
+  daemon.add_argument('--log-dir', default=None)
 
 
 def run_daemon_command(arguments: argparse.Namespace) -> int:
   '''Run the daemon until interrupted.'''
   try:
+    os.umask(0o022)
+    users = [BuildUser.parse(spec) for spec in arguments.build_user]
+    if users and os.geteuid() != 0:
+      raise SodsError('--build-user requires a root daemon')
+    selected = itertools.cycle(users) if users else None
+
+    def sandbox() -> BwrapSandbox:
+      if selected is None:
+        return BwrapSandbox()
+      return BwrapSandbox(build_user=next(selected))
+
+    policy = PeerPolicy(
+      allow_same_user=not arguments.no_same_user,
+      allowed_uids=frozenset(arguments.allow_uid),
+      allowed_gids=frozenset(_gid(group) for group in arguments.allow_group),
+    )
+    socket_group = (
+      _gid(arguments.socket_group) if arguments.socket_group is not None else None
+    )
+    socket_mode = (
+      _mode(arguments.socket_mode) if arguments.socket_mode is not None else None
+    )
     with LocalStore(arguments.store_dir, arguments.db) as store:
-      server = DaemonServer(store, Path(arguments.socket))
+      server = DaemonServer(
+        store,
+        Path(arguments.socket),
+        peer_policy=policy,
+        socket_group=socket_group,
+        socket_mode=socket_mode,
+        sandbox_factory=sandbox,
+        log_dir=Path(arguments.log_dir) if arguments.log_dir else None,
+      )
       server.bind()
       print(f'listening on {arguments.socket}', flush=True)
       try:

@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from sods.core.hashing import Hash
 from sods.core.storepath import StorePath
+from sods.core.values import Map
+from sods.engine.build import BuildResult
 from sods.store.store import GcResult, PathInfo, VerifyIssue
 
 
@@ -50,3 +54,34 @@ def gc_result_payload(result: GcResult) -> dict[str, object]:
     'removed': [str(path) for path in result.removed],
     'bytes_freed': result.bytes_freed,
   }
+
+
+def build_result_payload(result: BuildResult) -> dict[str, object]:
+  '''Serialise a build result.'''
+  return {
+    'drv': str(result.drv_path),
+    'outputs': {name: str(path) for name, path in result.outputs.items()},
+    'log': str(result.log_path) if result.log_path is not None else None,
+    'built': result.built,
+    'duration': result.duration,
+  }
+
+
+def build_result_from_payload(
+  payload: dict[str, object], store_dir: str
+) -> BuildResult:
+  '''Deserialise a build result.'''
+  outputs = payload.get('outputs')
+  if not isinstance(outputs, dict):
+    raise ValueError('invalid build outputs')
+  log = payload.get('log')
+  return BuildResult(
+    drv_path=StorePath.parse(str(payload['drv']), store_dir),
+    outputs=Map(
+      (str(name), StorePath.parse(str(path), store_dir))
+      for name, path in outputs.items()
+    ),
+    log_path=Path(str(log)) if log else None,
+    built=bool(payload['built']),
+    duration=float(str(payload['duration'])),
+  )

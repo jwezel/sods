@@ -39,6 +39,35 @@ def test_add_text_registers_a_read_only_file(store: LocalStore, tmp_path: Path) 
   assert store.add_text_to_store('hello.txt', b'hello') == path
 
 
+def test_data_store_round_trips_nar_and_flat_data(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  source = tmp_path / 'source'
+  (source / 'bin').mkdir(parents=True)
+  (source / 'bin' / 'tool').write_text('tool', encoding='utf-8')
+  nar = dump_path(source)
+  path = store.add_nar_to_store('nar-source', nar)
+  assert path == store.add_path_to_store('nar-source', source)
+  assert (Path(path.path) / 'bin' / 'tool').read_text() == 'tool'
+  assert store.verify() == ()
+
+  data = store.add_data_to_store('flat-data', b'flat')
+  assert Path(data.path).read_text() == 'flat'
+  info = store.query_path_info(data)
+  assert info is not None
+  assert info.nar_size == len(dump_string(b'flat'))
+
+  script = store.add_data_to_store('script', b'#!/bin/sh\n', executable=True)
+  assert stat.S_IMODE(Path(script.path).stat().st_mode) == 0o555
+  assert store.verify() == ()
+
+
+def test_database_is_private(tmp_path: Path) -> None:
+  with LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite'):
+    pass
+  assert stat.S_IMODE((tmp_path / 'db.sqlite').stat().st_mode) == 0o600
+
+
 def test_text_accepts_a_text_value_and_keeps_its_context(store: LocalStore) -> None:
   dependency = store.add_text_to_store('dependency', b'dependency')
   value = Text(f'dep={dependency}', frozenset({dependency}))

@@ -5,13 +5,16 @@ from __future__ import annotations
 import base64
 import json
 import socket
+import stat
 from collections.abc import Iterable
 from pathlib import Path
 
 from sods.core.storepath import StorePath
 from sods.core.text import Text
 from sods.daemon.errors import DaemonError
-from sods.daemon.protocol import path_info_from_payload
+from sods.daemon.protocol import build_result_from_payload, path_info_from_payload
+from sods.engine.build import BuildResult
+from sods.store.nar import dump_path
 from sods.store.store import GcResult, PathInfo, VerifyIssue
 
 _LONG_OPERATIONS = frozenset(
@@ -43,15 +46,22 @@ class DaemonStore:
     *,
     timeout: float = 30.0,
     operation_timeout: float = 600.0,
+    build_timeout: float = 3600.0,
   ) -> None:
     self.socket_path = Path(socket_path)
     self.timeout = timeout
     self.operation_timeout = operation_timeout
+    self.build_timeout = build_timeout
     self.store_dir: str = str(self._call('store_dir'))
 
   def _call(self, operation: str, **payload: object) -> object:
     request = {'op': operation, **payload}
-    timeout = self.operation_timeout if operation in _LONG_OPERATIONS else self.timeout
+    if operation == 'build':
+      timeout = self.build_timeout
+    elif operation in _LONG_OPERATIONS:
+      timeout = self.operation_timeout
+    else:
+      timeout = self.timeout
     try:
       with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.settimeout(timeout)
@@ -129,16 +139,49 @@ class DaemonStore:
     recursive: bool = True,
     references: Iterable[StorePath] | None = None,
   ) -> StorePath:
+    '''Upload the path contents; the daemon never reads a client path.'''
+    source = Path(source)
+    if not source.exists() and not source.is_symlink():
+      raise FileNotFoundError(source)
+    if not recursive:
+      if references is not None:
+        raise ValueError('flat fixed outputs cannot carry references')
+      if source.is_symlink() or not source.is_file():
+        raise ValueError('flat fixed outputs must be regular files')
+      return self.add_data_to_store(
+        name,
+        source.read_bytes(),
+        executable=bool(source.stat().st_mode & stat.S_IXUSR),
+      )
+    return self.add_nar_to_store(name, dump_path(source), references=references)
+
+  def add_nar_to_store(
+    self,
+    name: str,
+    nar: bytes,
+    *,
+    references: Iterable[StorePath] | None = None,
+  ) -> StorePath:
     value = self._call(
-      'add_path_to_store',
+      'add_nar_to_store',
       name=name,
-      source=str(source),
-      recursive=recursive,
+      nar=base64.b64encode(nar).decode('ascii'),
       references=(
         None
         if references is None
         else sorted(str(reference) for reference in references)
       ),
+    )
+    return StorePath.parse(str(value), self.store_dir)
+
+  def add_data_to_store(
+    self, name: str, data: bytes, *, executable: bool = False
+  ) -> StorePath:
+    value = self._call(
+      'add_data_to_store',
+      name=name,
+      data=base64.b64encode(data).decode('ascii'),
+      executable=executable,
     )
     return StorePath.parse(str(value), self.store_dir)
 
@@ -191,6 +234,16 @@ class DaemonStore:
     return _path_set(
       self._call('references', path=str(path)), self.store_dir, 'references'
     )
+
+  def build(self, path: StorePath, *, check: bool = False) -> BuildResult:
+    '''Ask the daemon to build a registered derivation.'''
+    payload = self._call('build', path=str(path), check=check)
+    if not isinstance(payload, dict):
+      raise DaemonError('invalid build response')
+    try:
+      return build_result_from_payload(payload, self.store_dir)
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+      raise DaemonError(f'invalid build response: {error}') from error
 
   def referrers(self, path: StorePath) -> frozenset[StorePath]:
     return _path_set(

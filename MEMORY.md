@@ -157,14 +157,35 @@ topic; append rather than rewrite.
 
 ## Daemon and system
 
-- The daemon is a **single-user** Unix socket server. The socket directory is
-  `0700` and the socket itself `0600`; there is no peer authentication, build
-  user, or multi-user permission model yet.
+- The daemon is a **multi-user** Unix socket server. The socket directory is
+  `0700`; with `--socket-group` a *new* directory is `0750` and group-owned, and
+  the socket is `0660`. An existing directory must already be group-traversable.
+  `SO_PEERCRED` identifies each peer. The default policy allows the daemon's
+  own UID; `--allow-uid`, `--allow-group`, and `--no-same-user` adjust it. A
+  denied peer gets `permission denied`. The allow-list grants full store
+  control (including GC), so it is for trusted users. This is Linux-only.
+- The daemon runs builds. A client registers the whole derivation graph with
+  `write_derivation_graph`, then calls `DaemonStore.build`; the server reloads
+  the graph from its store and runs `BuildEngine` there. `install`, `upgrade`,
+  `system build`, and `build --daemon` use this path, so clients never build
+  into a shared store themselves.
+- `--build-user NAME:UID:GID` (repeatable, round-robin) runs builds as an
+  unprivileged user; it requires a root daemon. The engine chowns the build and
+  staging trees to that user and reclaims the final outputs. Without it, an
+  unprivileged daemon builds in the sandbox as itself.
+- The daemon sets `umask 022`; store paths are world-readable, clients read the
+  store directly, and writes go through the socket. The SQLite database is
+  `0600` and stays private to the daemon.
+- `add_path_to_store` over the daemon uploads a NAR or flat bytes; the daemon
+  never reads a client-named path, which closes the root-file-read hole.
+  `sods substitute --daemon` is rejected until restoration has a daemon-side
+  trust model.
 - The protocol is one JSON request and one response per connection. The server
-  handles requests sequentially. SQLite's thread check stays enabled by default;
-  `DaemonServer.start()` requires `LocalStore(..., cross_thread=True)` because
-  the serving thread uses a connection created by the caller. The `sods daemon`
-  CLI serves on the main thread and keeps the strict check.
+  handles requests sequentially, so a long build blocks other clients. SQLite's
+  thread check stays enabled by default; `DaemonServer.start()` requires
+  `LocalStore(..., cross_thread=True)` because the serving thread uses a
+  connection created by the caller. The `sods daemon` CLI serves on the main
+  thread and keeps the strict check.
 - Each connection has a read timeout, so a partial request cannot stall the
   accept loop. Requests must be JSON objects; malformed bodies and unexpected
   operation errors become error responses instead of killing the thread.
@@ -174,19 +195,17 @@ topic; append rather than rewrite.
   removed, and a non-socket path or symlink is left alone. `shutdown` only
   unlinks the socket inode it created.
 - `DaemonStore` implements the full `Store` protocol, including
-  `register_paths`, so `BuildEngine` can build client-side and register outputs
-  through the daemon. Paths are assumed to be on the same host; remote builders
-  need a NAR transport.
-- Client calls use a short `timeout` for queries and a longer
+  `register_paths` and `build`. Paths are assumed to be on the same host;
+  remote builders need a NAR transport.
+- Client calls use a short `timeout` for queries, a longer
   `operation_timeout` for path addition, registration, verification, GC, and
-  the full path listing. Malformed responses are wrapped as `DaemonError`
-  rather than leaking `KeyError`/`ValueError`.
+  the full path listing, and `build_timeout` for builds. Malformed responses
+  are wrapped as `DaemonError` rather than leaking `KeyError`/`ValueError`.
 - `sods build`, `sods store`, the package-manager commands, and `sods system
   build` accept `--daemon` (default socket) or `--daemon-socket SOCKET`;
   `open_store` then returns a `DaemonStore`. `--db` is rejected and an explicit
-  `--store-dir` must match the daemon's store.  Build staging and substitute
-  restores remain local, so the daemon is for one host until NAR transport
-  exists.
+  `--store-dir` must match the daemon's store. Profile and state paths remain
+  local, and `list-generations`/`roll-back` need no daemon.
 - `OperatingSystem` is a value; `system_store_path` writes the `/etc` config,
   package manifest, and service JSON into a store object. It is a configuration
   tree, not a bootable image.

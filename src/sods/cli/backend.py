@@ -8,6 +8,9 @@ from contextlib import contextmanager
 
 from sods.daemon.client import DaemonStore
 from sods.daemon.errors import DaemonError
+from sods.drv.derivation import Derivation
+from sods.drv.graph import DerivationGraph
+from sods.engine.build import BuildEngine, BuildResult, write_derivation_graph
 from sods.store.layout import (
   default_db_path,
   default_socket_path,
@@ -79,3 +82,18 @@ def open_store(arguments: argparse.Namespace) -> Iterator[Store]:
     return
   with LocalStore(arguments.store_dir, arguments.db) as store:
     yield store
+
+
+def build_derivation(
+  store: Store,
+  graph: DerivationGraph,
+  derivation: Derivation,
+  engine: BuildEngine,
+  *,
+  check: bool = False,
+) -> BuildResult:
+  '''Build locally, or register the graph and ask the daemon to build it.'''
+  if isinstance(store, DaemonStore):
+    drv_path = write_derivation_graph(store, graph, derivation)
+    return store.build(drv_path, check=check)
+  return engine.build(derivation, check=check)
