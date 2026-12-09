@@ -57,6 +57,32 @@ def test_unsigned_cache_is_rejected_when_keys_are_required(tmp_path: Path) -> No
       substituter.fetch(path)
 
 
+def test_unsigned_cache_without_keys_is_rejected(tmp_path: Path) -> None:
+  store_dir = tmp_path / 'store'
+  cache_root = tmp_path / 'cache'
+  with LocalStore(str(store_dir), tmp_path / 'seed.sqlite') as store:
+    path = store.add_text_to_store('unsigned', b'unsigned')
+    LocalBinaryCache(cache_root).add(store, path)
+  remove_path(store_dir)
+  with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+    substituter = Substituter(target, (cache_root.as_uri(),))
+    with pytest.raises(SignatureError):
+      substituter.fetch(path)
+
+
+def test_unsigned_cache_can_be_allowed_explicitly(tmp_path: Path) -> None:
+  store_dir = tmp_path / 'store'
+  cache_root = tmp_path / 'cache'
+  with LocalStore(str(store_dir), tmp_path / 'seed.sqlite') as store:
+    path = store.add_text_to_store('unsigned-ok', b'unsigned-ok')
+    LocalBinaryCache(cache_root).add(store, path)
+  remove_path(store_dir)
+  with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+    substituter = Substituter(target, (cache_root.as_uri(),), allow_unsigned=True)
+    info = substituter.fetch(path)
+    assert info.path == path
+
+
 def test_tampered_narinfo_is_rejected(tmp_path: Path) -> None:
   store_dir = tmp_path / 'store'
   cache_root = tmp_path / 'cache'

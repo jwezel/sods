@@ -83,10 +83,12 @@ class Substituter:
     base_urls: tuple[str, ...],
     *,
     keys: dict[str, PublicKey] | None = None,
+    allow_unsigned: bool = False,
   ) -> None:
     self.store = store
     self.base_urls = base_urls
     self.keys = keys or {}
+    self.allow_unsigned = allow_unsigned
 
   def fetch(self, path: StorePath) -> PathInfo:
     '''Fetch and register ``path`` from the first cache that has it.'''
@@ -114,8 +116,13 @@ class Substituter:
       raise SubstituteError(f'cannot fetch narinfo: {error}') from error
     if narinfo.store_path != path:
       raise SubstituteError(f'narinfo is for {narinfo.store_path}, not {path}')
-    if self.keys and not narinfo.verify(self.keys):
-      raise SignatureError(f'{path}: no valid cache signature')
+    if self.keys:
+      if not narinfo.verify(self.keys):
+        raise SignatureError(f'{path}: no valid cache signature')
+    elif not self.allow_unsigned:
+      raise SignatureError(
+        f'{path}: no trusted public keys; pass --allow-unsigned for local caches'
+      )
 
     nar_url = urllib.parse.urljoin(base, narinfo.url)
     try:

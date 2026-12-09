@@ -648,9 +648,15 @@ secrets.
 `LocalBinaryCache` writes uncompressed NARs and signed narinfo files.
 `Substituter` fetches a narinfo, verifies the store path and signature,
 downloads the NAR, checks file and NAR hashes, restores it, and registers it.
-Signature failures are not swallowed by the multi-cache fallback.  Recursive
-dependency substitution and `--substitute-urls` integration into `install` are
-not implemented yet.
+A trusted key is required by default; `--allow-unsigned` is an explicit opt-in
+for local caches. Signature failures are not swallowed by the multi-cache
+fallback. Recursive dependency substitution and `--substitute-urls` integration
+into `install` are not implemented yet.
+
+`gc_roots` uses the profile manager's own state directory for `gcroots/`, not
+the process default. `sods gc --all` removes generation links and the profile
+symlink before collecting, so it cannot leave a profile pointing at deleted
+paths.
 
 ### Commands
 
@@ -776,7 +782,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - narinfo, Ed25519 signatures, local binary cache, `sods substitute`
 - `sods build hello` and `sods build FILE.drv`, both with `--check`
 
-235 tests pass, 11 network tests pass when selected, basedpyright reports 0
+239 tests pass, 11 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `sods shell`/`repl`, recursive substitute dependencies,

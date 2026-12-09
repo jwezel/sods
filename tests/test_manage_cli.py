@@ -87,6 +87,14 @@ def test_gc_uses_profile_roots(store: LocalStore, tmp_path: Path) -> None:
   assert generation[2] in manager.roots()
 
 
+def test_gc_all_removes_profile_generations(store: LocalStore, tmp_path: Path) -> None:
+  manager, generation = profile(store, tmp_path)
+  assert main(['gc', '--all', *base_arguments(tmp_path)]) == 0
+  assert manager.generations() == ()
+  assert not manager.profile_path.is_symlink()
+  assert not store.is_valid_path(generation[2])
+
+
 def test_size_and_graph(
   store: LocalStore, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

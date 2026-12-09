@@ -78,6 +78,20 @@ def test_profile_generations_and_rollback(store: LocalStore, tmp_path: Path) -> 
   assert manager.current() == first
 
 
+def test_gc_roots_use_the_managers_state_directory(
+  store: LocalStore, tmp_path: Path, monkeypatch
+) -> None:
+  root = store.add_text_to_store('gc-root', b'gc-root')
+  gcroots = tmp_path / 'state' / 'gcroots'
+  gcroots.mkdir(parents=True)
+  (gcroots / 'root').symlink_to(root.path)
+  monkeypatch.chdir(tmp_path)
+  manager = ProfileManager(
+    'test', state_dir=tmp_path / 'state', store_dir=store.store_dir
+  )
+  assert manager.gc_roots() == frozenset({root})
+
+
 def test_profile_rollback_without_previous_fails(
   store: LocalStore, tmp_path: Path
 ) -> None:

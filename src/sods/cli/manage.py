@@ -77,6 +77,7 @@ def add_manage_parsers(
   substitute.add_argument('path', metavar='PATH')
   substitute.add_argument('--url', action='append', default=[])
   substitute.add_argument('--public-key', action='append', default=[])
+  substitute.add_argument('--allow-unsigned', action='store_true')
 
 
 def _manager(arguments: argparse.Namespace, store: LocalStore) -> ProfileManager:
@@ -170,6 +171,8 @@ def _rollback(arguments: argparse.Namespace) -> int:
 def _gc(arguments: argparse.Namespace) -> int:
   with LocalStore(arguments.store_dir, arguments.db) as store:
     manager = _manager(arguments, store)
+    if arguments.collect_all:
+      manager.remove_all_generations()
     result = store.collect_garbage(
       manager.gc_roots(), collect_all=arguments.collect_all
     )
@@ -223,7 +226,10 @@ def _substitute(arguments: argparse.Namespace) -> int:
   with LocalStore(arguments.store_dir, arguments.db) as store:
     path = StorePath.parse(arguments.path, store.store_dir)
     substituter = Substituter(
-      store, tuple(arguments.url), keys=public_keys(arguments.public_key)
+      store,
+      tuple(arguments.url),
+      keys=public_keys(arguments.public_key),
+      allow_unsigned=arguments.allow_unsigned,
     )
     info = substituter.fetch(path)
     print(info.path)

@@ -183,6 +183,14 @@ topic; append rather than rewrite.
 - `sods install hello` produces a profile with `bin/hello`; `upgrade` creates a
   new generation, `roll-back` returns to the previous one, and `gc` keeps all
   generation roots.
+- `ProfileManager.gc_roots` uses `self.state_dir / 'gcroots'`, not the process
+  default state. A `--state-dir` test covers this.
+- `sods gc --all` removes all generation links and the profile symlink before
+  collecting, so it cannot leave a profile pointing at deleted paths.
+- Substitutes require a trusted public key by default. `Substituter` refuses an
+  unsigned narinfo unless `allow_unsigned=True`; the CLI exposes
+  `--allow-unsigned` for local caches. Tests cover unsigned rejection and the
+  explicit opt-in.
 - Deferred: `sods shell`/`repl`, recursive substitute dependencies,
   `--substitute-urls` in `install`, and generation deletion.
 

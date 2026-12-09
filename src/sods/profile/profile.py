@@ -11,7 +11,7 @@ from uuid import uuid4
 from sods.core.storepath import DEFAULT_STORE_DIR, StorePath, valid_name
 from sods.profile.errors import ProfileError
 from sods.profile.manifest import Manifest
-from sods.store.layout import default_state_dir, gcroots_dir
+from sods.store.layout import default_state_dir
 from sods.store.store import Store
 
 MANIFEST_NAME = 'manifest.json'
@@ -133,10 +133,20 @@ class ProfileManager:
     '''Return the store paths of every generation.'''
     return frozenset(path for _, _, path in self.generations())
 
+  def remove_all_generations(self) -> None:
+    '''Delete every generation link and the profile symlink.'''
+    for _, link, _ in self.generations():
+      try:
+        link.unlink()
+      except OSError as error:
+        raise ProfileError(f'cannot remove generation link: {error}') from error
+    if self.profile_path.is_symlink():
+      self.profile_path.unlink()
+
   def gc_roots(self) -> frozenset[StorePath]:
     '''Return profile generations plus explicit GC roots and result links.'''
     roots: set[StorePath] = set(self.roots())
-    for link in gcroots_dir().glob('*'):
+    for link in (self.state_dir / 'gcroots').glob('*'):
       try:
         target = os.readlink(link)
         roots.add(StorePath.parse(target, self.store_dir))
