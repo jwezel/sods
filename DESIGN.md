@@ -679,6 +679,10 @@ shadows a later directory, and a later file never replaces a directory.  A
 non-directory that cannot be merged raises `ProfileError` instead of leaking
 `FileExistsError`.
 
+`delete-generations` removes selected generation links, or keeps the current
+generation plus the N most recent others with `--keep N`.  It refuses to delete
+the current generation; the store objects become collectable at the next `gc`.
+
 `sods install`, `remove`, and `upgrade` build or reuse the requested packages,
 update the manifest, create a new generation, and switch only after every build
 succeeded.  `remove` does not rebuild anything; `upgrade` re-plans every
@@ -715,8 +719,8 @@ paths.
 ### Commands
 
 Implemented: `install`, `remove`, `upgrade`, `list-generations`, `roll-back`,
-`gc`, `size`, `graph`, `describe`, and `substitute`.  `sods shell` and
-`sods repl` are deferred.
+`delete-generations`, `gc`, `size`, `graph`, `describe`, and `substitute`.
+`sods shell` and `sods repl` are deferred.
 
 ### Declarative system (M6)
 
@@ -855,7 +859,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - Unix-socket daemon and `DaemonStore`, including a build through the daemon
 - `OperatingSystem` value, service records, and `sods system build CONFIG.py`
 
-276 tests pass, 11 network tests pass when selected, basedpyright reports 0
+279 tests pass, 11 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `sods shell`/`repl`, recursive substitute dependencies,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
 from uuid import uuid4
 
@@ -155,6 +156,30 @@ class ProfileManager:
     previous = generations[index - 1]
     self.switch(previous)
     return previous
+
+  def delete_generations(
+    self, numbers: Iterable[int]
+  ) -> tuple[tuple[int, Path, StorePath], ...]:
+    '''Delete generation links, refusing to delete the current generation.'''
+    requested = set(numbers)
+    generations = self.generations()
+    existing = {number for number, _, _ in generations}
+    missing = requested - existing
+    if missing:
+      raise ProfileError(f'no such generation(s): {sorted(missing)}')
+    current = self.current()
+    if current is not None and current[0] in requested:
+      raise ProfileError(f'cannot delete the current generation {current[0]}')
+    deleted: list[tuple[int, Path, StorePath]] = []
+    for number, link, path in generations:
+      if number not in requested:
+        continue
+      try:
+        link.unlink()
+      except OSError as error:
+        raise ProfileError(f'cannot delete generation link {link}: {error}') from error
+      deleted.append((number, link, path))
+    return tuple(deleted)
 
   def roots(self) -> frozenset[StorePath]:
     '''Return the store paths of every generation.'''

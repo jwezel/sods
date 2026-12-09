@@ -237,12 +237,15 @@ topic; append rather than rewrite.
   default state. A `--state-dir` test covers this.
 - `sods gc --all` removes all generation links and the profile symlink before
   collecting, so it cannot leave a profile pointing at deleted paths.
+- `delete-generations` removes explicit generation numbers or all but the
+  current plus the N most recent with `--keep N`; it refuses to delete the
+  current generation and leaves the store objects to GC.
 - Substitutes require a trusted public key by default. `Substituter` refuses an
   unsigned narinfo unless `allow_unsigned=True`; the CLI exposes
   `--allow-unsigned` for local caches. Tests cover unsigned rejection and the
   explicit opt-in.
-- Deferred: `sods shell`/`repl`, recursive substitute dependencies,
-  `--substitute-urls` in `install`, and generation deletion.
+- Deferred: `sods shell`/`repl`, recursive substitute dependencies, and
+  `--substitute-urls` in `install`.
 
 ## Package layer and conversions
 

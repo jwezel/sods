@@ -14,6 +14,7 @@ from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan
 from sods.pkgs import package_by_name
+from sods.profile.errors import ProfileError
 from sods.profile.manifest import Manifest, ManifestEntry
 from sods.profile.profile import ProfileManager, create_generation
 from sods.store.layout import default_db_path, default_store_dir
@@ -56,6 +57,21 @@ def add_manage_parsers(
     'roll-back', help='switch to the previous generation'
   )
   _add_store_options(rollback)
+
+  delete_generations = subparsers.add_parser(
+    'delete-generations', help='delete selected profile generations'
+  )
+  _add_store_options(delete_generations)
+  delete_generations.add_argument(
+    'generations', nargs='*', type=int, metavar='N', help='generation numbers'
+  )
+  delete_generations.add_argument(
+    '--keep',
+    type=int,
+    default=None,
+    metavar='N',
+    help='keep the current generation plus the N most recent others',
+  )
 
   gc = subparsers.add_parser('gc', help='collect unreachable store paths')
   _add_store_options(gc)
@@ -174,6 +190,27 @@ def _rollback(arguments: argparse.Namespace) -> int:
   return 0
 
 
+def _delete_generations(arguments: argparse.Namespace) -> int:
+  manager = _profile_manager(arguments)
+  if arguments.keep is not None:
+    if arguments.generations:
+      raise ProfileError('--keep cannot be combined with generation numbers')
+    if arguments.keep < 1:
+      raise ProfileError('--keep must be at least 1')
+    generations = manager.generations()
+    keep = {number for number, _, _ in generations[-arguments.keep :]}
+    current = manager.current()
+    if current is not None:
+      keep.add(current[0])
+    numbers = [number for number, _, _ in generations if number not in keep]
+  else:
+    numbers = arguments.generations
+  deleted = manager.delete_generations(numbers)
+  for number, _link, path in deleted:
+    print(f'deleted generation {number} {path}')
+  return 0
+
+
 def _gc(arguments: argparse.Namespace) -> int:
   with open_store(arguments) as store:
     manager = _manager(arguments, store)
@@ -250,6 +287,7 @@ def run_manage_command(arguments: argparse.Namespace) -> int:
     'upgrade': _upgrade,
     'list-generations': _list_generations,
     'roll-back': _rollback,
+    'delete-generations': _delete_generations,
     'gc': _gc,
     'size': _size,
     'graph': _graph,

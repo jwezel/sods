@@ -95,6 +95,60 @@ def test_profile_commands_do_not_need_the_daemon(
   assert manager.current() == first
 
 
+def test_delete_generations(
+  store: LocalStore, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  manager, _ = profile(store, tmp_path)
+  for name in ('second', 'third'):
+    output = store.add_text_to_store(name, name.encode())
+    manifest = manager.current_manifest().add(
+      ManifestEntry(name, '1.0', Map([('out', str(output))]))
+    )
+    create_generation(manager, store, manifest)
+
+  assert main(['delete-generations', *base_arguments(tmp_path), '2']) == 0
+  assert 'deleted generation 2' in capsys.readouterr().out
+  assert [number for number, _, _ in manager.generations()] == [1, 3]
+  current = manager.current()
+  assert current is not None
+  assert current[0] == 3
+
+
+def test_delete_generations_keeps_the_current(
+  store: LocalStore, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  manager, generation = profile(store, tmp_path)
+  assert (
+    main(
+      [
+        'delete-generations',
+        *base_arguments(tmp_path),
+        str(generation[0]),
+      ]
+    )
+    == 1
+  )
+  assert 'cannot delete the current generation' in capsys.readouterr().err
+  assert manager.generations() == (generation,)
+
+
+def test_delete_generations_keep_option(
+  store: LocalStore, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  manager, _ = profile(store, tmp_path)
+  for name in ('second', 'third'):
+    output = store.add_text_to_store(name, name.encode())
+    manifest = manager.current_manifest().add(
+      ManifestEntry(name, '1.0', Map([('out', str(output))]))
+    )
+    create_generation(manager, store, manifest)
+
+  assert main(['delete-generations', *base_arguments(tmp_path), '--keep', '2']) == 0
+  assert [number for number, _, _ in manager.generations()] == [2, 3]
+  assert main(['delete-generations', *base_arguments(tmp_path), '9']) == 1
+  assert 'no such generation' in capsys.readouterr().err
+
+
 def test_remove_creates_an_empty_generation(store: LocalStore, tmp_path: Path) -> None:
   manager, _ = profile(store, tmp_path)
   assert main(['remove', *base_arguments(tmp_path), 'demo']) == 0

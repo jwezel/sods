@@ -46,6 +46,7 @@ poetry run sods build --check hello
 poetry run sods install hello
 poetry run sods list-generations
 poetry run sods roll-back
+poetry run sods delete-generations --keep 2
 poetry run sods gc
 
 poetry run sods daemon          # leave running in one shell

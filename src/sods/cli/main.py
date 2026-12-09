@@ -80,6 +80,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     'upgrade',
     'list-generations',
     'roll-back',
+    'delete-generations',
     'gc',
     'size',
     'graph',
