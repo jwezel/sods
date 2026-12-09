@@ -183,12 +183,11 @@ topic; append rather than rewrite.
   `sods substitute --daemon` is rejected until restoration has a daemon-side
   trust model, and `register_paths` is rejected because builds run in the
   daemon.
-- The protocol is one JSON request and one response per connection. The server
-  handles requests sequentially, so a long build blocks other clients. SQLite's
-  thread check stays enabled by default; `DaemonServer.start()` requires
-  `LocalStore(..., cross_thread=True)` because the serving thread uses a
-  connection created by the caller. The `sods daemon` CLI serves on the main
-  thread and keeps the strict check.
+- The protocol is one JSON request and one response per connection, handled in
+  one worker thread per connection with a connection cap. `LockedStore`
+  serialises each store operation, so queries run between a build's store
+  calls; a build lock serialises builds and excludes GC. The daemon CLI opens
+  SQLite with `cross_thread=True` because workers share the connection.
 - Each connection has a read timeout, so a partial request cannot stall the
   accept loop. Requests must be JSON objects; malformed bodies and unexpected
   operation errors become error responses instead of killing the thread.

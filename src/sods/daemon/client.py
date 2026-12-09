@@ -54,6 +54,7 @@ class DaemonStore:
     self.timeout = timeout
     self.operation_timeout = operation_timeout
     self.build_timeout = build_timeout
+    self._max_upload_bytes: int | None = None
     self.store_dir: str = str(self._call('store_dir'))
 
   def _request(
@@ -101,6 +102,18 @@ class DaemonStore:
 
   def _upload(self, operation: str, body: bytes, **payload: object) -> object:
     return self._request(operation, payload, body)
+
+  def _upload_limit(self) -> int:
+    '''Return the daemon's upload bound, cached after the first upload.'''
+    if self._max_upload_bytes is None:
+      payload = self._call('limits')
+      if not isinstance(payload, dict):
+        raise DaemonError('invalid limits response')
+      try:
+        self._max_upload_bytes = int(str(payload['max_upload_bytes']))
+      except (KeyError, TypeError, ValueError) as error:
+        raise DaemonError(f'invalid limits response: {error}') from error
+    return self._max_upload_bytes
 
   def is_valid_path(self, path: StorePath) -> bool:
     return bool(self._call('is_valid_path', path=str(path)))
@@ -176,6 +189,9 @@ class DaemonStore:
     *,
     references: Iterable[StorePath] | None = None,
   ) -> StorePath:
+    limit = self._upload_limit()
+    if len(nar) > limit:
+      raise DaemonError(f'upload size must be between 0 and {limit} bytes')
     value = self._upload(
       'add_nar_to_store',
       nar,
@@ -191,6 +207,9 @@ class DaemonStore:
   def add_data_to_store(
     self, name: str, data: bytes, *, executable: bool = False
   ) -> StorePath:
+    limit = self._upload_limit()
+    if len(data) > limit:
+      raise DaemonError(f'upload size must be between 0 and {limit} bytes')
     value = self._upload(
       'add_data_to_store',
       data,

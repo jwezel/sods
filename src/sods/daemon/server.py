@@ -30,7 +30,8 @@ from sods.drv.canonical import read_drv
 from sods.drv.graph import DerivationGraph
 from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox, Sandbox
-from sods.store.store import LocalStore
+from sods.store.locking import LockedStore
+from sods.store.store import Store
 
 _MAX_REQUEST_BYTES = 8 * 1024 * 1024
 _UPLOAD_OPERATIONS = frozenset({'add_nar_to_store', 'add_data_to_store'})
@@ -39,15 +40,17 @@ _UPLOAD_OPERATIONS = frozenset({'add_nar_to_store', 'add_data_to_store'})
 class DaemonServer:
   '''Serve store operations over a Unix socket.
 
-  Requests are handled sequentially.  Peers are identified with
+  Each connection runs in its own thread.  Store access is serialised per
+  operation, so queries can proceed between the store calls of a build; builds
+  themselves are serialised and exclude GC.  Peers are identified with
   ``SO_PEERCRED``; by default only the daemon's own user may connect, and
-  ``PeerPolicy`` can allow extra UIDs or groups.  Builds run in the daemon so
-  a multi-user store is not built by the clients.
+  ``PeerPolicy`` can allow extra UIDs or groups.  Builds run in the daemon so a
+  multi-user store is not built by the clients.
   '''
 
   def __init__(
     self,
-    store: LocalStore,
+    store: Store,
     socket_path: Path,
     *,
     connection_timeout: float = 5.0,
@@ -57,8 +60,9 @@ class DaemonServer:
     sandbox_factory: Callable[[], Sandbox] | None = None,
     log_dir: Path | None = None,
     max_upload_bytes: int = 256 * 1024 * 1024,
+    max_connections: int = 32,
   ) -> None:
-    self.store = store
+    self.store = store if isinstance(store, LockedStore) else LockedStore(store)
     self.socket_path = Path(socket_path)
     self.connection_timeout = connection_timeout
     self.peer_policy = peer_policy or PeerPolicy()
@@ -67,6 +71,11 @@ class DaemonServer:
     self.sandbox_factory = sandbox_factory or BwrapSandbox
     self.log_dir = Path(log_dir) if log_dir is not None else None
     self.max_upload_bytes = max_upload_bytes
+    self.max_connections = max_connections
+    self._connections = threading.BoundedSemaphore(max_connections)
+    self._workers: set[threading.Thread] = set()
+    self._workers_lock = threading.Lock()
+    self._build_lock = threading.Lock()
     self._socket: socket.socket | None = None
     self._thread: threading.Thread | None = None
     self._ready = threading.Event()
@@ -116,35 +125,85 @@ class DaemonServer:
         connection, _ = self._socket.accept()
       except OSError:
         self._stop.set()
-        self._remove_own_socket()
         break
+      try:
+        credentials = peer_credentials(connection)
+      except DaemonError:
+        connection.close()
+        continue
+      if not self.peer_policy.allows(credentials, os.geteuid()):
+        self._deny(connection, 'permission denied')
+        continue
+      if not self._connections.acquire(blocking=False):
+        self._deny(connection, 'too many connections')
+        continue
+      worker = threading.Thread(
+        target=self._handle_connection,
+        args=(connection, credentials),
+        name='sods-connection',
+        daemon=True,
+      )
+      with self._workers_lock:
+        self._workers.add(worker)
+      try:
+        worker.start()
+      except BaseException:
+        with self._workers_lock:
+          self._workers.discard(worker)
+        self._connections.release()
+        connection.close()
+        raise
+    self._join_workers()
+    self._remove_own_socket()
+
+  def _deny(self, connection: socket.socket, message: str) -> None:
+    '''Send an error and drain the request so the close is not a reset.'''
+    try:
+      self._send(connection, {'ok': False, 'error': message})
+      connection.shutdown(socket.SHUT_WR)
+      connection.settimeout(0.2)
+      while connection.recv(65536):
+        pass
+    except OSError:
+      pass
+    finally:
+      connection.close()
+
+  def _handle_connection(
+    self, connection: socket.socket, credentials: PeerCredentials
+  ) -> None:
+    try:
       with connection:
-        try:
-          credentials = peer_credentials(connection)
-        except DaemonError:
-          continue
-        if not self.peer_policy.allows(credentials, os.geteuid()):
-          try:
-            self._send(connection, {'ok': False, 'error': 'permission denied'})
-          except OSError:
-            pass
-          continue
-        try:
-          self._serve_connection(connection, credentials)
-        except Exception:
-          # One bad connection must not end the accept loop.
-          continue
+        self._serve_connection(connection, credentials)
+    except Exception:
+      # One bad connection must not affect other clients.
+      pass
+    finally:
+      self._connections.release()
+      with self._workers_lock:
+        self._workers.discard(threading.current_thread())
+
+  def _join_workers(self) -> None:
+    with self._workers_lock:
+      workers = tuple(self._workers)
+    for worker in workers:
+      worker.join(timeout=5)
 
   def shutdown(self) -> None:
     '''Stop the server and remove only the socket it created.'''
     self._stop.set()
     if self._socket is not None:
       try:
+        self._socket.shutdown(socket.SHUT_RDWR)
+      except OSError:
+        pass
+      try:
         self._socket.close()
       except OSError:
         pass
     if self._thread is not None:
       self._thread.join(timeout=5)
+    self._join_workers()
     self._remove_own_socket()
 
   def _remove_own_socket(self) -> None:
@@ -320,6 +379,8 @@ class DaemonServer:
     operation = request.get('op')
     if operation == 'store_dir':
       return self.store.store_dir
+    if operation == 'limits':
+      return {'max_upload_bytes': self.max_upload_bytes}
     if operation == 'is_valid_path':
       return self.store.is_valid_path(self._path(request, 'path'))
     if operation == 'query_path_info':
@@ -365,25 +426,27 @@ class DaemonServer:
     if operation == 'verify':
       return issues_payload(self.store.verify())
     if operation == 'build':
-      derivation_path = self._path(request, 'path')
-      graph = self._load_graph(derivation_path)
-      derivation = graph.get(derivation_path)
-      if derivation is None:
-        raise DaemonError(f'derivation is not in the graph: {derivation_path}')
-      engine = BuildEngine(
-        self.store, graph, self.sandbox_factory(), log_dir=self.log_dir
-      )
-      result = engine.build(derivation, check=bool(request.get('check', False)))
+      with self._build_lock:
+        derivation_path = self._path(request, 'path')
+        graph = self._load_graph(derivation_path)
+        derivation = graph.get(derivation_path)
+        if derivation is None:
+          raise DaemonError(f'derivation is not in the graph: {derivation_path}')
+        engine = BuildEngine(
+          self.store, graph, self.sandbox_factory(), log_dir=self.log_dir
+        )
+        result = engine.build(derivation, check=bool(request.get('check', False)))
       return build_result_payload(result)
     if operation == 'collect_garbage':
       if not self.peer_policy.is_admin(credentials, os.geteuid()):
         raise DaemonError(
           'permission denied: garbage collection requires an admin peer'
         )
-      roots = self._paths(request.get('roots', []))
-      result = self.store.collect_garbage(
-        roots, collect_all=bool(request.get('collect_all', False))
-      )
+      with self._build_lock:
+        roots = self._paths(request.get('roots', []))
+        result = self.store.collect_garbage(
+          roots, collect_all=bool(request.get('collect_all', False))
+        )
       return gc_result_payload(result)
     raise ValueError(f'unknown daemon operation: {operation!r}')
 

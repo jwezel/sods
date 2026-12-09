@@ -487,8 +487,11 @@ is created `0750` and owned by that group, and the socket is `0660`.  An
 existing socket directory that is not group-traversable is refused rather than
 silently producing an unreachable socket.  The socket should live in a shared
 location such as `/run/sods`, not under a private home directory.  Each
-connection carries one JSON request and one JSON response; the server handles
-requests sequentially.
+connection carries one JSON request and one JSON response and runs in its own
+worker thread; a connection cap bounds the thread count.  Store calls are
+serialised per operation with a lock, so queries can run between the store
+calls of a build.  Builds are serialised by a build lock and exclude GC; a
+second build waits rather than corrupting the store.
 
 Peers are identified with `SO_PEERCRED`.  The default policy allows only the
 daemon's own UID; `--allow-uid` and `--allow-group` add trusted users or primary
@@ -521,8 +524,8 @@ daemon cannot be used to read arbitrary files.  `register_paths` is not
 available over the daemon: builds run in the daemon and the operation only
 existed for client-side builds.  `sods substitute --daemon` is rejected for now:
 restoration needs a daemon-side trust model, so substitution runs as the store
-owner.  Builds are synchronous, so one long build blocks other clients until it
-finishes; a worker pool is future work.
+owner.  A build holds the build lock, so builds run one at a time and GC waits
+for them; other store queries continue in parallel.
 
 A connection has a read timeout, so a client that sends a partial request cannot
 stall the accept loop.  Requests must decode to a JSON object; a malformed body,
@@ -532,10 +535,9 @@ the CLI announces the socket only after binding succeeds.  Binding refuses a
 live daemon, removes a dead socket, and refuses a symlink or non-socket path;
 `shutdown` only unlinks the socket inode it created.
 
-SQLite's cross-thread check stays enabled by default.  `DaemonServer.start()`
-uses a background thread and therefore requires a store opened with
-`cross_thread=True`; the CLI serves on the main thread and keeps the strict
-check.
+SQLite's cross-thread check stays enabled by default for ordinary stores.  The
+daemon serves requests in worker threads, so its store is opened with
+`cross_thread=True` and every operation goes through `LockedStore`.
 
 `DaemonStore` implements the `Store` protocol over the socket, including
 `build`; `register_paths` is rejected by the server.  Source paths and output
@@ -909,12 +911,12 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - narinfo, Ed25519 signatures, local binary cache, `sods substitute`
 - `sods build hello` and `sods build FILE.drv`, both with `--check`
 - Unix-socket daemon with peer credentials, group sockets, server-side builds,
-  optional build users, and `DaemonStore`
+  optional build users, threaded serving, and `DaemonStore`
 - `--daemon`/`--daemon-socket` on build, store, manager, and system commands
 - `OperatingSystem` value, service records, and `sods system build CONFIG.py`
 - `sods import pypi` with a local-index test path
 
-306 tests pass, 12 network tests pass when selected, basedpyright reports 0
+308 tests pass, 12 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `sods shell`/`repl`, recursive substitute dependencies,

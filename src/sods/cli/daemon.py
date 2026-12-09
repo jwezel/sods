@@ -90,6 +90,7 @@ def add_daemon_parser(
     metavar='BYTES',
     help='maximum NAR or flat-file upload size',
   )
+  daemon.add_argument('--max-connections', type=int, default=32)
 
 
 def run_daemon_command(arguments: argparse.Namespace) -> int:
@@ -121,7 +122,9 @@ def run_daemon_command(arguments: argparse.Namespace) -> int:
     )
     if arguments.max_upload_bytes <= 0:
       raise SodsError('--max-upload-bytes must be positive')
-    with LocalStore(arguments.store_dir, arguments.db) as store:
+    if arguments.max_connections <= 0:
+      raise SodsError('--max-connections must be positive')
+    with LocalStore(arguments.store_dir, arguments.db, cross_thread=True) as store:
       server = DaemonServer(
         store,
         Path(arguments.socket),
@@ -131,6 +134,7 @@ def run_daemon_command(arguments: argparse.Namespace) -> int:
         sandbox_factory=sandbox,
         log_dir=Path(arguments.log_dir) if arguments.log_dir else None,
         max_upload_bytes=arguments.max_upload_bytes,
+        max_connections=arguments.max_connections,
       )
       server.bind()
       print(f'listening on {arguments.socket}', flush=True)

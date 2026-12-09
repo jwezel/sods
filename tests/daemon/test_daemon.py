@@ -23,6 +23,7 @@ from sods.daemon.peer import PeerCredentials, PeerPolicy, peer_credentials
 from sods.daemon.server import DaemonServer
 from sods.drv.derivation import Derivation
 from sods.drv.graph import DerivationGraph
+from sods.engine.sandbox import SandboxSpec
 from sods.pkgs.buildsystems import trivial_build_system
 from sods.pkgs.package import Package
 from sods.profile.profile import ProfileManager
@@ -830,3 +831,80 @@ def test_daemon_shortcut_conflicts_with_socket(
     == 1
   )
   assert 'mutually exclusive' in capsys.readouterr().err
+
+
+def test_queries_run_while_a_build_is_blocked(tmp_path: Path) -> None:
+  class BlockingSandbox:
+    def __init__(self) -> None:
+      self.started = threading.Event()
+      self.release = threading.Event()
+
+    def run(self, spec: SandboxSpec, log_path: Path) -> int:
+      for staging, _final in spec.output_mounts:
+        (staging / 'data').write_text('blocked')
+      log_path.parent.mkdir(parents=True, exist_ok=True)
+      log_path.write_text('build\n')
+      self.started.set()
+      if not self.release.wait(10):
+        raise RuntimeError('blocking sandbox timed out')
+      return 0
+
+  sandbox = BlockingSandbox()
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(
+      store,
+      tmp_path / 'socket',
+      sandbox_factory=lambda: sandbox,
+      log_dir=tmp_path / 'log',
+    )
+    server.start()
+    try:
+      client = DaemonStore(server.socket_path)
+      graph = DerivationGraph(client.store_dir)
+      derivation = Derivation(
+        'concurrent-build',
+        'x86_64-linux',
+        Text('/bin/sh'),
+        args=(Text('-c'), Text('mkdir -p "$out"')),
+        impure_host_toolchain=True,
+        substitutable=False,
+      )
+      graph.add(derivation)
+      drv_path = graph.write_drv(client, derivation)
+      results: list[object] = []
+
+      def build() -> None:
+        results.append(client.build(drv_path))
+
+      thread = threading.Thread(target=build)
+      thread.start()
+      assert sandbox.started.wait(10)
+      assert client.store_dir == store.store_dir
+      assert client.is_valid_path(drv_path)
+      sandbox.release.set()
+      thread.join(timeout=10)
+      assert not thread.is_alive()
+      assert results
+    finally:
+      sandbox.release.set()
+      server.shutdown()
+
+
+def test_connection_limit(tmp_path: Path) -> None:
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(store, tmp_path / 'socket', max_connections=1)
+    server.start()
+    idle = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+      idle.connect(str(server.socket_path))
+      idle.sendall(b'{"op":"store_dir"')
+      time.sleep(0.05)
+      with pytest.raises(DaemonError, match='too many connections'):
+        DaemonStore(server.socket_path)
+    finally:
+      idle.close()
+      server.shutdown()

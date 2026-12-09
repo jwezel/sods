@@ -165,7 +165,7 @@ real GNU hello build, and a signed local cache round-trips through
 
 **Status: partial.**
 
-- [x] `sods daemon`: unix socket, peer credentials, socket groups, server-side builds
+- [x] `sods daemon`: unix socket, peer credentials, socket groups, threaded requests, server-side builds
 - [x] client authentication; build users and group; multi-user permissions
 - [x] `DaemonStore`
 - [x] `--daemon`/`--daemon-socket` on build, store, package-manager, and system commands
