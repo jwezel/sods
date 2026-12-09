@@ -247,6 +247,17 @@ topic; append rather than rewrite.
 - Deferred: `sods shell`/`repl`, recursive substitute dependencies, and
   `--substitute-urls` in `install`.
 
+## Importers
+
+- `sods import pypi PROJECT [--version V] [--name NAME] [--json]` fetches
+  `{index}/pypi/{project}/json`, selects a source distribution (never a wheel),
+  and uses the index `digests.sha256` as a flat `url-fetch` origin.
+- `release_from_index` is pure; `fetch_project` takes `--index-url`, so the
+  tests use a local `file://` index.  Metadata falls back to `project_urls`
+  and `license_expression`/classifiers.
+- The emitted package uses `pyproject-build-system`, is impure on the host
+  toolchain, and does not resolve PyPI dependencies.
+
 ## Package layer and conversions
 
 - Package definitions are pure values; `PackagePlan` in `sods.lang.plan` is the

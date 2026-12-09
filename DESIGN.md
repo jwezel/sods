@@ -72,6 +72,7 @@ sods.pkgs      package records, origins, build systems, the package set
 sods.profile   manifests, generations, transactions, rollback        (M5)
 sods.subst     narinfo, signatures, binary caches                    (M5)
 sods.system    OperatingSystem records, services, config trees       (M6)
+sods.importers PyPI metadata to Package values                       (M6)
 sods.cli       the `sods` command                                    (M0+)
 ```
 
@@ -739,6 +740,20 @@ This is a configuration tree, not a bootable image.  A bootloader, kernel,
 initrd, `/run/current-system`, and a Shepherd-style service manager are future
 work.
 
+### Importers (M6)
+
+`sods import pypi PROJECT [--version V] [--name NAME] [--json]` fetches the
+PyPI JSON metadata for a project, selects a source distribution (never a
+wheel), and emits either a Python `package(...)` definition or a JSON view.  The
+sdist's `sha256` digest becomes a flat `url-fetch` origin, so the build verifies
+the tarball against the index metadata.  Metadata falls back from
+`home_page`/`license` to `project_urls` and `license_expression`/classifiers.
+
+`fetch_project` takes an `--index-url`, which makes the whole importer testable
+against a local `file://` index.  The importer emits the package value; it does
+not resolve PyPI dependencies, and the emitted `pyproject-build-system` package
+still uses the host Python toolchain.
+
 ---
 
 ## 13. Purity enforcement
@@ -853,16 +868,18 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `Package`, `Origin`, `BuildSystem`, immutable `Phases`, `Shell`/`Run`/`Copy`
 - `PackagePlan`, purity gate, hash-seed sweep, four Guix conversions
 - profile manifests, generations, atomic switch, rollback, GC roots
-- `sods install/remove/upgrade/list-generations/roll-back/gc/size/graph/describe`
+- `sods install/remove/upgrade/list-generations/roll-back/delete-generations/gc/size/graph/describe`
 - narinfo, Ed25519 signatures, local binary cache, `sods substitute`
 - `sods build hello` and `sods build FILE.drv`, both with `--check`
 - Unix-socket daemon and `DaemonStore`, including a build through the daemon
+- `--daemon`/`--daemon-socket` on build, store, manager, and system commands
 - `OperatingSystem` value, service records, and `sods system build CONFIG.py`
+- `sods import pypi` with a local-index test path
 
-279 tests pass, 11 network tests pass when selected, basedpyright reports 0
+287 tests pass, 12 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `sods shell`/`repl`, recursive substitute dependencies,
-`--substitute-urls` in `install`, generation deletion, the remaining M4
-package-fidelity gaps, multi-user daemon and build users, the bootstrap seed,
-remote builders, importers, and a bootable system image.
+`--substitute-urls` in `install`, the remaining M4 package-fidelity gaps,
+multi-user daemon and build users, the bootstrap seed, remote builders,
+crates.io/git/Hackage importers, and a bootable system image.
