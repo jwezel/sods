@@ -7,6 +7,7 @@ import runpy
 import sys
 from pathlib import Path
 
+from sods.cli.backend import add_daemon_option, open_store
 from sods.core.errors import SodsError
 from sods.core.values import Map
 from sods.engine.build import BuildEngine
@@ -14,7 +15,6 @@ from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan
 from sods.profile.manifest import Manifest, ManifestEntry
 from sods.store.layout import default_db_path, default_state_dir, default_store_dir
-from sods.store.store import LocalStore
 from sods.system import OperatingSystem, root_system_path, system_store_path
 
 
@@ -27,6 +27,7 @@ def add_system_parser(
   build = commands.add_parser('build', help='build an operating-system value')
   build.add_argument('--store-dir', default=default_store_dir())
   build.add_argument('--db', default=str(default_db_path()))
+  add_daemon_option(build)
   build.add_argument('--log-dir', default=None)
   build.add_argument('--state-dir', default=None)
   build.add_argument('--system', default='x86_64-linux')
@@ -44,7 +45,7 @@ def run_system_command(arguments: argparse.Namespace) -> int:
     operating_system = namespace.get('OS') or namespace.get('operating_system')
     if not isinstance(operating_system, OperatingSystem):
       raise SodsError('config must define OS = OperatingSystem(...)')
-    with LocalStore(arguments.store_dir, arguments.db) as store:
+    with open_store(arguments) as store:
       plan = PackagePlan(store, system=arguments.system)
       engine = BuildEngine(
         store,

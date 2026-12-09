@@ -181,6 +181,9 @@ topic; append rather than rewrite.
   `operation_timeout` for path addition, registration, verification, and GC.
   Malformed responses are wrapped as `DaemonError` rather than leaking
   `KeyError`/`ValueError`.
+- `sods build`, the package-manager commands, and `sods system build` accept
+  `--daemon-socket SOCKET`; `open_store` then returns a `DaemonStore` and
+  ignores `--store-dir`/`--db`.
 - `OperatingSystem` is a value; `system_store_path` writes the `/etc` config,
   package manifest, and service JSON into a store object. It is a configuration
   tree, not a bootable image.

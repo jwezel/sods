@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from sods.cli.backend import add_daemon_option, open_store
 from sods.core.errors import SodsError
 from sods.core.storepath import StorePath
 from sods.core.values import Map
@@ -16,7 +17,7 @@ from sods.pkgs import package_by_name
 from sods.profile.manifest import Manifest, ManifestEntry
 from sods.profile.profile import ProfileManager, create_generation
 from sods.store.layout import default_db_path, default_store_dir
-from sods.store.store import LocalStore
+from sods.store.store import Store
 from sods.subst.cache import Substituter
 from sods.subst.narinfo import public_keys
 
@@ -24,6 +25,7 @@ from sods.subst.narinfo import public_keys
 def _add_store_options(parser: argparse.ArgumentParser) -> None:
   parser.add_argument('--store-dir', default=default_store_dir())
   parser.add_argument('--db', default=str(default_db_path()))
+  add_daemon_option(parser)
   parser.add_argument('--state-dir', default=None)
   parser.add_argument('--profile', default='default')
   parser.add_argument('--system', default='x86_64-linux')
@@ -80,7 +82,7 @@ def add_manage_parsers(
   substitute.add_argument('--allow-unsigned', action='store_true')
 
 
-def _manager(arguments: argparse.Namespace, store: LocalStore) -> ProfileManager:
+def _manager(arguments: argparse.Namespace, store: Store) -> ProfileManager:
   return ProfileManager(
     arguments.profile,
     state_dir=Path(arguments.state_dir) if arguments.state_dir else None,
@@ -89,7 +91,7 @@ def _manager(arguments: argparse.Namespace, store: LocalStore) -> ProfileManager
 
 
 def _engine(
-  store: LocalStore, plan: PackagePlan, arguments: argparse.Namespace
+  store: Store, plan: PackagePlan, arguments: argparse.Namespace
 ) -> BuildEngine:
   return BuildEngine(
     store,
@@ -108,7 +110,7 @@ def _entry(package, outputs: Map[str, StorePath]) -> ManifestEntry:
 
 
 def _install(arguments: argparse.Namespace) -> int:
-  with LocalStore(arguments.store_dir, arguments.db) as store:
+  with open_store(arguments) as store:
     manager = _manager(arguments, store)
     manifest = manager.current_manifest()
     plan = PackagePlan(store, system=arguments.system)
@@ -124,7 +126,7 @@ def _install(arguments: argparse.Namespace) -> int:
 
 
 def _remove(arguments: argparse.Namespace) -> int:
-  with LocalStore(arguments.store_dir, arguments.db) as store:
+  with open_store(arguments) as store:
     manager = _manager(arguments, store)
     manifest = manager.current_manifest()
     for name in arguments.names:
@@ -135,7 +137,7 @@ def _remove(arguments: argparse.Namespace) -> int:
 
 
 def _upgrade(arguments: argparse.Namespace) -> int:
-  with LocalStore(arguments.store_dir, arguments.db) as store:
+  with open_store(arguments) as store:
     manager = _manager(arguments, store)
     manifest = manager.current_manifest()
     plan = PackagePlan(store, system=arguments.system)
@@ -151,7 +153,7 @@ def _upgrade(arguments: argparse.Namespace) -> int:
 
 
 def _list_generations(arguments: argparse.Namespace) -> int:
-  with LocalStore(arguments.store_dir, arguments.db) as store:
+  with open_store(arguments) as store:
     manager = _manager(arguments, store)
     current = manager.current()
     for number, _link, store_path in manager.generations():
@@ -161,7 +163,7 @@ def _list_generations(arguments: argparse.Namespace) -> int:
 
 
 def _rollback(arguments: argparse.Namespace) -> int:
-  with LocalStore(arguments.store_dir, arguments.db) as store:
+  with open_store(arguments) as store:
     manager = _manager(arguments, store)
     generation = manager.rollback()
     print(f'generation {generation[0]} {generation[2]}')
@@ -169,7 +171,7 @@ def _rollback(arguments: argparse.Namespace) -> int:
 
 
 def _gc(arguments: argparse.Namespace) -> int:
-  with LocalStore(arguments.store_dir, arguments.db) as store:
+  with open_store(arguments) as store:
     manager = _manager(arguments, store)
     if arguments.collect_all:
       manager.remove_all_generations()
@@ -183,7 +185,7 @@ def _gc(arguments: argparse.Namespace) -> int:
 
 
 def _size(arguments: argparse.Namespace) -> int:
-  with LocalStore(arguments.store_dir, arguments.db) as store:
+  with open_store(arguments) as store:
     roots = [StorePath.parse(path, store.store_dir) for path in arguments.paths]
     total = 0
     for path in store.closure(roots):
@@ -195,7 +197,7 @@ def _size(arguments: argparse.Namespace) -> int:
 
 
 def _graph(arguments: argparse.Namespace) -> int:
-  with LocalStore(arguments.store_dir, arguments.db) as store:
+  with open_store(arguments) as store:
     root = StorePath.parse(arguments.path, store.store_dir)
     closure = sorted(store.closure([root]), key=str)
     print('digraph sods {')
@@ -223,7 +225,7 @@ def _describe(arguments: argparse.Namespace) -> int:
 
 
 def _substitute(arguments: argparse.Namespace) -> int:
-  with LocalStore(arguments.store_dir, arguments.db) as store:
+  with open_store(arguments) as store:
     path = StorePath.parse(arguments.path, store.store_dir)
     substituter = Substituter(
       store,

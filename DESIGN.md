@@ -506,6 +506,11 @@ host; remote builders need a transport that moves NARs, not just paths.  Client
 calls use a short timeout for queries and a longer operation timeout for path
 addition, registration, verification, and GC.
 
+`sods build`, the package-manager commands, and `sods system build` accept
+`--daemon-socket SOCKET`.  With it, every store operation goes through
+`DaemonStore` and `--store-dir`/`--db` are ignored; profile and state paths stay
+local.
+
 The server operations are: store directory, validity, path info, all paths,
 text/path addition, output registration, references/referrers, closure, verify,
 and GC.
@@ -834,7 +839,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - Unix-socket daemon and `DaemonStore`, including a build through the daemon
 - `OperatingSystem` value, service records, and `sods system build CONFIG.py`
 
-259 tests pass, 11 network tests pass when selected, basedpyright reports 0
+262 tests pass, 11 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `sods shell`/`repl`, recursive substitute dependencies,

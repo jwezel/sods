@@ -6,8 +6,11 @@ from pathlib import Path
 import pytest
 
 from sods.cli.main import main
+from sods.core.storepath import StorePath
 from sods.core.text import Text
 from sods.core.values import Map
+from sods.daemon.client import DaemonStore
+from sods.daemon.server import DaemonServer
 from sods.pkgs.package import Package
 from sods.profile.errors import ProfileError
 from sods.profile.manifest import Manifest, ManifestEntry
@@ -102,6 +105,43 @@ def test_system_cli_build(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
   assert root.readlink() == path
   assert main(['gc', *arguments]) == 0
   assert path.exists()
+
+
+def test_system_cli_uses_the_daemon(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  config = tmp_path / 'system.py'
+  config.write_text(
+    'from sods.system import OperatingSystem\n' "OS = OperatingSystem('rpc')\n",
+    encoding='utf-8',
+  )
+  with LocalStore(
+    str(tmp_path / 'store'), tmp_path / 'db.sqlite', cross_thread=True
+  ) as store:
+    server = DaemonServer(store, tmp_path / 'socket')
+    server.start()
+    try:
+      client = DaemonStore(server.socket_path)
+      assert (
+        main(
+          [
+            'system',
+            'build',
+            '--daemon-socket',
+            str(server.socket_path),
+            '--state-dir',
+            str(tmp_path / 'state'),
+            str(config),
+          ]
+        )
+        == 0
+      )
+      path = Path(capsys.readouterr().out.strip())
+      info = client.query_path_info(StorePath.parse(str(path), client.store_dir))
+      assert info is not None
+      assert (path / 'etc/hostname').read_text().strip() == 'rpc'
+    finally:
+      server.shutdown()
 
 
 def test_system_cli_reports_config_errors(

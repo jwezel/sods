@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from sods.cli.backend import add_daemon_option, open_store
 from sods.core.errors import InvalidStorePath, SodsError
 from sods.core.storepath import StorePath
 from sods.drv.canonical import read_drv
@@ -19,7 +20,6 @@ from sods.lang.plan import PackagePlan
 from sods.pkgs import package_by_name
 from sods.store.errors import StoreError
 from sods.store.layout import default_db_path, default_store_dir
-from sods.store.store import LocalStore
 
 
 def add_build_parser(
@@ -29,6 +29,7 @@ def add_build_parser(
   build = subparsers.add_parser('build', help='build a .drv file or a named package')
   build.add_argument('--store-dir', default=default_store_dir(), help='store directory')
   build.add_argument('--db', default=str(default_db_path()), help='store database')
+  add_daemon_option(build)
   build.add_argument('--log-dir', default=None, help='build log directory')
   build.add_argument('--system', default='x86_64-linux', help='target system')
   build.add_argument(
@@ -41,10 +42,8 @@ def add_build_parser(
 
 def run_build_command(arguments: argparse.Namespace) -> int:
   '''Dispatch the ``build`` command.'''
-  store_dir = arguments.store_dir
-  db_path = arguments.db
   try:
-    with LocalStore(store_dir, db_path) as store:
+    with open_store(arguments) as store:
       target = Path(arguments.derivation)
       if target.exists() and target.is_file():
         graph = DerivationGraph(store.store_dir)

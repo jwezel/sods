@@ -48,7 +48,8 @@ poetry run sods list-generations
 poetry run sods roll-back
 poetry run sods gc
 
-poetry run sods daemon
+poetry run sods daemon          # leave running in one shell
+poetry run sods build --daemon-socket ~/.local/var/sods/daemon-socket/socket hello
 poetry run sods system build ./system.py
 ```
 

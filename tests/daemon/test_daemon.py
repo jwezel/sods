@@ -317,3 +317,59 @@ def test_build_engine_over_the_daemon(
   assert info is not None
   assert info.deriver is not None
   assert client.is_valid_path(info.deriver)
+
+
+@pytest.mark.skipif(shutil.which('bwrap') is None, reason='bubblewrap is required')
+def test_build_cli_uses_the_daemon(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  capsys: pytest.CaptureFixture[str],
+) -> None:
+  store, client, server = daemon
+  graph = DerivationGraph(store.store_dir)
+  derivation = Derivation(
+    'daemon-cli-build',
+    'x86_64-linux',
+    Text('/bin/sh'),
+    args=(Text('-c'), Text('mkdir -p "$out"; printf cli > "$out/data"')),
+    impure_host_toolchain=True,
+    substitutable=False,
+  )
+  graph.add(derivation)
+  drv_path = graph.write_drv(client, derivation)
+  assert (
+    main(
+      [
+        'build',
+        '--daemon-socket',
+        str(server.socket_path),
+        str(drv_path.path),
+      ]
+    )
+    == 0
+  )
+  output = capsys.readouterr().out.splitlines()
+  assert output[0].startswith('out ')
+  built = Path(output[0].split(' ', 1)[1])
+  assert (built / 'data').read_text() == 'cli'
+  assert client.verify() == ()
+
+
+def test_manage_cli_uses_the_daemon(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  tmp_path: Path,
+  capsys: pytest.CaptureFixture[str],
+) -> None:
+  _, client, server = daemon
+  path = client.add_text_to_store('daemon-gc', b'daemon-gc')
+  arguments = [
+    '--daemon-socket',
+    str(server.socket_path),
+    '--state-dir',
+    str(tmp_path / 'state'),
+    '--profile',
+    'test',
+  ]
+  assert main(['gc', '--all', *arguments]) == 0
+  assert not client.is_valid_path(path)
+  captured = capsys.readouterr()
+  assert str(path) in captured.out
