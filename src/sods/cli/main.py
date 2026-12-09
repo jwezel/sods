@@ -13,6 +13,8 @@ from pathlib import Path
 
 from sods import __version__
 from sods.cli.build import add_build_parser, run_build_command
+from sods.cli.daemon import add_daemon_parser, run_daemon_command
+from sods.cli.system import add_system_parser, run_system_command
 from sods.cli.manage import add_manage_parsers, run_manage_command
 from sods.cli.drv import add_drv_parser, run_drv_command
 from sods.cli.store import add_store_parser, run_store_command
@@ -34,6 +36,8 @@ def build_parser() -> argparse.ArgumentParser:
   add_drv_parser(subparsers)
   add_build_parser(subparsers)
   add_manage_parsers(subparsers)
+  add_daemon_parser(subparsers)
+  add_system_parser(subparsers)
 
   hash_parser = subparsers.add_parser(
     'hash', help='hash files the way Guix package sources do'
@@ -66,6 +70,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     return run_drv_command(arguments)
   if arguments.command == 'build':
     return run_build_command(arguments)
+  if arguments.command == 'daemon':
+    return run_daemon_command(arguments)
+  if arguments.command == 'system':
+    return run_system_command(arguments)
   if arguments.command in {
     'install',
     'remove',

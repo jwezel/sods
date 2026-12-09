@@ -66,11 +66,12 @@ sods.core      values, base32, hashing, store paths, canonical form, errors
 sods.store     SQLite metadata, NAR, references, closure, GC          (M1)
 sods.drv       Derivation, outputs, hash-modulo, .drv I/O             (M2)
 sods.engine    Store protocol, build runner, sandbox                 (M3)
-sods.daemon    unix-socket worker, build users, trust model          (M6)
+sods.daemon    single-user unix-socket store service               (M6)
 sods.lang      purity gates, call_package, fixpoints, phases, steps   (M4)
 sods.pkgs      package records, origins, build systems, the package set
 sods.profile   manifests, generations, transactions, rollback        (M5)
 sods.subst     narinfo, signatures, binary caches                    (M5)
+sods.system    OperatingSystem records, services, config trees       (M6)
 sods.cli       the `sods` command                                    (M0+)
 ```
 
@@ -477,6 +478,23 @@ own fixed-output path in M5.
 - There is no build-user separation, cgroup limit, or remote builder yet.
 - `cores`, `sandbox`, and `local_build` are recorded but not yet honoured.
 
+### Daemon and DaemonStore (M6)
+
+`sods daemon` serves a `LocalStore` over a Unix socket.  The socket directory is
+created `0700` and the socket is `0600`.  Each connection carries one JSON
+request and one JSON response; the server handles requests sequentially.  There
+is no peer authentication, build-user separation, or multi-user permission
+model yet; it is a single-user daemon.
+
+`DaemonStore` implements the `Store` protocol over the socket, including
+`register_paths`, so the build engine can run client-side and register outputs
+through the daemon.  Source paths and output paths are assumed to be on the same
+host; remote builders need a transport that moves NARs, not just paths.
+
+The server operations are: store directory, validity, path info, all paths,
+text/path addition, output registration, references/referrers, closure, verify,
+and GC.
+
 ---
 
 ## 10. The language layer (M4)
@@ -664,6 +682,19 @@ Implemented: `install`, `remove`, `upgrade`, `list-generations`, `roll-back`,
 `gc`, `size`, `graph`, `describe`, and `substitute`.  `sods shell` and
 `sods repl` are deferred.
 
+### Declarative system (M6)
+
+`OperatingSystem` is a value: hostname, timezone, locale, packages, and
+services.  `system_store_path()` writes `/etc/hostname`, `/etc/timezone`,
+`/etc/locale.conf`, `/etc/os-release`, the package manifest, and the service
+descriptions into a store object.  `sods system build CONFIG.py` evaluates a
+Python config defining `OS = OperatingSystem(...)`, builds the packages, and
+prints the configuration store path.
+
+This is a configuration tree, not a bootable image.  A bootloader, kernel,
+initrd, `/run/current-system`, and a Shepherd-style service manager are future
+work.
+
 ---
 
 ## 13. Purity enforcement
@@ -764,7 +795,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 
 ## 18. Status
 
-**M5 complete (partial).** Implemented and tested:
+**M6 partial.** Implemented and tested:
 
 - Nix base32 encode/decode with canonical-bit checks
 - `Hash` with hex, base32, and SRI renderings; XOR-fold compression
@@ -781,12 +812,13 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods install/remove/upgrade/list-generations/roll-back/gc/size/graph/describe`
 - narinfo, Ed25519 signatures, local binary cache, `sods substitute`
 - `sods build hello` and `sods build FILE.drv`, both with `--check`
+- Unix-socket daemon and `DaemonStore`, including a build through the daemon
+- `OperatingSystem` value, service records, and `sods system build CONFIG.py`
 
-239 tests pass, 11 network tests pass when selected, basedpyright reports 0
+245 tests pass, 11 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `sods shell`/`repl`, recursive substitute dependencies,
-`--substitute-urls` in `install`, generation deletion, and the remaining M4
-package-fidelity gaps.
-
-Next: M6, the daemon, bootstrap, and declarative system.
+`--substitute-urls` in `install`, generation deletion, the remaining M4
+package-fidelity gaps, multi-user daemon and build users, the bootstrap seed,
+remote builders, importers, and a bootable system image.

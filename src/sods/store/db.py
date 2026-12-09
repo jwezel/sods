@@ -63,7 +63,7 @@ def open_database(path: Path) -> sqlite3.Connection:
   '''Open (and if necessary initialise) the store database.'''
   path = Path(path)
   path.parent.mkdir(parents=True, exist_ok=True)
-  connection = sqlite3.connect(path)
+  connection = sqlite3.connect(path, check_same_thread=False)
   connection.row_factory = sqlite3.Row
   connection.execute('PRAGMA foreign_keys = ON')
   with connection:

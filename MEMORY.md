@@ -155,6 +155,27 @@ topic; append rather than rewrite.
   `tests/network/test_build_hello.py`.
 - `NullSandbox` refuses to build rather than silently running unsandboxed.
 
+## Daemon and system
+
+- The daemon is a **single-user** Unix socket server. The socket directory is
+  `0700` and the socket itself `0600`; there is no peer authentication, build
+  user, or multi-user permission model yet.
+- The protocol is one JSON request and one response per connection. The server
+  handles requests sequentially; `LocalStore` opens SQLite with
+  `check_same_thread=False` so the background server thread can use a store
+  created by the caller.
+- `DaemonStore` implements the full `Store` protocol, including
+  `register_paths`, so `BuildEngine` can build client-side and register outputs
+  through the daemon. Paths are assumed to be on the same host; remote builders
+  need a NAR transport.
+- The daemon unlinks an existing socket before binding. That is convenient for
+  a single-user dev daemon and unsafe for two intentionally concurrent daemons.
+- `OperatingSystem` is a value; `system_store_path` writes the `/etc` config,
+  package manifest, and service JSON into a store object. It is a configuration
+  tree, not a bootable image.
+- `sods system build CONFIG.py` evaluates the config with `runpy`; the config is
+  user code, so this is an explicit, privileged evaluation edge.
+
 ## Profiles and substitutes
 
 - A profile generation is a **store object**, not a mutable directory: a

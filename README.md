@@ -17,10 +17,11 @@ Package code builds values. Only the build engine performs effects.
 
 ## Status
 
-Milestone **M5**: core values, Nix-compatible store paths, byte-exact NAR
-archives, a content-addressed store, pure derivations, a bubblewrap build
-engine, a pure package layer with conversions, profile generations with
-rollback and GC roots, and signed binary-cache substitutes.
+Milestone **M6 (partial)**: core values, a content-addressed store, pure
+derivations, a bubblewrap engine, converted packages, profiles with rollback and
+signed substitutes, a single-user store daemon with `DaemonStore`, and a
+declarative `OperatingSystem` configuration value. The bootstrap seed, build
+users, remote builders, importers, and a bootable image remain.
 
 ## Quick start
 
@@ -46,6 +47,9 @@ poetry run sods install hello
 poetry run sods list-generations
 poetry run sods roll-back
 poetry run sods gc
+
+poetry run sods daemon
+poetry run sods system build ./system.py
 ```
 
 `docs` live at the repository root: `DESIGN.md`, `ROADMAP.md`, `MEMORY.md`.

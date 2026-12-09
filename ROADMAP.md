@@ -163,18 +163,23 @@ real GNU hello build, and a signed local cache round-trips through
 
 ## M6 — Daemon, bootstrap, system
 
-- [ ] `sods-daemon`: unix socket, worker ops, client authentication
-- [ ] build users and group; multi-user store permissions
-- [ ] `DaemonStore`
+**Status: partial.**
+
+- [x] `sods daemon`: unix socket, worker operations, single-user client
+- [ ] client authentication; build users and group; multi-user permissions
+- [x] `DaemonStore`
 - [ ] bootstrap seed: static binaries, hex0 → … → gcc, drop the host bridge
 - [ ] remote builders
-- [ ] importers: PyPI, crates.io, git, Hackage (start with PyPI)
-- [ ] `sods.system`: operating-system record and services
+- [ ] importers: PyPI, crates.io, git, Hackage
+- [x] `sods.system`: operating-system record and services
+- [ ] bootable system image (kernel, initrd, bootloader, service manager)
 - [ ] broader Guix conversion set; C4 measurements
-- [ ] Linux-only sandbox documented; macOS deferred
+- [x] Linux-only sandbox documented; macOS deferred
 
-**Exit:** a fresh machine with only the bootstrap seed can build SODS itself,
-and the first `operating-system` value produces a bootable image.
+**Partial exit:** a local client can use the daemon through the full `Store`
+protocol, and an `OperatingSystem` value materialises a configuration store
+object.  The bootstrap seed, multi-user daemon, remote builders, and bootable
+image remain.
 
 ---
 
@@ -202,7 +207,9 @@ and the first `operating-system` value produces a bootable image.
 
 ## Immediate next actions
 
-1. `Store`-backed build runner with a fresh build root.
-2. `BwrapSandbox` and the `impure_host_toolchain` bridge.
-3. Build GNU hello end to end; compare two builds.
-4. `--check` mode and log capture.
+1. Multi-user daemon: peer authentication, build users/group, store permissions.
+2. Bootstrap seed and remove the host-toolchain bridge.
+3. Remote builders and a NAR transport for substitutes/builds.
+4. PyPI importer and the remaining conversion-fidelity gaps.
+5. `sods shell`/`repl`, recursive substitute dependencies, generation deletion.
+6. Bootable system image: kernel, initrd, bootloader, service manager.

@@ -1,0 +1,67 @@
+'''``sods system``: build a declarative system configuration.'''
+
+from __future__ import annotations
+
+import argparse
+import runpy
+import sys
+from pathlib import Path
+
+from sods.core.errors import SodsError
+from sods.core.values import Map
+from sods.engine.build import BuildEngine
+from sods.engine.sandbox import BwrapSandbox
+from sods.lang.plan import PackagePlan
+from sods.profile.manifest import Manifest, ManifestEntry
+from sods.store.layout import default_db_path, default_store_dir
+from sods.store.store import LocalStore
+from sods.system import OperatingSystem, system_store_path
+
+
+def add_system_parser(
+  subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+  '''Register the ``system`` command.'''
+  system = subparsers.add_parser('system', help='build a system configuration')
+  commands = system.add_subparsers(dest='system_command', required=True)
+  build = commands.add_parser('build', help='build an operating-system value')
+  build.add_argument('--store-dir', default=default_store_dir())
+  build.add_argument('--db', default=str(default_db_path()))
+  build.add_argument('--log-dir', default=None)
+  build.add_argument('--system', default='x86_64-linux')
+  build.add_argument('config', metavar='CONFIG.py')
+
+
+def run_system_command(arguments: argparse.Namespace) -> int:
+  '''Dispatch ``sods system``.'''
+  try:
+    namespace = runpy.run_path(str(Path(arguments.config)))
+    operating_system = namespace.get('OS') or namespace.get('operating_system')
+    if not isinstance(operating_system, OperatingSystem):
+      raise SodsError('config must define OS = OperatingSystem(...)')
+    with LocalStore(arguments.store_dir, arguments.db) as store:
+      plan = PackagePlan(store, system=arguments.system)
+      engine = BuildEngine(
+        store,
+        plan.graph,
+        BwrapSandbox(),
+        log_dir=Path(arguments.log_dir) if arguments.log_dir else None,
+      )
+      manifest = Manifest()
+      for package in operating_system.packages:
+        derivation = plan.derivation(package)
+        engine.build(derivation)
+        outputs = plan.graph.output_paths(derivation)
+        manifest = manifest.add(
+          ManifestEntry(
+            package.name,
+            package.version,
+            Map((name, str(path)) for name, path in outputs.items()),
+          )
+        )
+      path = system_store_path(store, operating_system, manifest)
+      print(path)
+      return 0
+  except (OSError, SodsError, ValueError) as error:
+    print(f'sods: {error}', file=sys.stderr)
+    return 1

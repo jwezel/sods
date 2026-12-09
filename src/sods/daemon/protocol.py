@@ -1,0 +1,52 @@
+'''Daemon JSON payloads shared by server and client.'''
+
+from __future__ import annotations
+
+from sods.core.hashing import Hash
+from sods.core.storepath import StorePath
+from sods.store.store import GcResult, PathInfo, VerifyIssue
+
+
+def path_info_payload(info: PathInfo) -> dict[str, object]:
+  '''Serialise a ``PathInfo``.'''
+  return {
+    'path': str(info.path),
+    'nar_hash': str(info.nar_hash),
+    'nar_size': info.nar_size,
+    'deriver': str(info.deriver) if info.deriver is not None else None,
+    'references': sorted(str(reference) for reference in info.references),
+    'registration_time': info.registration_time,
+    'ultimate': info.ultimate,
+  }
+
+
+def path_info_from_payload(payload: dict[str, object], store_dir: str) -> PathInfo:
+  '''Deserialise a ``PathInfo``.'''
+  deriver = payload.get('deriver')
+  references = payload.get('references')
+  if not isinstance(references, list):
+    raise ValueError('invalid references payload')
+  return PathInfo(
+    path=StorePath.parse(str(payload['path']), store_dir),
+    nar_hash=Hash.parse(str(payload['nar_hash'])),
+    nar_size=int(str(payload['nar_size'])),
+    deriver=StorePath.parse(str(deriver), store_dir) if deriver else None,
+    references=frozenset(
+      StorePath.parse(str(reference), store_dir) for reference in references
+    ),
+    registration_time=int(str(payload['registration_time'])),
+    ultimate=bool(payload['ultimate']),
+  )
+
+
+def issues_payload(issues: tuple[VerifyIssue, ...]) -> list[dict[str, str]]:
+  '''Serialise verification issues.'''
+  return [{'path': str(issue.path), 'message': issue.message} for issue in issues]
+
+
+def gc_result_payload(result: GcResult) -> dict[str, object]:
+  '''Serialise a garbage-collection result.'''
+  return {
+    'removed': [str(path) for path in result.removed],
+    'bytes_freed': result.bytes_freed,
+  }

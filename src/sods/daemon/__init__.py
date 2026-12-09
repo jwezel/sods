@@ -1,4 +1,20 @@
-'''The privileged daemon: worker protocol, build users, multi-user store.
+'''The Unix-socket daemon and its client.'''
 
-Implemented in M6.
-'''
+from sods.daemon.client import DaemonStore
+from sods.daemon.protocol import (
+  gc_result_payload,
+  issues_payload,
+  path_info_from_payload,
+  path_info_payload,
+)
+from sods.daemon.server import DaemonError, DaemonServer
+
+__all__ = [
+  'DaemonError',
+  'DaemonServer',
+  'DaemonStore',
+  'gc_result_payload',
+  'issues_payload',
+  'path_info_from_payload',
+  'path_info_payload',
+]
