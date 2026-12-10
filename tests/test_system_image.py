@@ -1,0 +1,146 @@
+'''Structural tests for the boot-image assembly.'''
+
+from __future__ import annotations
+
+import gzip
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from sods.cli.main import main
+from sods.system_image import build_image
+
+
+def _rootfs(tmp_path: Path) -> Path:
+  root = tmp_path / 'rootfs'
+  (root / 'bin').mkdir(parents=True)
+  (root / 'bin' / 'sh').write_text('#!/bin/sh\nexit 0\n')
+  (root / 'bin' / 'cat').write_text('#!/bin/sh\nexit 0\n')
+  (root / 'bin' / 'sh').chmod(0o755)
+  (root / 'bin' / 'cat').chmod(0o755)
+  return root
+
+
+def _kernel(tmp_path: Path) -> Path:
+  kernel = tmp_path / 'vmlinuz'
+  kernel.write_bytes(b'not a real kernel')
+  return kernel
+
+
+def _cpio_names(data: bytes) -> dict[str, tuple[int, bytes]]:
+  entries: dict[str, tuple[int, bytes]] = {}
+  position = 0
+  while position + 110 <= len(data):
+    header = data[position : position + 110]
+    if header[:6] != b'070701':
+      break
+    mode = int(header[14:22], 16)
+    size = int(header[54:62], 16)
+    name_size = int(header[94:102], 16)
+    name_start = position + 110
+    name = data[name_start : name_start + name_size - 1].decode('utf-8')
+    data_start = name_start + name_size
+    data_start += -data_start % 4
+    payload = data[data_start : data_start + size]
+    if name == 'TRAILER!!!':
+      break
+    entries[name] = (mode, payload)
+    position = data_start + size
+    position += -position % 4
+  return entries
+
+
+def test_builds_rootfs_and_initrd(tmp_path: Path) -> None:
+  result = build_image(
+    output=tmp_path / 'image',
+    kernel=_kernel(tmp_path),
+    rootfs=_rootfs(tmp_path),
+    make_iso=False,
+  )
+  initrd = Path(result.initrd)
+  assert initrd.is_file()
+  entries = _cpio_names(gzip.decompress(initrd.read_bytes()))
+  assert 'init' in entries
+  assert 'bin/sh' in entries
+  assert entries['init'][0] & 0o111
+  assert entries['init'][1].startswith(b'#!/bin/sh')
+
+
+def test_cli_builds_the_image_without_iso(tmp_path: Path) -> None:
+  output = tmp_path / 'out'
+  assert (
+    main(
+      [
+        'system',
+        'image',
+        '--kernel',
+        str(_kernel(tmp_path)),
+        '--rootfs',
+        str(_rootfs(tmp_path)),
+        '--output',
+        str(output),
+        '--no-iso',
+      ]
+    )
+    == 0
+  )
+  assert (output / 'initrd.cpio.gz').is_file()
+  assert (output / 'rootfs' / 'init').is_file()
+
+
+@pytest.mark.skipif(
+  shutil.which('grub-mkrescue') is None, reason='grub-mkrescue is required'
+)
+def test_builds_a_bootable_iso(tmp_path: Path) -> None:
+  result = build_image(
+    output=tmp_path / 'image',
+    kernel=_kernel(tmp_path),
+    rootfs=_rootfs(tmp_path),
+  )
+  assert result.iso is not None
+  iso = Path(result.iso)
+  assert iso.is_file()
+  data = iso.read_bytes()
+  assert data[0x8001:0x8006] == b'CD001'
+
+
+@pytest.mark.skipif(
+  shutil.which('qemu-system-x86_64') is None,
+  reason='qemu-system-x86_64 is required',
+)
+def test_qemu_boots_the_initrd(tmp_path: Path) -> None:
+  kernel = os.environ.get('SODS_TEST_KERNEL')
+  rootfs = os.environ.get('SODS_TEST_ROOTFS')
+  if not kernel or not rootfs:
+    pytest.skip('set SODS_TEST_KERNEL and SODS_TEST_ROOTFS')
+  result = build_image(
+    output=tmp_path / 'image',
+    kernel=kernel,
+    rootfs=rootfs,
+    make_iso=False,
+  )
+  command = [
+    'qemu-system-x86_64',
+    '-m',
+    '256M',
+    '-display',
+    'none',
+    '-serial',
+    'stdio',
+    '-no-reboot',
+    '-kernel',
+    result.kernel,
+    '-initrd',
+    result.initrd,
+    '-append',
+    'console=ttyS0 rdinit=/init panic=-1',
+  ]
+  try:
+    completed = subprocess.run(command, capture_output=True, check=False, timeout=20)
+    output = completed.stdout
+  except subprocess.TimeoutExpired as error:
+    output = error.stdout or b''
+  assert b'SODS_BOOT_OK' in output

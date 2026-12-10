@@ -189,7 +189,9 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] PyPI importer: `sods import pypi PROJECT [--version V] [--json]`
 - [x] crates.io, git, and Hackage importers
 - [x] `sods.system`: operating-system record and services
-- [ ] bootable system image (kernel, initrd, bootloader, service manager)
+- [x] rootfs/initrd/ISO assembly with a minimal `/init` service manager
+- [ ] kernel built from source
+- [ ] QEMU boot verification (needs `qemu-system-x86_64`)
 - [x] C4 comparison harness (`sods c4 compare`)
 - [ ] broader Guix conversion set; actual C4 measurements
 - [x] Linux-only sandbox documented; macOS deferred
@@ -234,7 +236,8 @@ this environment does not provide:
 
 - **Bootstrap chain:** complete from the fully seeded userland through
   Python 3.11.
-- **Bootable image:** needs a kernel, initrd, bootloader, and root/VM testing.
+- **Bootable image:** rootfs/initrd/ISO assembly and a host-kernel ISO exist;
+  a source-built kernel and QEMU boot verification remain.
 - **C4 measurements:** the comparison harness is implemented, but actual
   measurements need a Guix installation.
 
@@ -244,6 +247,7 @@ These are separate infrastructure projects, not local code changes.
 
 ## Immediate next actions
 
-1. Build a bootable image, then broaden Guix conversion and C4 measurements.
+1. Build a source kernel, then verify the image under QEMU and continue C4
+   measurements.
 2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 3. Bootable system image: kernel, initrd, bootloader, service manager.

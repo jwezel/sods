@@ -209,6 +209,10 @@ topic; append rather than rewrite.
   `sods build --builder-command` and `sods copy --from-command` use it for a
   remote build followed by a local copy.  The optional TLS listener uses a
   pre-shared token over the same JSON frames; clients act as the daemon user.
+- `sods system image` writes a deterministic newc cpio initramfs, a rootfs
+  tree, and a GRUB ISO.  It accepts a kernel image and a rootfs tree (the
+  static bootstrap userland works); `/init` prints `SODS_BOOT_OK` and starts a
+  shell.  A source-built kernel and QEMU boot check are future work.
 - `sods c4 compare` builds a package with Guix, runs
   `guix archive --export --no-recursion`, and compares the NAR hash with the
   SODS path's `dump_path` hash.  The harness is tested with a fake Guix

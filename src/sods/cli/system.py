@@ -16,6 +16,7 @@ from sods.lang.plan import PackagePlan
 from sods.profile.manifest import Manifest, ManifestEntry
 from sods.store.layout import default_db_path, default_state_dir, default_store_dir
 from sods.system import OperatingSystem, root_system_path, system_store_path
+from sods.system_image import ImageError, build_image
 
 
 def add_system_parser(
@@ -37,10 +38,30 @@ def add_system_parser(
   build.add_argument('--system', default='x86_64-linux')
   build.add_argument('config', metavar='CONFIG.py')
 
+  image = commands.add_parser(
+    'image', help='assemble a rootfs, initrd, and bootable ISO'
+  )
+  image.add_argument('--kernel', required=True, metavar='FILE')
+  image.add_argument('--rootfs', required=True, metavar='DIR')
+  image.add_argument('--output', required=True, metavar='DIR')
+  image.add_argument('--no-iso', action='store_true')
+
 
 def run_system_command(arguments: argparse.Namespace) -> int:
   '''Dispatch ``sods system``.'''
   try:
+    if arguments.system_command == 'image':
+      result = build_image(
+        output=arguments.output,
+        kernel=arguments.kernel,
+        rootfs=arguments.rootfs,
+        make_iso=not arguments.no_iso,
+      )
+      print(f'rootfs {result.rootfs}')
+      print(f'initrd {result.initrd}')
+      if result.iso is not None:
+        print(f'iso {result.iso}')
+      return 0
     config = Path(arguments.config)
     try:
       namespace = runpy.run_path(str(config))
@@ -76,6 +97,6 @@ def run_system_command(arguments: argparse.Namespace) -> int:
       root_system_path(state_dir, operating_system, path)
       print(path)
       return 0
-  except (OSError, SodsError, ValueError) as error:
+  except (OSError, SodsError, ImageError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1

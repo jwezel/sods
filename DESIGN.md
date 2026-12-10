@@ -888,6 +888,12 @@ versions do not match `OperatingSystem.packages`, so the system value and its
 realised outputs cannot drift apart.  `sods system build CONFIG.py` evaluates a
 Python config defining `OS = OperatingSystem(...)`, builds the packages, writes
 a `gcroots/system-<hostname>` link, and prints the configuration store path.
+`sods system image --kernel FILE --rootfs DIR --output DIR` assembles a
+rootfs, a deterministic newc `initrd.cpio.gz`, and a GRUB `sods.iso` from a
+kernel image and a source-built rootfs tree.  The `/init` script is the
+minimal service manager; a source-built kernel and QEMU boot test remain.
+Python config defining `OS = OperatingSystem(...)`, builds the packages, writes
+a `gcroots/system-<hostname>` link, and prints the configuration store path.
 The GC root is replaced atomically, so rebuilding keeps the new configuration
 and lets the previous one be collected.
 
@@ -1053,8 +1059,8 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   GCC 4.9.4, GCC 5.5.0, GCC 7.5.0, GCC 10.5.0, GCC 12.5.0, Python 3.11,
   and the optional authenticated TLS daemon listener
 
-369 tests pass, 16 network tests pass when selected, basedpyright reports 0
-errors, and all five import-linter contracts are kept.
+372 tests pass, 16 network tests pass when selected, 1 QEMU test is skipped,
+basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, a bootable image, and C4
-measurements.
+Deferred: the remaining M4 package-fidelity gaps, a source-built kernel and
+QEMU boot verification, and C4 measurements.
