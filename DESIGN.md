@@ -757,6 +757,11 @@ before building, so a cache hit skips the build.  A signature failure aborts;
 a missing substitute falls back to building.  Substitution with `--daemon` is
 rejected because it would write into the store from the client.
 
+`sods cache keygen` writes a `0600` Ed25519 seed and a `name:base64` public key;
+`sods cache add --cache DIR --key FILE PATHS...` publishes signed narinfos and
+NARs, or an unsigned cache when `--key` is omitted.  This is the key-management
+half of operating a binary cache.
+
 `gc_roots` uses the profile manager's own state directory for `gcroots/`, not
 the process default. `sods gc --all` removes generation links and the profile
 symlink before collecting, so it cannot leave a profile pointing at deleted
@@ -937,8 +942,9 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods import pypi`, `crates`, `git`, and `hackage` with local-index tests
 - `sods shell` and `sods repl` with profile search paths
 - recursive substitute references and `install --substitute-url`
+- `sods cache keygen` and signed local cache publishing
 
-329 tests pass, 14 network tests pass when selected, basedpyright reports 0
+332 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: the remaining M4 package-fidelity gaps, the bootstrap seed, remote

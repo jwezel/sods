@@ -269,6 +269,9 @@ topic; append rather than rewrite.
   unsigned narinfo unless `allow_unsigned=True`; the CLI exposes
   `--allow-unsigned` for local caches. References are fetched recursively; a
   cycle is rejected, and signature failures are never swallowed.
+- `sods cache keygen` writes a `0600` hex seed and a `name:base64` public key;
+  `sods cache add` publishes signed narinfos/NARs, or unsigned with no `--key`.
+  The public key string is what `--public-key` expects.
 - `install`/`upgrade` accept `--substitute-url`/`--substitute-urls`, keys, and
   `--allow-unsigned`; missing outputs are substituted before building, and a
   signature failure aborts while a missing substitute falls back to a build.

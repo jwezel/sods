@@ -13,6 +13,7 @@ from pathlib import Path
 
 from sods import __version__
 from sods.cli.build import add_build_parser, run_build_command
+from sods.cli.cache import add_cache_parser, run_cache_command
 from sods.cli.daemon import add_daemon_parser, run_daemon_command
 from sods.cli.importer import add_import_parser, run_import_command
 from sods.cli.repl import add_repl_parser, run_repl_command
@@ -44,6 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
   add_import_parser(subparsers)
   add_shell_parser(subparsers)
   add_repl_parser(subparsers)
+  add_cache_parser(subparsers)
 
   hash_parser = subparsers.add_parser(
     'hash', help='hash files the way Guix package sources do'
@@ -86,6 +88,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     return run_shell_command(arguments)
   if arguments.command == 'repl':
     return run_repl_command(arguments)
+  if arguments.command == 'cache':
+    return run_cache_command(arguments)
   if arguments.command in {
     'install',
     'remove',

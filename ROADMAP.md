@@ -148,6 +148,7 @@ manager UX and `sods verify` move to M5.
 - [x] GC roots from profiles and `result` links
 - [x] `sods gc`, `sods size`, `sods graph`
 - [x] narinfo parsing, ed25519 signatures, local binary cache
+- [x] cache key generation and signed publishing (`sods cache keygen/add`)
 - [x] `sods substitute`
 - [x] `--substitute-urls` integration into `install`
 - [x] `sods describe`
@@ -193,7 +194,8 @@ object.  The bootstrap seed, remote builders, and a bootable image remain.
   added for tooling without changing hashes.
 - **Remote builders.** The daemon can now build; a remote builder adds a
   transport for derivations and NARs rather than just paths.
-- **Binary cache signing key management.** Design after the daemon trust model.
+- **Binary cache signing key management.** Implemented as `sods cache keygen`
+  and `sods cache add`; key distribution to clients is manual.
 - **`sods import guix`.** Full Scheme parsing is out of scope; the snapshot tool
   only extracts the fields needed for C0/C1.
 - **Reproducible Python bytecode.** Not needed for derivations; note it if

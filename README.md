@@ -35,6 +35,7 @@ poetry run sods hash /path/to/tarball
 poetry run sods import pypi attrs
 poetry run sods import crates serde
 poetry run sods import hackage aeson
+poetry run sods cache keygen --secret /tmp/cache.key
 
 poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db \
   add ./some-directory
