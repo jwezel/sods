@@ -175,6 +175,7 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] pure package builds with a seeded `bash` builder, `PATH`, and `SODS_INPUTS`
 - [x] bootstrap GCC compiles and runs a C hello under bubblewrap
 - [x] removed the hex0…hex52 ladder (preserved at the `hex-ladder-final` tag)
+- [x] GNU Make 4.4.1 built from source with the bootstrap GCC/binutils
 - [ ] gcc-4.9 → gcc-5 → gcc-7 → gcc-10 → gcc-12 → Python chain
 - [ ] replace the one impure seed extraction with a fully seeded `tar`/`xz`
 - [x] NAR export/import and `sods copy` daemon-to-store transport
@@ -190,7 +191,8 @@ real GNU hello build, and a signed local cache round-trips through
 **Partial exit:** a local client can use the daemon through the full `Store`
 protocol, peers are authenticated, builds run in the daemon (optionally as
 build users), and an `OperatingSystem` value materialises a configuration store
-object.  The gcc-4.9 → Python chain, a bootable image, and C4 remain.
+object.  GNU Make is built from source; the gcc-4.9 → Python chain, a
+bootable image, and C4 remain.
 
 ---
 
@@ -236,7 +238,7 @@ These are separate infrastructure projects, not local code changes.
 
 ## Immediate next actions
 
-1. Continue from the Guix bootstrap seed to gcc-4.9 → … → Python, then
-   remove the host bridge.
+1. Build gcc-4.9 with the source-built GNU Make, then continue the upgrade
+   chain to Python and remove the host bridge.
 2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 3. Bootable system image: kernel, initrd, bootloader, service manager.

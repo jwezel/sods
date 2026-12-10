@@ -15,6 +15,7 @@ from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan, ensure_origin
 from sods.pkgs.bootstrap import BOOTSTRAP_PACKAGES
+from sods.pkgs.commencement import gnu_make
 from sods.store.store import LocalStore
 
 pytestmark = pytest.mark.network
@@ -74,3 +75,15 @@ def test_seed_builds_gcc_and_compiles_hello(tmp_path: Path) -> None:
     run = subprocess.run([str(binary)], capture_output=True, check=False)
     assert run.returncode == 0
     assert run.stdout == b'hello from the seed\n'
+
+    make_result = engine.build(plan.derivation(gnu_make))
+    make = Path(make_result.outputs['out'].path) / 'bin' / 'make'
+    version = subprocess.run([str(make), '--version'], capture_output=True, check=False)
+    assert version.returncode == 0
+    assert b'GNU Make 4.4.1' in version.stdout
+    project = tmp_path / 'project'
+    project.mkdir()
+    (project / 'Makefile').write_text('all:\n\t@echo make-works\n')
+    built = subprocess.run([str(make)], cwd=project, capture_output=True, check=False)
+    assert built.returncode == 0
+    assert built.stdout == b'make-works\n'

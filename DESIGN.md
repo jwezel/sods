@@ -826,6 +826,13 @@ every later package is a pure build whose `bash` is the seeded one.  The next
 stages are ordinary packages from source: gcc-4.9, gcc-5, gcc-7, gcc-10,
 gcc-12, binutils, glibc, make, the userland, and Python.
 
+The first source-built tool is GNU Make 4.4.1.  It is a pure build: the
+sandbox provides `/bin/sh` and `/bin/bash` as symlinks to the seeded bash
+(`SODS_SHELL`), so autoconf's `#!/bin/sh` scripts and make's default
+`SHELL=/bin/sh` work without a host shell.  Make is configured with
+`--without-guile --disable-nls --disable-dependency-tracking`, bootstrapped by
+`./build.sh`, and installed with `./make install`.
+
 The former hex0…hex52 ladder has been removed; it is preserved at the
 `hex-ladder-final` tag.
 
@@ -997,10 +1004,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods cache keygen` and signed local cache publishing
 - NAR export/import and `sods copy` for daemon-to-store transfer
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
-- Guix bootstrap seed manifest/verifier and the pure bootstrap packages
-  (`bootstrap-binaries`, binutils, glibc, and GCC 4.8.2)
+- Guix bootstrap seed manifest/verifier, the pure bootstrap packages
+  (`bootstrap-binaries`, binutils, glibc, and GCC 4.8.2), and GNU Make 4.4.1
 
-350 tests pass, 16 network tests pass when selected, basedpyright reports 0
+353 tests pass, 16 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: the remaining M4 package-fidelity gaps, the gcc-4.9 → … → Python

@@ -238,6 +238,8 @@ class PackagePlan:
       make_flags = package.build_system.make_flags + package.make_flags
 
       environment: dict[str, Text] = dict(package.env.items())
+      if package.builder is not None:
+        environment.setdefault('SODS_SHELL', builder)
       if path_entries and 'PATH' not in environment:
         environment['PATH'] = Text(':'.join(path_entries), frozenset(path_context))
       if input_paths:

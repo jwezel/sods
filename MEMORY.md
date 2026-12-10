@@ -310,6 +310,13 @@ topic; append rather than rewrite.
   `<output>/bin/bash`, and `PATH` plus `SODS_INPUTS` (`name=<output>` lines)
   are derived from its inputs.  A package without a builder and without
   `impure_host_toolchain` is rejected.
+- Pure source builds get `/bin/sh` and `/bin/bash` as bwrap symlinks to the
+  seeded bash (`SODS_SHELL`).  Without this, autoconf `#!/bin/sh` scripts and
+  make's default `SHELL=/bin/sh` fail in the store-only sandbox.
+- GNU Make 4.4.1 is the first source-built tool.  Its configure needs
+  `--disable-dependency-tracking` when no make exists yet; `./build.sh`
+  bootstraps the binary and `./make install` installs it.  `--without-guile`
+  keeps Guile out of the build entirely.
 - The hex0…hex52 ladder was removed after the Guix seed replaced it; the last
   ladder commit is the `hex-ladder-final` tag.  The next chain is gcc-4.9 →
   gcc-5 → gcc-7 → gcc-10 → gcc-12 → modern binutils/glibc/make/userland →

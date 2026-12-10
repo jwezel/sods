@@ -134,6 +134,12 @@ class BwrapSandbox:
       spec.work_dir,
     ]
     command += ['--ro-bind', spec.store_dir, spec.store_dir]
+    if not spec.host_toolchain:
+      shell = spec.env.get('SODS_SHELL')
+      if shell:
+        command += ['--dir', '/bin']
+        command += ['--symlink', shell, '/bin/sh']
+        command += ['--symlink', shell, '/bin/bash']
     for staging, final in spec.output_mounts:
       command += ['--bind', str(staging), str(final)]
     command += ['--proc', '/proc', '--dev', '/dev', '--clearenv']
