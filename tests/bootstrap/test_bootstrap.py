@@ -25,6 +25,9 @@ from sods.bootstrap import (
   HEX5_ASSEMBLER_BINARY,
   HEX5_ASSEMBLER_HEX4,
   HEX5_ASSEMBLER_SHA256,
+  HEX6_ASSEMBLER_BINARY,
+  HEX6_ASSEMBLER_HEX5,
+  HEX6_ASSEMBLER_SHA256,
   SEED,
   STAGE1_BINARY,
   STAGE1_SHA256,
@@ -41,6 +44,9 @@ from sods.bootstrap import (
   STAGE5_BINARY,
   STAGE5_SHA256,
   STAGE5_SOURCE,
+  STAGE6_BINARY,
+  STAGE6_SHA256,
+  STAGE6_SOURCE,
   BootstrapError,
   assemble_hex0,
   assemble_hex1,
@@ -48,6 +54,7 @@ from sods.bootstrap import (
   assemble_hex3,
   assemble_hex4,
   assemble_hex5,
+  assemble_hex6,
   stage0_binary,
   stage1_binary,
   verify_seed,
@@ -313,6 +320,48 @@ def test_hex5_builds_a_runnable_stage5(tmp_path: Path) -> None:
   assert run.stdout == b'hex5\n'
 
 
+def test_hex5_builds_the_hex6_assembler() -> None:
+  assembler = _run_binary(HEX5_ASSEMBLER_BINARY, HEX6_ASSEMBLER_HEX5.encode())
+  assert assembler == HEX6_ASSEMBLER_BINARY
+  assert sha256(assembler) == HEX6_ASSEMBLER_SHA256
+
+
+def test_hex6_assembler_matches_the_python_assembler(tmp_path: Path) -> None:
+  assembler = tmp_path / 'hex6-assembler'
+  assembler.write_bytes(HEX6_ASSEMBLER_BINARY)
+  assembler.chmod(0o755)
+  sources = (
+    '.org 0x400004\n.long t\n:t\n.zero 2\n',
+    '.org 0x400008\n.quad t\n:t\n',
+    STAGE6_SOURCE,
+  )
+  for source in sources:
+    completed = subprocess.run(
+      [str(assembler)], input=source.encode(), capture_output=True, check=False
+    )
+    assert completed.returncode == 0
+    assert completed.stderr == b''
+    assert completed.stdout == assemble_hex6(source)
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex6_builds_a_runnable_stage6(tmp_path: Path) -> None:
+  assembler = tmp_path / 'hex6-assembler'
+  assembler.write_bytes(HEX6_ASSEMBLER_BINARY)
+  assembler.chmod(0o755)
+  completed = subprocess.run(
+    [str(assembler)], input=STAGE6_SOURCE.encode(), capture_output=True, check=False
+  )
+  assert completed.returncode == 0
+  assert completed.stdout == STAGE6_BINARY
+  stage = tmp_path / 'stage6'
+  stage.write_bytes(completed.stdout)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex6\n'
+
+
 @pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
 def test_stage1_runs_and_prints(tmp_path: Path) -> None:
   path = tmp_path / 'stage1'
@@ -358,7 +407,11 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
   assert (directory / 'hex5-assembler').exists()
   assert (directory / 'stage5.hex5').exists()
   assert (directory / 'hex5-stage5').exists()
-  assert len(written) == 23
+  assert (directory / 'hex6-assembler.hex5').exists()
+  assert (directory / 'hex6-assembler').exists()
+  assert (directory / 'stage6.hex6').exists()
+  assert (directory / 'hex6-stage6').exists()
+  assert len(written) == 27
   artifacts = verify_seed(directory)
   assert [artifact.name for artifact in artifacts] == [
     'hex0-exit42',
@@ -372,6 +425,8 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
     'hex4-stage4',
     'hex5-assembler',
     'hex5-stage5',
+    'hex6-assembler',
+    'hex6-stage6',
   ]
 
   binary = directory / 'hex0-exit42'
@@ -410,12 +465,14 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert 'hex4-stage4' in listing
   assert 'hex5-assembler' in listing
   assert 'hex5-stage5' in listing
+  assert 'hex6-assembler' in listing
+  assert 'hex6-stage6' in listing
 
   seed_dir = tmp_path / 'seed'
   assert main(['bootstrap', 'seed', '--output', str(seed_dir)]) == 0
   assert (seed_dir / 'seed.json').exists()
   assert main(['bootstrap', 'verify', '--seed', str(seed_dir)]) == 0
-  assert 'verified 11 artifact(s)' in capsys.readouterr().out
+  assert 'verified 13 artifact(s)' in capsys.readouterr().out
 
   output = tmp_path / 'stage0'
   assert main(['bootstrap', 'stage0', '--output', str(output)]) == 0
@@ -529,6 +586,27 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     == 0
   )
   assert stage5.read_bytes() == STAGE5_BINARY
+
+  hex6_assembler = tmp_path / 'hex6-assembler'
+  assert main(['bootstrap', 'hex6-assembler', '--output', str(hex6_assembler)]) == 0
+  assert hex6_assembler.read_bytes() == HEX6_ASSEMBLER_BINARY
+  stage6_source = tmp_path / 'stage6.hex6'
+  stage6_source.write_text(STAGE6_SOURCE, encoding='utf-8')
+  stage6 = tmp_path / 'stage6'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'hex6',
+        '--source',
+        str(stage6_source),
+        '--output',
+        str(stage6),
+      ]
+    )
+    == 0
+  )
+  assert stage6.read_bytes() == STAGE6_BINARY
   if X86_64_LINUX:
     assert main(['bootstrap', 'stage0', '--output', str(output), '--run']) == 0
     assert 'stage0 exit 42' in capsys.readouterr().out
@@ -542,3 +620,5 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     assert 'stage4 output hex4' in capsys.readouterr().out
     assert main(['bootstrap', 'stage5', '--output', str(stage5), '--run']) == 0
     assert 'stage5 output hex5' in capsys.readouterr().out
+    assert main(['bootstrap', 'stage6', '--output', str(stage6), '--run']) == 0
+    assert 'stage6 output hex6' in capsys.readouterr().out

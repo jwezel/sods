@@ -1,0 +1,215 @@
+'''A minimal hex6 assembler: hex5 plus .org placement and label expressions.
+
+``.org ADDR`` pads output with zero bytes until the image address ``ADDR``.
+``.byte/.word/.long/.quad`` accept either a number or a label; a label is
+resolved to its absolute image address (``0x400000 + offset``).
+'''
+
+from __future__ import annotations
+
+import struct
+
+from sods.bootstrap.errors import BootstrapError
+
+_HEX_DIGITS = frozenset('0123456789abcdefABCDEF')
+_LABEL_CHARS = frozenset(
+  'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-'
+)
+_IMAGE_BASE = 0x400000
+_DIRECTIVES = {'.byte': 1, '.word': 2, '.long': 4, '.quad': 8}
+
+
+def _number(text: str) -> int:
+  try:
+    if text.lower().startswith('0x'):
+      return int(text, 16)
+    return int(text, 10)
+  except ValueError as error:
+    raise BootstrapError(f'invalid number {text!r}') from error
+
+
+def _label(text: str) -> str:
+  if not text or any(character not in _LABEL_CHARS for character in text):
+    raise BootstrapError(f'invalid label {text!r}')
+  return text
+
+
+def _expression(text: str, labels: dict[str, int]) -> int:
+  if text[:1].isdigit():
+    return _number(text)
+  name = _label(text)
+  if name not in labels:
+    raise BootstrapError(f'undefined label {name!r}')
+  return _IMAGE_BASE + labels[name]
+
+
+def _ascii(text: str) -> bytes:
+  if len(text) < 2 or not (text.startswith('"') and text.endswith('"')):
+    raise BootstrapError(f'invalid string {text!r}')
+  body = text[1:-1]
+  output = bytearray()
+  index = 0
+  while index < len(body):
+    character = body[index]
+    if character != '\\':
+      output.extend(character.encode('utf-8'))
+      index += 1
+      continue
+    index += 1
+    if index >= len(body):
+      raise BootstrapError('trailing backslash in string')
+    escape = body[index]
+    if escape == 'n':
+      output.append(0x0A)
+    elif escape == 't':
+      output.append(0x09)
+    elif escape == '0':
+      output.append(0)
+    elif escape in {'\\', '"'}:
+      output.extend(escape.encode('utf-8'))
+    elif escape == 'x':
+      digits = body[index + 1 : index + 3]
+      if len(digits) != 2 or any(digit not in _HEX_DIGITS for digit in digits):
+        raise BootstrapError(f'invalid hex escape {digits!r}')
+      output.append(int(digits, 16))
+      index += 2
+    else:
+      raise BootstrapError(f'invalid escape \\{escape}')
+    index += 1
+  return bytes(output)
+
+
+def _tokens(source: str) -> list[tuple[str, object]]:
+  tokens: list[tuple[str, object]] = []
+  for number, line in enumerate(source.splitlines(), 1):
+    body = line.split('#', 1)[0].strip()
+    if not body:
+      continue
+    if body.startswith(':'):
+      name = body[1:].strip()
+      if not name or any(character not in _LABEL_CHARS for character in name):
+        raise BootstrapError(f'line {number}: invalid label {name!r}')
+      tokens.append(('label', name))
+      continue
+    parts = body.split()
+    index = 0
+    while index < len(parts):
+      token = parts[index]
+      if token in {'.ascii', '.zero', '.org'}:
+        if index + 1 >= len(parts):
+          raise BootstrapError(f'line {number}: {token} needs a value')
+        value = parts[index + 1]
+        if token == '.ascii':
+          tokens.append(('ascii', _ascii(value)))
+        elif token == '.zero':
+          count = _number(value)
+          if count < 0:
+            raise BootstrapError(f'line {number}: negative .zero')
+          tokens.append(('zero', count))
+        else:
+          tokens.append(('org', _number(value)))
+        index += 2
+        continue
+      if token in _DIRECTIVES:
+        if index + 1 >= len(parts):
+          raise BootstrapError(f'line {number}: {token} needs a value')
+        size = _DIRECTIVES[token]
+        tokens.append(('directive', (size, parts[index + 1])))
+        index += 2
+        continue
+      if token[:1] in {'!', '@', '+', '~'}:
+        name = token[1:]
+        if not name or any(character not in _LABEL_CHARS for character in name):
+          raise BootstrapError(f'line {number}: invalid reference {token!r}')
+        kinds = {
+          '!': 'relative',
+          '@': 'absolute64',
+          '+': 'absolute32',
+          '~': 'short',
+        }
+        tokens.append((kinds[token[0]], name))
+      else:
+        if len(token) != 2 or any(character not in _HEX_DIGITS for character in token):
+          raise BootstrapError(f'line {number}: invalid hex byte {token!r}')
+        tokens.append(('byte', int(token, 16)))
+      index += 1
+  return tokens
+
+
+def assemble_hex6(source: str) -> bytes:
+  '''Assemble hex6 text into raw bytes.'''
+  tokens = _tokens(source)
+  labels: dict[str, int] = {}
+  offset = 0
+  for kind, value in tokens:
+    if kind == 'label':
+      name = str(value)
+      if name in labels:
+        raise BootstrapError(f'duplicate label {name!r}')
+      labels[name] = offset
+    elif kind == 'byte':
+      offset += 1
+    elif kind == 'directive':
+      size, _ = value  # type: ignore[misc]
+      offset += int(size)
+    elif kind == 'ascii':
+      offset += len(value)  # type: ignore[arg-type]
+    elif kind == 'zero':
+      offset += int(str(value))
+    elif kind == 'org':
+      address = int(str(value))
+      if address < _IMAGE_BASE:
+        raise BootstrapError('.org below image base')
+      if address - _IMAGE_BASE < offset:
+        raise BootstrapError('.org moves backwards')
+      offset = address - _IMAGE_BASE
+    elif kind in {'relative', 'absolute32'}:
+      offset += 4
+    elif kind == 'absolute64':
+      offset += 8
+    else:
+      offset += 1
+
+  output = bytearray()
+  for kind, value in tokens:
+    if kind == 'label':
+      continue
+    if kind == 'byte':
+      output.append(int(str(value)))
+      continue
+    if kind == 'directive':
+      size, expression = value  # type: ignore[misc]
+      resolved = _expression(str(expression), labels)
+      width = int(size)
+      if not 0 <= resolved < (1 << (8 * width)):
+        raise BootstrapError(f'value out of range for {width}-byte field')
+      output.extend(resolved.to_bytes(width, 'little'))
+      continue
+    if kind == 'ascii':
+      output.extend(value)  # type: ignore[arg-type]
+      continue
+    if kind == 'zero':
+      output.extend(b'\x00' * int(str(value)))
+      continue
+    if kind == 'org':
+      target = int(str(value)) - _IMAGE_BASE
+      if target < len(output):
+        raise BootstrapError('.org moves backwards')
+      output.extend(b'\x00' * (target - len(output)))
+      continue
+    name = str(value)
+    if name not in labels:
+      raise BootstrapError(f'undefined label {name!r}')
+    target = labels[name]
+    if kind == 'relative':
+      output.extend(struct.pack('<i', target - (len(output) + 4)))
+    elif kind == 'absolute32':
+      output.extend(struct.pack('<I', _IMAGE_BASE + target))
+    elif kind == 'absolute64':
+      output.extend(struct.pack('<Q', _IMAGE_BASE + target))
+    else:
+      displacement = target - (len(output) + 1)
+      if not -128 <= displacement <= 127:
+        raise BootstrapError(f'short jump out of range: {displacement}')
+      output.append(displacement & 0xFF)
+  return bytes(output)

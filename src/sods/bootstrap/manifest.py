@@ -12,6 +12,7 @@ from sods.bootstrap.hex2 import assemble_hex2
 from sods.bootstrap.hex3 import assemble_hex3
 from sods.bootstrap.hex4 import assemble_hex4
 from sods.bootstrap.hex5 import assemble_hex5
+from sods.bootstrap.hex6 import assemble_hex6
 from sods.core.hashing import Hash, sha256
 from sods.core.values import record
 
@@ -97,7 +98,7 @@ def load_seed(directory: Path) -> BootstrapSeed:
     except ValueError as error:
       raise BootstrapError(f'{name}: invalid sha256: {error}') from error
     format_name = item.get('format', 'hex0')
-    if format_name not in {'hex0', 'hex1', 'hex2', 'hex3', 'hex4', 'hex5'}:
+    if format_name not in {'hex0', 'hex1', 'hex2', 'hex3', 'hex4', 'hex5', 'hex6'}:
       raise BootstrapError(f'{name}: unsupported assembler format {format_name!r}')
     source_path = _safe_child(directory, str(source_file))
     try:
@@ -132,6 +133,8 @@ def assemble_artifact(artifact: BootstrapArtifact) -> bytes:
     return assemble_hex4(artifact.source)
   if artifact.format == 'hex5':
     return assemble_hex5(artifact.source)
+  if artifact.format == 'hex6':
+    return assemble_hex6(artifact.source)
   raise BootstrapError(
     f'{artifact.name}: unsupported assembler format {artifact.format!r}'
   )
