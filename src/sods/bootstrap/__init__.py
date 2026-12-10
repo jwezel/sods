@@ -73,6 +73,12 @@ from sods.bootstrap.assembler10 import (
   HEX10_ASSEMBLER_HEX9,
   HEX10_ASSEMBLER_SHA256,
 )
+from sods.bootstrap.compiler12 import (
+  HEX12_COMPILER_ARTIFACT,
+  HEX12_COMPILER_BINARY,
+  HEX12_COMPILER_HEX11,
+  HEX12_COMPILER_SHA256,
+)
 from sods.bootstrap.assembler11 import (
   HEX11_ASSEMBLER_ARTIFACT,
   HEX11_ASSEMBLER_BINARY,
@@ -176,6 +182,13 @@ from sods.bootstrap.stage11 import (
   STAGE11_SOURCE,
   stage11_binary,
 )
+from sods.bootstrap.stage12 import (
+  PROGRAM_SOURCE as STAGE12_PROGRAM_SOURCE,
+  STAGE12_ARTIFACT,
+  STAGE12_BINARY,
+  STAGE12_SHA256,
+  STAGE12_SOURCE,
+)
 
 SEED = BootstrapSeed(
   1,
@@ -204,6 +217,8 @@ SEED = BootstrapSeed(
     HEX11_ASSEMBLER_ARTIFACT,
     HEX11_LINKER_ARTIFACT,
     STAGE11_ARTIFACT,
+    HEX12_COMPILER_ARTIFACT,
+    STAGE12_ARTIFACT,
   ),
 )
 
@@ -261,6 +276,10 @@ __all__ = [
   'HEX11_LINKER_BINARY',
   'HEX11_LINKER_HEX10',
   'HEX11_LINKER_SHA256',
+  'HEX12_COMPILER_ARTIFACT',
+  'HEX12_COMPILER_BINARY',
+  'HEX12_COMPILER_HEX11',
+  'HEX12_COMPILER_SHA256',
   'SEED',
   'STAGE0_ARTIFACT',
   'STAGE1_ARTIFACT',
@@ -307,6 +326,11 @@ __all__ = [
   'STAGE11_BINARY',
   'STAGE11_SHA256',
   'STAGE11_SOURCE',
+  'STAGE12_ARTIFACT',
+  'STAGE12_BINARY',
+  'STAGE12_PROGRAM_SOURCE',
+  'STAGE12_SHA256',
+  'STAGE12_SOURCE',
   'assemble_artifact',
   'assemble_hex0',
   'assemble_hex1',

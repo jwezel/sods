@@ -45,6 +45,9 @@ from sods.bootstrap import (
   HEX11_LINKER_BINARY,
   HEX11_LINKER_HEX10,
   HEX11_LINKER_SHA256,
+  HEX12_COMPILER_BINARY,
+  HEX12_COMPILER_HEX11,
+  HEX12_COMPILER_SHA256,
   SEED,
   STAGE2_SHA256,
   STAGE2_SOURCE,
@@ -66,6 +69,8 @@ from sods.bootstrap import (
   STAGE10_SOURCE,
   STAGE11_SHA256,
   STAGE11_SOURCE,
+  STAGE12_SHA256,
+  STAGE12_SOURCE,
   stage0_binary,
   stage1_binary,
   verify_seed,
@@ -282,6 +287,29 @@ def add_bootstrap_parser(
   stage11.add_argument('--output', required=True, metavar='FILE')
   stage11.add_argument('--run', action='store_true')
 
+  hex12_compiler = commands.add_parser(
+    'hex12-compiler', help='build the hex12 compiler with the hex11 assembler'
+  )
+  hex12_compiler.add_argument('--output', required=True, metavar='FILE')
+
+  hex12 = commands.add_parser(
+    'hex12', help='compile a hex12 language source to hex11 text'
+  )
+  hex12.add_argument('--source', required=True, metavar='FILE')
+  hex12.add_argument('--output', required=True, metavar='FILE')
+
+  compile_command = commands.add_parser(
+    'compile', help='compile a hex12 language source to an executable'
+  )
+  compile_command.add_argument('--source', required=True, metavar='FILE')
+  compile_command.add_argument('--output', required=True, metavar='FILE')
+
+  stage12 = commands.add_parser(
+    'stage12', help='build and optionally run the compiler-produced stage12'
+  )
+  stage12.add_argument('--output', required=True, metavar='FILE')
+  stage12.add_argument('--run', action='store_true')
+
   hex1 = commands.add_parser(
     'hex1', help='assemble a hex1 source with the seed assembler'
   )
@@ -380,6 +408,14 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _link(arguments)
     if arguments.bootstrap_command == 'stage11':
       return _stage11(arguments)
+    if arguments.bootstrap_command == 'hex12-compiler':
+      return _hex12_compiler(arguments)
+    if arguments.bootstrap_command == 'hex12':
+      return _hex12(arguments)
+    if arguments.bootstrap_command == 'compile':
+      return _compile(arguments)
+    if arguments.bootstrap_command == 'stage12':
+      return _stage12(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -1083,4 +1119,74 @@ def _stage11(arguments: argparse.Namespace) -> int:
       f'status {completed.returncode}, output {completed.stdout!r}'
     )
   print('stage11 output hex11')
+  return 0
+
+
+def _hex12_compiler_binary() -> bytes:
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX12_COMPILER_HEX11.encode())
+  if binary != HEX12_COMPILER_BINARY:
+    raise SodsError('hex12 compiler built by hex11 does not match the seed')
+  if sha256(binary) != HEX12_COMPILER_SHA256:
+    raise SodsError('hex12 compiler hash mismatch')
+  return binary
+
+
+def _hex12_compiler(arguments: argparse.Namespace) -> int:
+  binary = _hex12_compiler_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex12-compiler {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _hex12(arguments: argparse.Namespace) -> int:
+  compiler = _hex12_compiler_binary()
+  source = Path(arguments.source).read_bytes()
+  output_bytes = _run_tool(compiler, source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  print(f'hex12 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _compile(arguments: argparse.Namespace) -> int:
+  compiler = _hex12_compiler_binary()
+  assembler = _hex11_assembler_binary()
+  source = Path(arguments.source).read_bytes()
+  hex_source = _run_tool(compiler, source)
+  output_bytes = _run_tool(assembler, hex_source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  output.chmod(0o755)
+  print(f'compile {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _stage12(arguments: argparse.Namespace) -> int:
+  assembler = _hex11_assembler_binary()
+  binary = _run_tool(assembler, STAGE12_SOURCE.encode())
+  if sha256(binary) != STAGE12_SHA256:
+    raise SodsError('stage12 built by hex11 does not match the seed')
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'stage12 {output} {sha256(binary).base32()}')
+  if not arguments.run:
+    return 0
+  machine = platform.machine().lower()
+  if sys.platform != 'linux' or machine not in {'x86_64', 'amd64'}:
+    print('stage12: --run skipped; it needs Linux x86-64')
+    return 0
+  completed = subprocess.run([str(output)], capture_output=True, check=False)
+  if completed.returncode != 0 or completed.stdout != b'hex12\n':
+    raise SodsError(
+      'stage12 did not print hex12 and exit 0: '
+      f'status {completed.returncode}, output {completed.stdout!r}'
+    )
+  print('stage12 output hex12')
   return 0
