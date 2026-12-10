@@ -77,6 +77,9 @@ from sods.bootstrap import (
   HEX21_COMPILER_BINARY,
   HEX21_COMPILER_HEX11,
   HEX21_COMPILER_SHA256,
+  HEX22_COMPILER_BINARY,
+  HEX22_COMPILER_HEX11,
+  HEX22_COMPILER_SHA256,
   SEED,
   STAGE1_BINARY,
   STAGE1_SHA256,
@@ -151,6 +154,10 @@ from sods.bootstrap import (
   STAGE21_PROGRAM_SOURCE,
   STAGE21_SHA256,
   STAGE21_SOURCE,
+  STAGE22_BINARY,
+  STAGE22_PROGRAM_SOURCE,
+  STAGE22_SHA256,
+  STAGE22_SOURCE,
   BootstrapError,
   assemble_hex0,
   assemble_hex1,
@@ -1501,6 +1508,101 @@ def test_hex21_stage21_runs(tmp_path: Path) -> None:
   assert run.stdout == b'hex21\n'
 
 
+def test_hex11_builds_the_hex22_compiler() -> None:
+  compiler = _run_binary(HEX11_ASSEMBLER_BINARY, HEX22_COMPILER_HEX11.encode())
+  assert compiler == HEX22_COMPILER_BINARY
+  assert sha256(compiler) == HEX22_COMPILER_SHA256
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex22_compiler_matches_stage22(tmp_path: Path) -> None:
+  hex_source = _run_binary(HEX22_COMPILER_BINARY, STAGE22_PROGRAM_SOURCE.encode())
+  assert hex_source == STAGE22_SOURCE.encode()
+  binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+  assert binary == STAGE22_BINARY
+  stage = tmp_path / 'stage22'
+  stage.write_bytes(binary)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex22\n'
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex22_function_pointers(tmp_path: Path) -> None:
+  programs = (
+    (
+      b'fn f_h(v) -> int { return 104 + v; }\n'
+      b'let p = f_h;\nputchar p(0);\nputchar 10;\n',
+      b'h\n',
+    ),
+    (
+      b'fn f_h(v) -> int { return 104 + v; }\n'
+      b'fn apply(f: fnptr, v: int) -> int { return f(v); }\n'
+      b'let p = f_h;\nputchar apply(p, 0);\n'
+      b'if (p == f_h) { putchar 33; }\nputchar 10;\n',
+      b'h!\n',
+    ),
+    (
+      b'struct S { f: fnptr; n: int; }\n'
+      b'fn f_h(v) -> int { return 104 + v; }\n'
+      b'let s = S { f: 0, n: 7 };\ns.f = f_h;\nlet q = s.f;\n'
+      b'putchar q(s.n - 7);\nputchar 10;\n',
+      b'h\n',
+    ),
+    (
+      b'fn get() -> fnptr { return later; }\n'
+      b'fn later(v) -> int { return 65 + v; }\n'
+      b'let p = get();\nputchar p(0);\nputchar 10;\n',
+      b'A\n',
+    ),
+  )
+  for index, (program, expected) in enumerate(programs):
+    hex_source = _run_binary(HEX22_COMPILER_BINARY, program)
+    binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+    stage = tmp_path / f'fnptr-{index}'
+    stage.write_bytes(binary)
+    stage.chmod(0o755)
+    run = subprocess.run([str(stage)], capture_output=True, check=False)
+    assert run.returncode == 0
+    assert run.stdout == expected
+  errors = (
+    (b'let x = 5;\nx(1);\n', b'called value is not a function pointer'),
+    (
+      b'fn f(v) -> int { return v; }\nlet p = f;\nlet x = p + 1;\n',
+      b'cannot use function pointers in arithmetic',
+    ),
+    (
+      b'fn f(v) -> int { return v; }\nlet y = 5;\ny = f;\n',
+      b'type mismatch',
+    ),
+    (
+      b'fn f(v) -> int { return v; }\nlet p = f;\nputchar p[0];\n',
+      b'cannot index a function pointer',
+    ),
+  )
+  with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / 'compiler'
+    path.write_bytes(HEX22_COMPILER_BINARY)
+    path.chmod(0o755)
+    for program, message in errors:
+      failed = subprocess.run(
+        [str(path)], input=program, capture_output=True, check=False
+      )
+      assert failed.returncode != 0
+      assert message in failed.stderr
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex22_stage22_runs(tmp_path: Path) -> None:
+  stage = tmp_path / 'stage22'
+  stage.write_bytes(STAGE22_BINARY)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex22\n'
+
+
 @pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
 def test_stage1_runs_and_prints(tmp_path: Path) -> None:
   path = tmp_path / 'stage1'
@@ -1612,7 +1714,11 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
   assert (directory / 'hex21-compiler').exists()
   assert (directory / 'stage21.hex11').exists()
   assert (directory / 'hex21-stage21').exists()
-  assert len(written) == 89
+  assert (directory / 'hex22-compiler.hex11').exists()
+  assert (directory / 'hex22-compiler').exists()
+  assert (directory / 'stage22.hex11').exists()
+  assert (directory / 'hex22-stage22').exists()
+  assert len(written) == 93
   artifacts = verify_seed(directory)
   assert [artifact.name for artifact in artifacts] == [
     'hex0-exit42',
@@ -1659,6 +1765,8 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
     'hex20-stage20',
     'hex21-compiler',
     'hex21-stage21',
+    'hex22-compiler',
+    'hex22-stage22',
   ]
 
   binary = directory / 'hex0-exit42'
@@ -1730,12 +1838,14 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert 'hex20-stage20' in listing
   assert 'hex21-compiler' in listing
   assert 'hex21-stage21' in listing
+  assert 'hex22-compiler' in listing
+  assert 'hex22-stage22' in listing
 
   seed_dir = tmp_path / 'seed'
   assert main(['bootstrap', 'seed', '--output', str(seed_dir)]) == 0
   assert (seed_dir / 'seed.json').exists()
   assert main(['bootstrap', 'verify', '--seed', str(seed_dir)]) == 0
-  assert 'verified 44 artifact(s)' in capsys.readouterr().out
+  assert 'verified 46 artifact(s)' in capsys.readouterr().out
 
   output = tmp_path / 'stage0'
   assert main(['bootstrap', 'stage0', '--output', str(output)]) == 0
@@ -2329,6 +2439,41 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     == 0
   )
   assert 'stage21 output hex21' in capsys.readouterr().out
+
+  hex22_compiler = tmp_path / 'hex22-compiler'
+  assert main(['bootstrap', 'hex22-compiler', '--output', str(hex22_compiler)]) == 0
+  assert hex22_compiler.read_bytes() == HEX22_COMPILER_BINARY
+  stage22_program = tmp_path / 'stage22.sods'
+  stage22_program.write_text(STAGE22_PROGRAM_SOURCE, encoding='utf-8')
+  stage22_source = tmp_path / 'stage22.hex11'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'hex22',
+        '--source',
+        str(stage22_program),
+        '--output',
+        str(stage22_source),
+      ]
+    )
+    == 0
+  )
+  assert stage22_source.read_text(encoding='utf-8') == STAGE22_SOURCE
+  stage22 = tmp_path / 'stage22'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'stage22',
+        '--output',
+        str(stage22),
+        '--run',
+      ]
+    )
+    == 0
+  )
+  assert 'stage22 output hex22' in capsys.readouterr().out
   if X86_64_LINUX:
     assert main(['bootstrap', 'stage0', '--output', str(output), '--run']) == 0
     assert 'stage0 exit 42' in capsys.readouterr().out
