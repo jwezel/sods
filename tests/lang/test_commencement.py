@@ -9,6 +9,7 @@ from sods.pkgs.commencement import (
   gcc_4_9,
   gcc_5,
   gcc_7,
+  gcc_10,
   gnu_make,
 )
 from sods.pkgs.package import Package
@@ -121,3 +122,22 @@ def test_gcc_7_is_built_with_gcc_5() -> None:
   assert 'install-gcc install-target-libgcc' in scripts
   assert 'static-libstdc++' in scripts
   assert '7.5.0' in scripts
+
+
+def test_gcc_10_is_built_with_gcc_7() -> None:
+  assert gcc_10.builder is bootstrap_binaries
+  assert gcc_10.impure_host_toolchain is False
+  assert gcc_10.source is not None
+  assert (
+    gcc_10.source.sha256.base32()
+    == '1h87lcfaga0ydsf4pkhwlnjr8mky5ix8npbv6iy3jvzlzm1ra415'
+  )
+  assert [source.name for source in gcc_10.sources] == ['gmp', 'mpfr', 'mpc']
+  assert gcc_7 in gcc_10.inputs
+  assert gcc_5 in gcc_10.inputs
+  assert gnu_make in gcc_10.inputs
+  scripts = _scripts(gcc_10)
+  assert 'all-gcc all-target-libgcc' in scripts
+  assert 'install-gcc install-target-libgcc' in scripts
+  assert 'static-libstdc++' in scripts
+  assert '10.5.0' in scripts

@@ -186,16 +186,17 @@ _GCC_PREREQUISITES = (
 def _gcc_phases(
   version: str = '4.9.4',
   gcc5: bool = False,
+  cc_source: str = 'gcc',
   cxx_source: str = 'bootstrap-gcc',
   languages: str = 'c',
 ) -> Phases:
   configure_prefix = ''
   if gcc5:
-    if cxx_source not in {'gcc', 'bootstrap-gcc'}:
-      raise ValueError(f'unknown C++ source: {cxx_source}')
+    if not cc_source or not cxx_source:
+      raise ValueError('gcc needs C and C++ source names')
     configure_prefix = (
       'gcc_cc=$(printf \'%s\\n\' "$SODS_INPUTS" | '
-      "sed -n 's/^gcc=//p')\n"
+      f"sed -n 's/^{cc_source}=//p')\n"
       f'gcc_cxx=$(printf \'%s\\n\' "$SODS_INPUTS" | '
       f"sed -n 's/^{cxx_source}=//p')\n"
       'if [ -z "$gcc_cc" ] || [ -z "$gcc_cxx" ]; then\n'
@@ -217,7 +218,7 @@ def _gcc_phases(
     build = 'make -j16'
     install = 'make install'
   post_configure = ''
-  if gcc5 and cxx_source == 'gcc':
+  if gcc5 and cxx_source.startswith('gcc-'):
     post_configure = "\nsed -i 's/-static-libstdc++ -static-libgcc//g' Makefile"
   check = (
     'mkdir -p "$NIX_BUILD_TOP/check"\n'
@@ -420,9 +421,63 @@ gcc_7 = Package(
     build_utils,
     gnu_make,
   ),
-  phases=_gcc_phases('7.5.0', gcc5=True, cxx_source='gcc', languages='c'),
+  phases=_gcc_phases('7.5.0', gcc5=True, cc_source='gcc-5.5.0', cxx_source='gcc-5.5.0'),
   synopsis='GCC 7.5 built with gcc-5',
   description='Third compiler in the gcc → Python chain.',
+)
+
+
+_GCC10_SOURCE = origin(
+  name='gcc-10.5.0.tar.xz',
+  url='https://ftp.gnu.org/gnu/gcc/gcc-10.5.0/gcc-10.5.0.tar.xz',
+  sha256='1h87lcfaga0ydsf4pkhwlnjr8mky5ix8npbv6iy3jvzlzm1ra415',
+)
+
+_GCC10_PREREQUISITES = (
+  origin(
+    name='gmp',
+    url='https://gcc.gnu.org/pub/gcc/infrastructure/gmp-6.1.0.tar.bz2',
+    sha256='1s3kddydvngqrpc6i1vbz39raya2jdcl042wi0ksbszgjjllk129',
+  ),
+  origin(
+    name='mpfr',
+    url='https://gcc.gnu.org/pub/gcc/infrastructure/mpfr-3.1.6.tar.bz2',
+    sha256='0s20x7h7n24rr21ng2a1ix7bpfr5cxxhgj3q1s19xdxbh0nlnkyg',
+  ),
+  origin(
+    name='mpc',
+    url='https://gcc.gnu.org/pub/gcc/infrastructure/mpc-1.0.3.tar.gz',
+    sha256='1hzci2zrrd7v3g1jk35qindq05hbl0bhjcyyisq9z209xb3fqzb1',
+  ),
+)
+
+
+gcc_10 = Package(
+  name='gcc',
+  version='10.5.0',
+  source=_GCC10_SOURCE,
+  sources=_GCC10_PREREQUISITES,
+  build_system=trivial_build_system,
+  builder=bootstrap_binaries,
+  inputs=(
+    bootstrap_binaries,
+    bootstrap_binutils,
+    gcc_7,
+    gcc_5,
+    bootstrap_sysroot,
+    bootstrap_glibc,
+    bootstrap_linux_headers,
+    build_utils,
+    gnu_make,
+  ),
+  phases=_gcc_phases(
+    '10.5.0',
+    gcc5=True,
+    cc_source='gcc-7.5.0',
+    cxx_source='gcc-5.5.0',
+  ),
+  synopsis='GCC 10.5 built with gcc-7',
+  description='Fourth compiler in the gcc → Python chain.',
 )
 
 
@@ -432,5 +487,6 @@ __all__ = [
   'gcc_4_9',
   'gcc_5',
   'gcc_7',
+  'gcc_10',
   'gnu_make',
 ]

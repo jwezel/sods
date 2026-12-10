@@ -853,6 +853,10 @@ static `libstdc++.a` is incomplete in this bootstrap, so gcc-7 strips
 `-static-libstdc++` from the generated Makefile and links the host tools
 against the shared libstdc++.
 
+GCC 10.5.0 is built with gcc-7 as the C compiler and g++ 5.5 as the C++
+host compiler.  It uses the same dynamic-libstdc++ workaround and builds
+only `all-gcc` and `all-target-libgcc`.
+
 The former hex0…hex52 ladder has been removed; it is preserved at the
 `hex-ladder-final` tag.
 
@@ -1026,10 +1030,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
 - Guix bootstrap seed manifest/verifier, the pure bootstrap packages
   (`bootstrap-binaries`, binutils, glibc, and GCC 4.8.2), GNU Make 4.4.1,
-  GCC 4.9.4, GCC 5.5.0, and GCC 7.5.0
+  GCC 4.9.4, GCC 5.5.0, GCC 7.5.0, and GCC 10.5.0
 
-358 tests pass, 16 network tests pass when selected, basedpyright reports 0
+359 tests pass, 16 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the gcc-10 → … → Python
+Deferred: the remaining M4 package-fidelity gaps, the gcc-12 → … → Python
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.

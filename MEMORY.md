@@ -337,9 +337,14 @@ topic; append rather than rewrite.
   static `libstdc++.a` is incomplete (only compatibility objects), so gcc-7
   strips `-static-libstdc++` from the generated Makefile and links the host
   tools dynamically against gcc-5's shared libstdc++.
+- `SODS_INPUTS` carries both `name=path` and `store_name=path` lines.  The
+  store-name lines let gcc-10 name gcc-7 and gcc-5 separately even though
+  both packages are called `gcc`.
+- GCC 10.5.0 is built with gcc-7 (C) and g++ 5.5 (C++), the same dynamic
+  libstdc++ workaround, and only `all-gcc`/`all-target-libgcc`.
 - The hex0…hex52 ladder was removed after the Guix seed replaced it; the last
-  ladder commit is the `hex-ladder-final` tag.  The next chain is gcc-10 →
-  gcc-12 → modern binutils/glibc/make/userland → Python.
+  ladder commit is the `hex-ladder-final` tag.  The next chain is gcc-12 →
+  modern binutils/glibc/make/userland → Python.
 
 ## Importers
 

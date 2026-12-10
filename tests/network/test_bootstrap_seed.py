@@ -15,7 +15,7 @@ from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan, ensure_origin
 from sods.pkgs.bootstrap import BOOTSTRAP_PACKAGES
-from sods.pkgs.commencement import gcc_4_9, gcc_5, gcc_7, gnu_make
+from sods.pkgs.commencement import gcc_4_9, gcc_5, gcc_7, gcc_10, gnu_make
 from sods.store.store import LocalStore
 
 pytestmark = pytest.mark.network
@@ -150,3 +150,24 @@ def test_seed_builds_gcc_and_compiles_hello(tmp_path: Path) -> None:
       [str(gcc7), '--version'], capture_output=True, check=False
     )
     assert b'7.5.0' in version75.stdout
+
+    gcc10_result = engine.build(plan.derivation(gcc_10))
+    gcc10 = Path(gcc10_result.outputs['out'].path) / 'bin' / 'gcc'
+    source105 = tmp_path / 'hello105.c'
+    source105.write_text(
+      '#include <stdio.h>\n' 'int main(void) { puts("gcc105"); return 0; }\n'
+    )
+    binary105 = tmp_path / 'hello105'
+    compiled105 = subprocess.run(
+      [str(gcc10), str(source105), '-o', str(binary105)],
+      capture_output=True,
+      check=False,
+    )
+    assert compiled105.returncode == 0, compiled105.stderr.decode('utf-8', 'replace')
+    run105 = subprocess.run([str(binary105)], capture_output=True, check=False)
+    assert run105.returncode == 0
+    assert run105.stdout == b'gcc105\n'
+    version105 = subprocess.run(
+      [str(gcc10), '--version'], capture_output=True, check=False
+    )
+    assert b'10.5.0' in version105.stdout

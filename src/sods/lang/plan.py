@@ -250,15 +250,14 @@ class PackagePlan:
       if path_entries and 'PATH' not in environment:
         environment['PATH'] = Text(':'.join(path_entries), frozenset(path_context))
       if input_paths:
+        input_lines: list[str] = []
+        for dependency, paths in input_paths.items():
+          output = paths['out'].path
+          input_lines.append(f'{dependency.name}={output}')
+          input_lines.append(f'{dependency.store_name}={output}')
         environment.setdefault(
           'SODS_INPUTS',
-          Text(
-            '\n'.join(
-              f'{dependency.name}={paths["out"].path}'
-              for dependency, paths in input_paths.items()
-            ),
-            frozenset(path_context),
-          ),
+          Text('\n'.join(input_lines), frozenset(path_context)),
         )
       if source is not None:
         environment['src'] = Text(str(source), frozenset({source}))
