@@ -22,6 +22,7 @@ from sods.pkgs.commencement import (
   gcc_10,
   gcc_12,
   gnu_make,
+  python_3_11,
 )
 from sods.store.store import LocalStore
 
@@ -199,3 +200,13 @@ def test_seed_builds_gcc_and_compiles_hello(tmp_path: Path) -> None:
       [str(gcc12), '--version'], capture_output=True, check=False
     )
     assert b'12.5.0' in version125.stdout
+
+    python_result = engine.build(plan.derivation(python_3_11))
+    python = Path(python_result.outputs['out'].path) / 'bin' / 'python3'
+    ran = subprocess.run(
+      [str(python), '-c', 'print("python works", 2 + 2)'],
+      capture_output=True,
+      check=False,
+    )
+    assert ran.returncode == 0, ran.stderr.decode('utf-8', 'replace')
+    assert ran.stdout == b'python works 4\n'

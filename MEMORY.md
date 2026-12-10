@@ -344,9 +344,14 @@ topic; append rather than rewrite.
   libstdc++ workaround, and only `all-gcc`/`all-target-libgcc`.
 - GCC 12.5.0 is built with gcc-10 (C) and g++ 5.5 (C++), the same dynamic
   libstdc++ workaround, and only `all-gcc`/`all-target-libgcc`.
+- Python 3.11.9 is built with gcc-12, `--with-ensurepip=no`, and
+  `--disable-test-modules`.  The bootstrap glibc tarball lacks
+  `libpthread_nonshared.a`; the glibc package creates an empty archive so the
+  `libpthread.so` linker script resolves.  Python builds without zlib, SSL,
+  and the other optional external modules.
 - The hex0…hex52 ladder was removed after the Guix seed replaced it; the last
-  ladder commit is the `hex-ladder-final` tag.  The next target is Python 3
-  built with gcc-12.
+  ladder commit is the `hex-ladder-final` tag.  The next target is replacing
+  the one impure seed extraction with the seeded `tar`/`xz`.
 
 ## Importers
 

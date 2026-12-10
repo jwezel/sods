@@ -84,7 +84,7 @@ bootstrap_glibc = Package(
   source=_source('bootstrap-glibc').origin(),
   build_system=trivial_build_system,
   builder=bootstrap_binaries,
-  inputs=(bootstrap_binaries,),
+  inputs=(bootstrap_binaries, bootstrap_binutils),
   phases=_phases(
     Phase('install', (Shell(_INSTALL_SCRIPT),)),
     Phase(
@@ -95,6 +95,18 @@ bootstrap_glibc = Package(
     sed -i -E "s#/[^ ]+/lib/(libc|libh|libm|libpthread|ld)#$out/lib/\1#g" "$script"
   fi
 done''')),
+      ),
+    ),
+    Phase(
+      'libpthread-nonshared',
+      (
+        Shell(
+          Text(
+            'if [ ! -e "$out/lib/libpthread_nonshared.a" ]; then\n'
+            '  ar rc "$out/lib/libpthread_nonshared.a"\n'
+            'fi'
+          )
+        ),
       ),
     ),
     Phase(

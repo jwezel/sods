@@ -535,6 +535,72 @@ gcc_12 = Package(
 )
 
 
+_PYTHON_SOURCE = origin(
+  name='Python-3.11.9.tar.xz',
+  url='https://www.python.org/ftp/python/3.11.9/Python-3.11.9.tar.xz',
+  sha256='11svljymlyx5rmcxmjvak0g3s2inv43491kc2a8hclgw4djqj7lv',
+)
+
+
+def _python_phases() -> Phases:
+  return Phases.of(
+    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+    Phase(
+      'configure',
+      (
+        Shell(
+          Text(r'''gcc12=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^gcc-12.5.0=//p')
+if [ -z "$gcc12" ]; then
+  echo "python needs gcc-12" >&2
+  exit 1
+fi
+export CC="$gcc12/bin/gcc"
+export CFLAGS='-O2'
+./configure --prefix="$out" --with-ensurepip=no --disable-test-modules''')
+        ),
+      ),
+    ),
+    Phase('build', (Shell(Text('make -j16')),)),
+    Phase('install', (Shell(Text('make install')),)),
+    Phase(
+      'check',
+      (
+        Shell(
+          Text(
+            "\"$out/bin/python3\" -c 'print(2+2)' | grep -q '^4$'\n"
+            '"$out/bin/python3" -c \'import sys, math, struct; '
+            'assert sys.version_info[:2] == (3, 11); '
+            'assert math.sqrt(16) == 4; '
+            'assert struct.calcsize("P") == 8\''
+          )
+        ),
+      ),
+    ),
+  )
+
+
+python_3_11 = Package(
+  name='python',
+  version='3.11.9',
+  source=_PYTHON_SOURCE,
+  build_system=trivial_build_system,
+  builder=bootstrap_binaries,
+  inputs=(
+    bootstrap_binaries,
+    bootstrap_binutils,
+    gcc_12,
+    bootstrap_sysroot,
+    bootstrap_glibc,
+    bootstrap_linux_headers,
+    build_utils,
+    gnu_make,
+  ),
+  phases=_python_phases(),
+  synopsis='Python 3.11 built with gcc-12',
+  description='Python interpreter built from source on the bootstrap chain.',
+)
+
+
 __all__ = [
   'bootstrap_sysroot',
   'build_utils',
@@ -544,4 +610,5 @@ __all__ = [
   'gcc_10',
   'gcc_12',
   'gnu_make',
+  'python_3_11',
 ]

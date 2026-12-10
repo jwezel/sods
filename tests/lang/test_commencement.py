@@ -12,6 +12,7 @@ from sods.pkgs.commencement import (
   gcc_10,
   gcc_12,
   gnu_make,
+  python_3_11,
 )
 from sods.pkgs.package import Package
 from sods.pkgs.phases import Shell
@@ -161,3 +162,19 @@ def test_gcc_12_is_built_with_gcc_10() -> None:
   assert 'install-gcc install-target-libgcc' in scripts
   assert 'static-libstdc++' in scripts
   assert '12.5.0' in scripts
+
+
+def test_python_is_built_with_gcc_12() -> None:
+  assert python_3_11.builder is bootstrap_binaries
+  assert python_3_11.impure_host_toolchain is False
+  assert python_3_11.source is not None
+  assert (
+    python_3_11.source.sha256.base32()
+    == '11svljymlyx5rmcxmjvak0g3s2inv43491kc2a8hclgw4djqj7lv'
+  )
+  assert gcc_12 in python_3_11.inputs
+  assert gnu_make in python_3_11.inputs
+  scripts = _scripts(python_3_11)
+  assert '--with-ensurepip=no' in scripts
+  assert '--disable-test-modules' in scripts
+  assert 'python3' in scripts

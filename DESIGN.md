@@ -860,6 +860,11 @@ only `all-gcc` and `all-target-libgcc`.
 GCC 12.5.0 is built with gcc-10 as the C compiler and g++ 5.5 as the C++
 host compiler, using the same dynamic-libstdc++ and target-only setup.
 
+Python 3.11.9 is built with gcc-12, `--with-ensurepip=no`, and
+`--disable-test-modules`.  The bootstrap glibc tarball lacks
+`libpthread_nonshared.a`, so the glibc package now creates an empty archive
+that satisfies the `libpthread.so` linker script.
+
 The former hex0…hex52 ladder has been removed; it is preserved at the
 `hex-ladder-final` tag.
 
@@ -1033,10 +1038,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
 - Guix bootstrap seed manifest/verifier, the pure bootstrap packages
   (`bootstrap-binaries`, binutils, glibc, and GCC 4.8.2), GNU Make 4.4.1,
-  GCC 4.9.4, GCC 5.5.0, GCC 7.5.0, GCC 10.5.0, and GCC 12.5.0
+  GCC 4.9.4, GCC 5.5.0, GCC 7.5.0, GCC 10.5.0, GCC 12.5.0, and Python 3.11
 
-360 tests pass, 16 network tests pass when selected, basedpyright reports 0
+361 tests pass, 16 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, Python
+Deferred: the remaining M4 package-fidelity gaps, the last seed impurity, a bootable image, and C4
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.
