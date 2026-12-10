@@ -815,7 +815,7 @@ source and checks both the source-derived and on-disk hashes.  `stage0` and
 `stage1` assemble the built-in sources, verify their hashes, write executables,
 and `--run` executes them.
 
-The seed currently carries fifty-two artifacts:
+The seed currently carries fifty-four artifacts:
 
 - **stage0** (`hex0-exit42`): a 132-byte x86-64 ELF that performs `exit(42)`.
   Its source is plain hex0 (hex pairs, whitespace, `#` comments).
@@ -973,6 +973,12 @@ The seed currently carries fifty-two artifacts:
   integer constants usable in functions and constant expressions.
 - **stage25** (`hex25-stage25`): the compiler's 5,204-byte image reading
   global constants to print `hex25\n`.
+- **hex26 compiler** (`hex26-compiler`): a 28,472-byte freestanding static ELF,
+  written in hex11 (from `tools/hex26_compiler.c`).  It adds top-level
+  ``global NAME = EXPR;`` mutable cells stored in the data section, readable
+  and assignable from functions, including pointer values via raw integers.
+- **stage26** (`hex26-stage26`): the compiler's 5,206-byte image using a
+  global position counter to print `hex26\n`.
 
 `assembler` writes the hex1 assembler binary; `hex1 --source` runs it.
 `hex2-assembler`/`hex2` build and run hex2 from hex1; `hex3-assembler`/`hex3`
@@ -983,21 +989,21 @@ from hex6; `hex8-assembler`/`hex8` build and run hex8 from hex7;
 `hex9-assembler`/`hex9` build and run hex9 from hex8; `hex10-assembler`/
 `hex10` build and run hex10 from hex9; `hex11-assembler`/`hex11` build and run
 hex11 from hex10; `linker` builds the object linker and `link --object` links
-objects; `hex12-compiler` through `hex25-compiler` build the successive front
-ends, `hex12`–`hex25` emit images, and `compile` uses the latest compiler;
-`stage2 --run` through `stage25 --run` build and run the stages.  Tests check
+objects; `hex12-compiler` through `hex26-compiler` build the successive front
+ends, `hex12`–`hex26` emit images, and `compile` uses the latest compiler;
+`stage2 --run` through `stage26 --run` build and run the stages.  Tests check
 binary-vs-Python agreement at each stage, compose a stage from an included
 file, exercise forward symbols and dot, link multiple objects, compile
 straight-line, control-flow, function/recursion, string/array, typed-pointer,
 struct/signature, nested-struct/array, allocator, scope, free-list,
 split/coalesce, pointer-equality, function-pointer, standard-library,
-formatted-output, constant, and include-composition programs, and run stage
-outputs.  This is the self-hosting chain: hex0 → hex1 → hex2 → hex3 → hex4 →
-hex5 → hex6 → hex7 → hex8 → hex9 → hex10 → hex11, with the binaries
-assembling the next stage.  The hex12–hex25 compilers are higher-level front
-ends; they are still host-built and their output goes through the hex11
-toolchain.  The remaining chain (hex26 → … → gcc/Python, dropping the host
-bridge) is future work.
+formatted-output, constant, include-composition, and global-state programs,
+and run stage outputs.  This is the self-hosting chain: hex0 → hex1 → hex2 →
+hex3 → hex4 → hex5 → hex6 → hex7 → hex8 → hex9 → hex10 → hex11, with the
+binaries assembling the next stage.  The hex12–hex26 compilers are
+higher-level front ends; they are still host-built and their output goes
+through the hex11 toolchain.  The remaining chain (hex27 → … → gcc/Python,
+dropping the host bridge) is future work.
 
 ---
 
@@ -1167,10 +1173,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods cache keygen` and signed local cache publishing
 - NAR export/import and `sods copy` for daemon-to-store transfer
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
-- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex25 compilers, and self-hosting assemblers
+- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex26 compilers, and self-hosting assemblers
 
-440 tests pass, 14 network tests pass when selected, basedpyright reports 0
+444 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the hex26 → gcc/Python
+Deferred: the remaining M4 package-fidelity gaps, the hex27 → gcc/Python
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.

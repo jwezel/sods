@@ -87,6 +87,9 @@ from sods.bootstrap import (
   HEX25_COMPILER_BINARY,
   HEX25_COMPILER_HEX11,
   HEX25_COMPILER_SHA256,
+  HEX26_COMPILER_BINARY,
+  HEX26_COMPILER_HEX11,
+  HEX26_COMPILER_SHA256,
   SEED,
   STAGE2_SHA256,
   STAGE2_SOURCE,
@@ -136,6 +139,8 @@ from sods.bootstrap import (
   STAGE24_SOURCE,
   STAGE25_SHA256,
   STAGE25_SOURCE,
+  STAGE26_SHA256,
+  STAGE26_SOURCE,
   stage0_binary,
   stage1_binary,
   verify_seed,
@@ -596,6 +601,23 @@ def add_bootstrap_parser(
   stage25.add_argument('--output', required=True, metavar='FILE')
   stage25.add_argument('--run', action='store_true')
 
+  hex26_compiler = commands.add_parser(
+    'hex26-compiler', help='build the hex26 compiler with the hex11 assembler'
+  )
+  hex26_compiler.add_argument('--output', required=True, metavar='FILE')
+
+  hex26 = commands.add_parser(
+    'hex26', help='compile a hex26 language source to hex11 text'
+  )
+  hex26.add_argument('--source', required=True, metavar='FILE')
+  hex26.add_argument('--output', required=True, metavar='FILE')
+
+  stage26 = commands.add_parser(
+    'stage26', help='build and optionally run the compiler-produced stage26'
+  )
+  stage26.add_argument('--output', required=True, metavar='FILE')
+  stage26.add_argument('--run', action='store_true')
+
   hex1 = commands.add_parser(
     'hex1', help='assemble a hex1 source with the seed assembler'
   )
@@ -780,6 +802,12 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _hex25(arguments)
     if arguments.bootstrap_command == 'stage25':
       return _stage25(arguments)
+    if arguments.bootstrap_command == 'hex26-compiler':
+      return _hex26_compiler(arguments)
+    if arguments.bootstrap_command == 'hex26':
+      return _hex26(arguments)
+    if arguments.bootstrap_command == 'stage26':
+      return _stage26(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -1517,7 +1545,7 @@ def _hex12(arguments: argparse.Namespace) -> int:
 
 
 def _compile(arguments: argparse.Namespace) -> int:
-  compiler = _hex25_compiler_binary()
+  compiler = _hex26_compiler_binary()
   assembler = _hex11_assembler_binary()
   source = Path(arguments.source).read_bytes()
   hex_source = _run_tool(compiler, source)
@@ -2281,4 +2309,60 @@ def _stage25(arguments: argparse.Namespace) -> int:
       f'status {completed.returncode}, output {completed.stdout!r}'
     )
   print('stage25 output hex25')
+  return 0
+
+
+def _hex26_compiler_binary() -> bytes:
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX26_COMPILER_HEX11.encode())
+  if binary != HEX26_COMPILER_BINARY:
+    raise SodsError('hex26 compiler built by hex11 does not match the seed')
+  if sha256(binary) != HEX26_COMPILER_SHA256:
+    raise SodsError('hex26 compiler hash mismatch')
+  return binary
+
+
+def _hex26_compiler(arguments: argparse.Namespace) -> int:
+  binary = _hex26_compiler_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex26-compiler {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _hex26(arguments: argparse.Namespace) -> int:
+  compiler = _hex26_compiler_binary()
+  source = Path(arguments.source).read_bytes()
+  output_bytes = _run_tool(compiler, source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  print(f'hex26 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _stage26(arguments: argparse.Namespace) -> int:
+  assembler = _hex11_assembler_binary()
+  binary = _run_tool(assembler, STAGE26_SOURCE.encode())
+  if sha256(binary) != STAGE26_SHA256:
+    raise SodsError('stage26 built by hex11 does not match the seed')
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'stage26 {output} {sha256(binary).base32()}')
+  if not arguments.run:
+    return 0
+  machine = platform.machine().lower()
+  if sys.platform != 'linux' or machine not in {'x86_64', 'amd64'}:
+    print('stage26: --run skipped; it needs Linux x86-64')
+    return 0
+  completed = subprocess.run([str(output)], capture_output=True, check=False)
+  if completed.returncode != 0 or completed.stdout != b'hex26\n':
+    raise SodsError(
+      'stage26 did not print hex26 and exit 0: '
+      f'status {completed.returncode}, output {completed.stdout!r}'
+    )
+  print('stage26 output hex26')
   return 0

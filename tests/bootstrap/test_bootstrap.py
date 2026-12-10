@@ -89,6 +89,9 @@ from sods.bootstrap import (
   HEX25_COMPILER_BINARY,
   HEX25_COMPILER_HEX11,
   HEX25_COMPILER_SHA256,
+  HEX26_COMPILER_BINARY,
+  HEX26_COMPILER_HEX11,
+  HEX26_COMPILER_SHA256,
   SEED,
   STAGE1_BINARY,
   STAGE1_SHA256,
@@ -179,6 +182,10 @@ from sods.bootstrap import (
   STAGE25_PROGRAM_SOURCE,
   STAGE25_SHA256,
   STAGE25_SOURCE,
+  STAGE26_BINARY,
+  STAGE26_PROGRAM_SOURCE,
+  STAGE26_SHA256,
+  STAGE26_SOURCE,
   BootstrapError,
   assemble_hex0,
   assemble_hex1,
@@ -1845,6 +1852,85 @@ def test_hex25_stage25_runs(tmp_path: Path) -> None:
   assert run.stdout == b'hex25\n'
 
 
+def test_hex11_builds_the_hex26_compiler() -> None:
+  compiler = _run_binary(HEX11_ASSEMBLER_BINARY, HEX26_COMPILER_HEX11.encode())
+  assert compiler == HEX26_COMPILER_BINARY
+  assert sha256(compiler) == HEX26_COMPILER_SHA256
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex26_compiler_matches_stage26(tmp_path: Path) -> None:
+  hex_source = _run_binary(HEX26_COMPILER_BINARY, STAGE26_PROGRAM_SOURCE.encode())
+  assert hex_source == STAGE26_SOURCE.encode()
+  binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+  assert binary == STAGE26_BINARY
+  stage = tmp_path / 'stage26'
+  stage.write_bytes(binary)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex26\n'
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex26_globals(tmp_path: Path) -> None:
+  programs = (
+    (
+      b'global counter = 0;\n'
+      b'fn bump() -> int { counter = counter + 1; return counter; }\n'
+      b'bump();\nbump();\nputchar 48 + counter;\n'
+      b'counter = 65;\nputchar counter;\nputchar 10;\n',
+      b'2A\n',
+    ),
+    (
+      b'global state = 0;\n'
+      b'fn set(p: ptr8) -> int { state = p; return 0; }\n'
+      b'let s = "hi";\nset(s);\nlet q = bytes(state);\n'
+      b'puts q;\nputchar 10;\n',
+      b'hi\n',
+    ),
+    (
+      b'global pos = 0;\nlet s = "loop";\n'
+      b'while (s[pos] != 0) { putchar s[pos]; pos = pos + 1; }\n'
+      b'putchar 10;\n',
+      b'loop\n',
+    ),
+  )
+  for index, (program, expected) in enumerate(programs):
+    hex_source = _run_binary(HEX26_COMPILER_BINARY, program)
+    binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+    stage = tmp_path / f'global-{index}'
+    stage.write_bytes(binary)
+    stage.chmod(0o755)
+    run = subprocess.run([str(stage)], capture_output=True, check=False)
+    assert run.returncode == 0
+    assert run.stdout == expected
+  errors = (
+    (b'global x = 1;\nglobal x = 2;\n', b'duplicate global'),
+    (b'const x = 1;\nglobal x = 2;\n', b'duplicate global'),
+  )
+  with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / 'compiler'
+    path.write_bytes(HEX26_COMPILER_BINARY)
+    path.chmod(0o755)
+    for program, message in errors:
+      failed = subprocess.run(
+        [str(path)], input=program, capture_output=True, check=False
+      )
+      assert failed.returncode != 0
+      assert message in failed.stderr
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex26_stage26_runs(tmp_path: Path) -> None:
+  stage = tmp_path / 'stage26'
+  stage.write_bytes(STAGE26_BINARY)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex26\n'
+
+
 @pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
 def test_stage1_runs_and_prints(tmp_path: Path) -> None:
   path = tmp_path / 'stage1'
@@ -1972,7 +2058,11 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
   assert (directory / 'hex25-compiler').exists()
   assert (directory / 'stage25.hex11').exists()
   assert (directory / 'hex25-stage25').exists()
-  assert len(written) == 105
+  assert (directory / 'hex26-compiler.hex11').exists()
+  assert (directory / 'hex26-compiler').exists()
+  assert (directory / 'stage26.hex11').exists()
+  assert (directory / 'hex26-stage26').exists()
+  assert len(written) == 109
   artifacts = verify_seed(directory)
   assert [artifact.name for artifact in artifacts] == [
     'hex0-exit42',
@@ -2027,6 +2117,8 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
     'hex24-stage24',
     'hex25-compiler',
     'hex25-stage25',
+    'hex26-compiler',
+    'hex26-stage26',
   ]
 
   binary = directory / 'hex0-exit42'
@@ -2106,12 +2198,14 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert 'hex24-stage24' in listing
   assert 'hex25-compiler' in listing
   assert 'hex25-stage25' in listing
+  assert 'hex26-compiler' in listing
+  assert 'hex26-stage26' in listing
 
   seed_dir = tmp_path / 'seed'
   assert main(['bootstrap', 'seed', '--output', str(seed_dir)]) == 0
   assert (seed_dir / 'seed.json').exists()
   assert main(['bootstrap', 'verify', '--seed', str(seed_dir)]) == 0
-  assert 'verified 52 artifact(s)' in capsys.readouterr().out
+  assert 'verified 54 artifact(s)' in capsys.readouterr().out
 
   output = tmp_path / 'stage0'
   assert main(['bootstrap', 'stage0', '--output', str(output)]) == 0
@@ -2845,6 +2939,41 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     == 0
   )
   assert 'stage25 output hex25' in capsys.readouterr().out
+
+  hex26_compiler = tmp_path / 'hex26-compiler'
+  assert main(['bootstrap', 'hex26-compiler', '--output', str(hex26_compiler)]) == 0
+  assert hex26_compiler.read_bytes() == HEX26_COMPILER_BINARY
+  stage26_program = tmp_path / 'stage26.sods'
+  stage26_program.write_text(STAGE26_PROGRAM_SOURCE, encoding='utf-8')
+  stage26_source = tmp_path / 'stage26.hex11'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'hex26',
+        '--source',
+        str(stage26_program),
+        '--output',
+        str(stage26_source),
+      ]
+    )
+    == 0
+  )
+  assert stage26_source.read_text(encoding='utf-8') == STAGE26_SOURCE
+  stage26 = tmp_path / 'stage26'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'stage26',
+        '--output',
+        str(stage26),
+        '--run',
+      ]
+    )
+    == 0
+  )
+  assert 'stage26 output hex26' in capsys.readouterr().out
   if X86_64_LINUX:
     assert main(['bootstrap', 'stage0', '--output', str(output), '--run']) == 0
     assert 'stage0 exit 42' in capsys.readouterr().out
