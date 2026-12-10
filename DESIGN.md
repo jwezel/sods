@@ -954,6 +954,10 @@ C0–C1 are checked without building anything, which is the point: the design ca
 be validated while the build engine is still being written. C2 requires M3,
 C3s requires a deterministic engine, C4 requires the bootstrap chain.
 
+`sods c4 compare --package NAME --path SODS_PATH` builds the package with
+Guix, exports the Guix NAR, and compares its hash with the SODS NAR.  It is
+a harness: actual measurements require a working Guix installation.
+
 Starter set: `hello` (GNU build system), `zlib` (C library, no deps), `sqlite`
 (configure quirks), `python-attrs` (pyproject, pure Python).
 
@@ -1049,7 +1053,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   GCC 4.9.4, GCC 5.5.0, GCC 7.5.0, GCC 10.5.0, GCC 12.5.0, Python 3.11,
   and the optional authenticated TLS daemon listener
 
-365 tests pass, 16 network tests pass when selected, basedpyright reports 0
+369 tests pass, 16 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: the remaining M4 package-fidelity gaps, a bootable image, and C4

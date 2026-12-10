@@ -190,7 +190,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] crates.io, git, and Hackage importers
 - [x] `sods.system`: operating-system record and services
 - [ ] bootable system image (kernel, initrd, bootloader, service manager)
-- [ ] broader Guix conversion set; C4 measurements
+- [x] C4 comparison harness (`sods c4 compare`)
+- [ ] broader Guix conversion set; actual C4 measurements
 - [x] Linux-only sandbox documented; macOS deferred
 
 **Partial exit:** a local client can use the daemon through the full `Store`
@@ -234,7 +235,8 @@ this environment does not provide:
 - **Bootstrap chain:** complete from the fully seeded userland through
   Python 3.11.
 - **Bootable image:** needs a kernel, initrd, bootloader, and root/VM testing.
-- **C4 measurements:** need a Guix installation to compare against.
+- **C4 measurements:** the comparison harness is implemented, but actual
+  measurements need a Guix installation.
 
 These are separate infrastructure projects, not local code changes.
 

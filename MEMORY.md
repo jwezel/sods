@@ -209,6 +209,10 @@ topic; append rather than rewrite.
   `sods build --builder-command` and `sods copy --from-command` use it for a
   remote build followed by a local copy.  The optional TLS listener uses a
   pre-shared token over the same JSON frames; clients act as the daemon user.
+- `sods c4 compare` builds a package with Guix, runs
+  `guix archive --export --no-recursion`, and compares the NAR hash with the
+  SODS path's `dump_path` hash.  The harness is tested with a fake Guix
+  executable; actual measurements are blocked on a Guix installation.
 - Client calls use a short `timeout` for queries, a longer
   `operation_timeout` for path addition, verification, GC, and the full path
   listing, and `build_timeout` for builds. Malformed responses are wrapped as

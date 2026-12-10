@@ -15,6 +15,7 @@ from sods import __version__
 from sods.cli.build import add_build_parser, run_build_command
 from sods.cli.bootstrap import add_bootstrap_parser, run_bootstrap_command
 from sods.cli.builder import add_builder_parser, run_builder_command
+from sods.cli.c4 import add_c4_parser, run_c4_command
 from sods.cli.cache import add_cache_parser, run_cache_command
 from sods.cli.copy import add_copy_parser, run_copy_command
 from sods.cli.daemon import add_daemon_parser, run_daemon_command
@@ -52,6 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
   add_copy_parser(subparsers)
   add_builder_parser(subparsers)
   add_bootstrap_parser(subparsers)
+  add_c4_parser(subparsers)
 
   hash_parser = subparsers.add_parser(
     'hash', help='hash files the way Guix package sources do'
@@ -102,6 +104,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     return run_builder_command(arguments)
   if arguments.command == 'bootstrap':
     return run_bootstrap_command(arguments)
+  if arguments.command == 'c4':
+    return run_c4_command(arguments)
   if arguments.command in {
     'install',
     'remove',

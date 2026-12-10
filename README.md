@@ -44,6 +44,9 @@ poetry run sods bootstrap seed --output /tmp/sods-seed
 poetry run sods bootstrap unpack --store-dir /tmp/sods-store --db /tmp/sods.db \
   --name bootstrap-binaries --output /tmp/binaries
 
+# C4 is available when Guix is installed:
+# poetry run sods c4 compare --package hello --path /sods/store/...
+
 poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db \
   add ./some-directory
 poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db verify
