@@ -288,7 +288,7 @@ topic; append rather than rewrite.
 
 ## Bootstrap seed
 
-- `sods bootstrap` manages sixty-two artifacts: `hex0-exit42`, `hex1-stage1`,
+- `sods bootstrap` manages sixty-three artifacts: `hex0-exit42`, `hex1-stage1`,
   `hex1-assembler`, `hex2-assembler`, `hex2-stage2`, `hex3-assembler`,
   `hex3-stage3`, `hex4-assembler`, `hex4-stage4`, `hex5-assembler`,
   `hex5-stage5`, `hex6-assembler`, `hex6-stage6`, `hex7-assembler`,
@@ -303,7 +303,8 @@ topic; append rather than rewrite.
   `hex23-compiler`, `hex23-stage23`, `hex24-compiler`, `hex24-stage24`,
   `hex25-compiler`, `hex25-stage25`, `hex26-compiler`, `hex26-stage26`,
   `hex27-compiler`, `hex27-tokenizer`, `hex28-compiler`, `hex28-parser`,
-  `hex29-compiler`, `hex29-codegen`, `hex30-compiler`, and `hex30-codegen`.
+  `hex29-compiler`, `hex29-codegen`, `hex30-compiler`, `hex30-codegen`, and
+  `hex31-codegen`.
 - Assemblers/compilers are freestanding static x86-64 binaries: hex1 embedded
   as hex0, hex2 as hex1, hex3 as hex2, hex4 as hex3, hex5 as hex4, hex6 as
   hex5, hex7 as hex6, hex8 as hex7, hex9 as hex8, hex10 as hex9, hex11 as
@@ -333,7 +334,8 @@ topic; append rather than rewrite.
   and a self-hosted tokenizer written in the language; hex28 adds forward
   function prototypes and a self-hosted AST parser; hex29 adds / and % plus
   a self-hosted code generator; hex30 adds functions, parameters, stack
-  frames, locals, and calls to the self-hosted generator.
+  frames, locals, and calls to the self-hosted generator; hex31 adds
+  comparisons, if/else, and while to it.
 - Tests build each compiler/assembler with the previous binary, compare with
   the Python reference, assemble the next stage, and run it (`stage1`..
   `stage26`, plus the self-hosted tokenizer/parser/codegen); an include test
@@ -343,9 +345,9 @@ topic; append rather than rewrite.
   struct arrays, allocation, scopes, free-list reuse, split/coalesce, pointer
   equality, function pointers, the standard library, printf-style output,
   constants, include composition, global state, tokenization, parsing, and
-  function-capable native code generation.
+  control-flow-capable native code generation.
 - Python remains the initial hex0 tool, the manifest verifier, and a reference
-  linker (`link_hex11`). The remaining chain is hex31 → … → gcc/Python and
+  linker (`link_hex11`). The remaining chain is hex32 → … → gcc/Python and
   dropping the host bridge.
 
 ## Importers
