@@ -120,6 +120,9 @@ from sods.bootstrap import (
   HEX32_CODEGEN_BINARY,
   HEX32_CODEGEN_HEX11,
   HEX32_CODEGEN_SHA256,
+  HEX33_CODEGEN_BINARY,
+  HEX33_CODEGEN_HEX11,
+  HEX33_CODEGEN_SHA256,
   SEED,
   STAGE2_SHA256,
   STAGE2_SOURCE,
@@ -690,7 +693,7 @@ def add_bootstrap_parser(
   hex29.add_argument('--output', required=True, metavar='FILE')
 
   codegen = commands.add_parser(
-    'codegen', help='build the self-hosted hex32 code generator'
+    'codegen', help='build the self-hosted hex33 code generator'
   )
   codegen.add_argument('--output', required=True, metavar='FILE')
 
@@ -2598,11 +2601,11 @@ def _hex30(arguments: argparse.Namespace) -> int:
 
 
 def _codegen(arguments: argparse.Namespace) -> int:
-  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX32_CODEGEN_HEX11.encode())
-  if binary != HEX32_CODEGEN_BINARY:
-    raise SodsError('hex32 codegen built by hex11 does not match the seed')
-  if sha256(binary) != HEX32_CODEGEN_SHA256:
-    raise SodsError('hex32 codegen hash mismatch')
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX33_CODEGEN_HEX11.encode())
+  if binary != HEX33_CODEGEN_BINARY:
+    raise SodsError('hex33 codegen built by hex11 does not match the seed')
+  if sha256(binary) != HEX33_CODEGEN_SHA256:
+    raise SodsError('hex33 codegen hash mismatch')
   output = Path(arguments.output)
   output.parent.mkdir(parents=True, exist_ok=True)
   output.write_bytes(binary)
