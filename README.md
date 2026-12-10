@@ -153,6 +153,9 @@ poetry run sods bootstrap hex49-driver --output /tmp/hex49-driver
 poetry run sods bootstrap hex50-compiler --output /tmp/hex50-compiler
 poetry run sods bootstrap hex50 --source /tmp/matrix.sods --output /tmp/matrix.hex11
 poetry run sods bootstrap hex50-driver --output /tmp/hex50-driver
+poetry run sods bootstrap hex51-compiler --output /tmp/hex51-compiler
+poetry run sods bootstrap hex51 --source /tmp/pointers.sods --output /tmp/pointers.hex11
+poetry run sods bootstrap hex51-driver --output /tmp/hex51-driver
 poetry run sods bootstrap hex30-compiler --output /tmp/hex30-compiler
 poetry run sods bootstrap hex30 --source /tmp/functions.sods --output /tmp/functions.hex11
 
