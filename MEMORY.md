@@ -288,10 +288,10 @@ topic; append rather than rewrite.
 
 ## Bootstrap seed
 
-- `sods bootstrap` manages six pinned tarballs from Guix's
+- `sods bootstrap` manages five pinned tarballs from Guix's
   `gnu/packages/bootstrap.scm` at commit
   `9c91d4c7849d4436b08ac07b28ad185cbd53575c`: `bootstrap-binaries` (static
-  userland), `bootstrap-guile`, `bootstrap-linux-headers`,
+  userland), `bootstrap-linux-headers`,
   `bootstrap-binutils`, `bootstrap-glibc`, and `bootstrap-gcc`.  Their base32
   SHA256 hashes are copied verbatim from Guix.
 - `fetch` stores the tarballs as flat fixed outputs; `verify` re-hashes the

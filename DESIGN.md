@@ -809,9 +809,9 @@ the host toolchain.
 
 ### Bootstrap seed (M6)
 
-`sods bootstrap` manages six pinned tarballs copied from Guix's
+`sods bootstrap` manages five pinned tarballs copied from Guix's
 `gnu/packages/bootstrap.scm` at commit
-`9c91d4c7849d4436b08ac07b28ad185cbd53575c`: static binaries, Guile 2.0.9,
+`9c91d4c7849d4436b08ac07b28ad185cbd53575c`: static binaries,
 Linux-libre headers, binutils 2.23.2, glibc 2.18, and GCC 4.8.2.  `list` prints
 the table; `fetch` stores the tarballs as fixed outputs; `seed` writes
 `seed.json` and downloads the tarballs into a directory; `verify` re-hashes the
@@ -998,7 +998,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - NAR export/import and `sods copy` for daemon-to-store transfer
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
 - Guix bootstrap seed manifest/verifier and the pure bootstrap packages
-  (`bootstrap-binaries`, Guile, binutils, glibc, and GCC 4.8.2)
+  (`bootstrap-binaries`, binutils, glibc, and GCC 4.8.2)
 
 350 tests pass, 16 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.

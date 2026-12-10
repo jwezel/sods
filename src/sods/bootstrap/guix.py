@@ -86,13 +86,6 @@ GUIX_BOOTSTRAP_SOURCES = (
     description='Static bash, coreutils, sed, grep, awk, tar, and xz',
   ),
   BootstrapSource(
-    name='bootstrap-guile',
-    version='2.0.9',
-    path='x86_64-linux/20131110/guile-2.0.9.tar.xz',
-    sha256='1w2p5zyrglzzniqgvyn1b55vprfzhgk8vzbzkkbdgl5248si0yq3',
-    description='Bootstrap Guile used by Guile-based build scripts',
-  ),
-  BootstrapSource(
     name='bootstrap-linux-headers',
     version='4.14.67',
     path='i686-linux/20190815/'

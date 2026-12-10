@@ -36,7 +36,6 @@ def test_sources_are_pinned_to_guix() -> None:
   sources = bootstrap_sources()
   assert [source.name for source in sources] == [
     'bootstrap-binaries',
-    'bootstrap-guile',
     'bootstrap-linux-headers',
     'bootstrap-binutils',
     'bootstrap-glibc',
@@ -52,7 +51,7 @@ def test_sources_are_pinned_to_guix() -> None:
 def test_manifest_round_trip(tmp_path: Path) -> None:
   seed = BootstrapSeed.from_sources(bootstrap_sources())
   assert seed.version == 1
-  assert len(seed.entries) == 6
+  assert len(seed.entries) == 5
   assert (
     seed.entry('bootstrap-gcc').sha256.base32()
     == '17ga4m6195n4fnbzdkmik834znkhs53nkypp6557pl1ps7dgqbls'

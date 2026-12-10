@@ -170,8 +170,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] client authentication; build users and group; multi-user permissions
 - [x] `DaemonStore`
 - [x] `--daemon`/`--daemon-socket` on build, store, package-manager, and system commands
-- [x] pinned Guix bootstrap seed (six tarballs) with fetch/verify/seed/unpack
-- [x] seed packages: static userland, Guile, Linux headers, binutils, glibc, GCC 4.8.2
+- [x] pinned Guix bootstrap seed (five tarballs) with fetch/verify/seed/unpack
+- [x] seed packages: static userland, Linux headers, binutils, glibc, GCC 4.8.2
 - [x] pure package builds with a seeded `bash` builder, `PATH`, and `SODS_INPUTS`
 - [x] bootstrap GCC compiles and runs a C hello under bubblewrap
 - [x] removed the hex0…hex52 ladder (preserved at the `hex-ladder-final` tag)

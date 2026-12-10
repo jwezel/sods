@@ -163,39 +163,8 @@ done'''
 )
 
 
-bootstrap_guile = Package(
-  name='bootstrap-guile',
-  version=_source('bootstrap-guile').version,
-  source=_source('bootstrap-guile').origin(),
-  build_system=trivial_build_system,
-  builder=bootstrap_binaries,
-  inputs=(bootstrap_binaries,),
-  phases=_phases(
-    Phase('install', (Shell(_INSTALL_SCRIPT),)),
-    Phase(
-      'wrap',
-      (
-        Shell(Text(r'''bash_path=$(command -v bash)
-mv "$out/bin/guile" "$out/bin/.guile-real"
-{
-  printf '#!%s\n' "$bash_path"
-  printf 'export GUILE_SYSTEM_PATH=%s/share/guile/2.0\n' "$out"
-  printf 'export GUILE_SYSTEM_COMPILED_PATH=%s/lib/guile/2.0/ccache\n' "$out"
-  printf 'exec %s "$@"\n' "$out/bin/.guile-real"
-} > "$out/bin/guile"
-chmod +x "$out/bin/guile"''')),
-      ),
-    ),
-    Phase('check', (Shell(Text('"$out/bin/guile" --version > /dev/null')),)),
-  ),
-  synopsis='Bootstrap Guile from Guix',
-  description='Prebuilt Guile 2.0 with its load paths set by a wrapper.',
-)
-
-
 BOOTSTRAP_PACKAGES = (
   bootstrap_binaries,
-  bootstrap_guile,
   bootstrap_linux_headers,
   bootstrap_binutils,
   bootstrap_glibc,
@@ -208,6 +177,5 @@ __all__ = [
   'bootstrap_binutils',
   'bootstrap_gcc',
   'bootstrap_glibc',
-  'bootstrap_guile',
   'bootstrap_linux_headers',
 ]
