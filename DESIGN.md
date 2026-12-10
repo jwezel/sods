@@ -815,7 +815,7 @@ source and checks both the source-derived and on-disk hashes.  `stage0` and
 `stage1` assemble the built-in sources, verify their hashes, write executables,
 and `--run` executes them.
 
-The seed currently carries sixty-three artifacts:
+The seed currently carries sixty-four artifacts:
 
 - **stage0** (`hex0-exit42`): a 132-byte x86-64 ELF that performs `exit(42)`.
   Its source is plain hex0 (hex pairs, whitespace, `#` comments).
@@ -1011,6 +1011,10 @@ The seed currently carries sixty-three artifacts:
 - **hex31 code generator** (`hex31-codegen`): the self-hosted generator with
   comparisons (`== != < <= > >=`), `if`/`else`, `while`, and nested blocks.
   Branch and loop fixtures match the C compiler's behavior.
+- **hex32 code generator** (`hex32-codegen`): the self-hosted generator adds
+  string literals (with escapes) emitted into a data section, `p[i]` byte
+  loads, `p[i] = v` stores, and `puts`.  String/index fixtures match the C
+  compiler.
 
 `assembler` writes the hex1 assembler binary; `hex1 --source` runs it.
 `hex2-assembler`/`hex2` build and run hex2 from hex1; `hex3-assembler`/`hex3`
@@ -1025,7 +1029,7 @@ objects; `hex12-compiler` through `hex30-compiler` build the successive front
 ends, `hex12`–`hex30` emit images, and `compile` uses the latest compiler;
 `stage2 --run` through `stage26 --run` build and run the stages, `tokenizer`
 builds the self-hosted hex27 tokenizer, `parser` builds the self-hosted hex28
-AST parser, and `codegen` builds the self-hosted hex31 code generator.  Tests
+AST parser, and `codegen` builds the self-hosted hex32 code generator.  Tests
 check binary-vs-Python agreement at each stage, compose a stage from an
 included file, exercise forward symbols and dot, link multiple objects,
 compile straight-line, control-flow, function/recursion, string/array,
@@ -1033,14 +1037,14 @@ typed-pointer, struct/signature, nested-struct/array, allocator, scope,
 free-list, split/coalesce, pointer-equality, function-pointer,
 standard-library, formatted-output, constant, include-composition,
 global-state, self-hosted-tokenizer, self-hosted-parser, and
-self-hosted-control-flow-codegen programs, and run stage outputs.  This is the
+self-hosted-string/data-codegen programs, and run stage outputs.  This is the
 self-hosting chain: hex0 → hex1 → hex2 → hex3 → hex4 → hex5 → hex6 → hex7 →
 hex8 → hex9 → hex10 → hex11, with the binaries assembling the next stage.  The
 hex12–hex30 compilers are higher-level front ends; they are still host-built
-and their output goes through the hex11 toolchain, while hex27–hex31 begin the
+and their output goes through the hex11 toolchain, while hex27–hex32 begin the
 self-hosted front end with a tokenizer, an AST parser, and a code generator
-with functions and control flow.  The remaining chain (hex32 → … →
-gcc/Python, dropping the host bridge) is future work.
+with functions, control flow, strings, and data.  The remaining chain
+(hex33 → … → gcc/Python, dropping the host bridge) is future work.
 
 ---
 
@@ -1210,10 +1214,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods cache keygen` and signed local cache publishing
 - NAR export/import and `sods copy` for daemon-to-store transfer
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
-- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex30 compilers, a self-hosted tokenizer, AST parser, and control-flow code generator
+- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex30 compilers, a self-hosted tokenizer, AST parser, and string/data code generator
 
-458 tests pass, 14 network tests pass when selected, basedpyright reports 0
+460 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the hex32 → gcc/Python
+Deferred: the remaining M4 package-fidelity gaps, the hex33 → gcc/Python
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.
