@@ -815,7 +815,7 @@ source and checks both the source-derived and on-disk hashes.  `stage0` and
 `stage1` assemble the built-in sources, verify their hashes, write executables,
 and `--run` executes them.
 
-The seed currently carries thirteen artifacts:
+The seed currently carries fifteen artifacts:
 
 - **stage0** (`hex0-exit42`): a 132-byte x86-64 ELF that performs `exit(42)`.
   Its source is plain hex0 (hex pairs, whitespace, `#` comments).
@@ -851,17 +851,23 @@ The seed currently carries thirteen artifacts:
   placement and labels as expressions in data directives.
 - **stage6** (`hex6-stage6`): a 180-byte ELF that writes `hex6\n`, places the
   message at `0x4000a0` with `.org`, and emits a `.long message` pointer.
+- **hex7 assembler** (`hex7-assembler`): a 9,624-byte freestanding static ELF,
+  written in hex6 (from `tools/hex7_assembler.c`).  It adds `label+N` and
+  `label-N` arithmetic in data directives.
+- **stage7** (`hex7-stage7`): a 181-byte ELF that writes `hex7\n`, places the
+  message at `0x4000a0`, and emits both `message-0x400000` and
+  `message+4`.
 
 `assembler` writes the hex1 assembler binary; `hex1 --source` runs it.
 `hex2-assembler`/`hex2` build and run hex2 from hex1; `hex3-assembler`/`hex3`
 build and run hex3 from hex2; `hex4-assembler`/`hex4` build and run hex4 from
 hex3; `hex5-assembler`/`hex5` build and run hex5 from hex4; `hex6-assembler`/
-`hex6` build and run hex6 from hex5; `stage2 --run` through `stage6 --run`
-build and run the stages.  Tests check binary-vs-Python agreement at each stage
-and run the stage outputs.  This is the self-hosting chain: hex0 → hex1 → hex2
-→ hex3 → hex4 → hex5 → hex6, with the binaries assembling the next stage.  The
-remaining chain (hex7 → … → gcc/Python, dropping the host bridge) is future
-work.
+`hex6` build and run hex6 from hex5; `hex7-assembler`/`hex7` build and run hex7
+from hex6; `stage2 --run` through `stage7 --run` build and run the stages.
+Tests check binary-vs-Python agreement at each stage and run the stage outputs.
+This is the self-hosting chain: hex0 → hex1 → hex2 → hex3 → hex4 → hex5 →
+hex6 → hex7, with the binaries assembling the next stage.  The remaining chain
+(hex8 → … → gcc/Python, dropping the host bridge) is future work.
 
 ---
 
@@ -1031,10 +1037,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods cache keygen` and signed local cache publishing
 - NAR export/import and `sods copy` for daemon-to-store transfer
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
-- bootstrap seed manifest/verifier, hex0–hex6 stages, and self-hosting assemblers
+- bootstrap seed manifest/verifier, hex0–hex7 stages, and self-hosting assemblers
 
-367 tests pass, 14 network tests pass when selected, basedpyright reports 0
+370 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the hex6 → gcc/Python
+Deferred: the remaining M4 package-fidelity gaps, the hex8 → gcc/Python
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.

@@ -27,6 +27,9 @@ from sods.bootstrap import (
   HEX6_ASSEMBLER_BINARY,
   HEX6_ASSEMBLER_HEX5,
   HEX6_ASSEMBLER_SHA256,
+  HEX7_ASSEMBLER_BINARY,
+  HEX7_ASSEMBLER_HEX6,
+  HEX7_ASSEMBLER_SHA256,
   SEED,
   STAGE2_SHA256,
   STAGE2_SOURCE,
@@ -38,6 +41,8 @@ from sods.bootstrap import (
   STAGE5_SOURCE,
   STAGE6_SHA256,
   STAGE6_SOURCE,
+  STAGE7_SHA256,
+  STAGE7_SOURCE,
   stage0_binary,
   stage1_binary,
   verify_seed,
@@ -160,6 +165,23 @@ def add_bootstrap_parser(
   stage6.add_argument('--output', required=True, metavar='FILE')
   stage6.add_argument('--run', action='store_true')
 
+  hex7_assembler = commands.add_parser(
+    'hex7-assembler', help='build the hex7 assembler with the hex6 assembler'
+  )
+  hex7_assembler.add_argument('--output', required=True, metavar='FILE')
+
+  hex7 = commands.add_parser(
+    'hex7', help='assemble a hex7 source with the hex7 assembler'
+  )
+  hex7.add_argument('--source', required=True, metavar='FILE')
+  hex7.add_argument('--output', required=True, metavar='FILE')
+
+  stage7 = commands.add_parser(
+    'stage7', help='build and optionally run stage7 with hex7'
+  )
+  stage7.add_argument('--output', required=True, metavar='FILE')
+  stage7.add_argument('--run', action='store_true')
+
   hex1 = commands.add_parser(
     'hex1', help='assemble a hex1 source with the seed assembler'
   )
@@ -224,6 +246,12 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _hex6(arguments)
     if arguments.bootstrap_command == 'stage6':
       return _stage6(arguments)
+    if arguments.bootstrap_command == 'hex7-assembler':
+      return _hex7_assembler(arguments)
+    if arguments.bootstrap_command == 'hex7':
+      return _hex7(arguments)
+    if arguments.bootstrap_command == 'stage7':
+      return _stage7(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -611,4 +639,61 @@ def _stage6(arguments: argparse.Namespace) -> int:
       f'status {completed.returncode}, output {completed.stdout!r}'
     )
   print('stage6 output hex6')
+  return 0
+
+
+def _hex7_assembler_binary() -> bytes:
+  binary = _run_tool(HEX6_ASSEMBLER_BINARY, HEX7_ASSEMBLER_HEX6.encode())
+  if binary != HEX7_ASSEMBLER_BINARY:
+    raise SodsError('hex7 assembler built by hex6 does not match the seed')
+  if sha256(binary) != HEX7_ASSEMBLER_SHA256:
+    raise SodsError('hex7 assembler hash mismatch')
+  return binary
+
+
+def _hex7_assembler(arguments: argparse.Namespace) -> int:
+  binary = _hex7_assembler_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex7-assembler {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _hex7(arguments: argparse.Namespace) -> int:
+  assembler = _hex7_assembler_binary()
+  source = Path(arguments.source).read_bytes()
+  output_bytes = _run_tool(assembler, source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  output.chmod(0o755)
+  print(f'hex7 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _stage7(arguments: argparse.Namespace) -> int:
+  assembler = _hex7_assembler_binary()
+  binary = _run_tool(assembler, STAGE7_SOURCE.encode())
+  if sha256(binary) != STAGE7_SHA256:
+    raise SodsError('stage7 built by hex7 does not match the seed')
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'stage7 {output} {sha256(binary).base32()}')
+  if not arguments.run:
+    return 0
+  machine = platform.machine().lower()
+  if sys.platform != 'linux' or machine not in {'x86_64', 'amd64'}:
+    print('stage7: --run skipped; it needs Linux x86-64')
+    return 0
+  completed = subprocess.run([str(output)], capture_output=True, check=False)
+  if completed.returncode != 0 or completed.stdout != b'hex7\n':
+    raise SodsError(
+      'stage7 did not print hex7 and exit 0: '
+      f'status {completed.returncode}, output {completed.stdout!r}'
+    )
+  print('stage7 output hex7')
   return 0
