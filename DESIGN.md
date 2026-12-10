@@ -815,7 +815,7 @@ source and checks both the source-derived and on-disk hashes.  `stage0` and
 `stage1` assemble the built-in sources, verify their hashes, write executables,
 and `--run` executes them.
 
-The seed currently carries thirty-eight artifacts:
+The seed currently carries forty artifacts:
 
 - **stage0** (`hex0-exit42`): a 132-byte x86-64 ELF that performs `exit(42)`.
   Its source is plain hex0 (hex pairs, whitespace, `#` comments).
@@ -927,6 +927,12 @@ The seed currently carries thirty-eight artifacts:
   struct arrays, and ``arr[i].field`` access through scaled struct pointers.
 - **stage18** (`hex18-stage18`): the compiler's 634-byte image using a struct
   array, a nested struct, and a typed field function to print `hex18\n`.
+- **hex19 compiler** (`hex19-compiler`): a 20,424-byte freestanding static ELF,
+  written in hex11 (from `tools/hex19_compiler.c`).  It adds ``alloc(n)``
+  (8-byte-aligned bump allocation over a 1 MiB zeroed heap beyond the image)
+  and ``free(p)`` (a no-op).  Out-of-heap allocations exit 1.
+- **stage19** (`hex19-stage19`): the compiler's 568-byte image copying a word
+  array into an allocated byte buffer, printing `hex19\n`, then freeing it.
 
 `assembler` writes the hex1 assembler binary; `hex1 --source` runs it.
 `hex2-assembler`/`hex2` build and run hex2 from hex1; `hex3-assembler`/`hex3`
@@ -937,19 +943,19 @@ from hex6; `hex8-assembler`/`hex8` build and run hex8 from hex7;
 `hex9-assembler`/`hex9` build and run hex9 from hex8; `hex10-assembler`/
 `hex10` build and run hex10 from hex9; `hex11-assembler`/`hex11` build and run
 hex11 from hex10; `linker` builds the object linker and `link --object` links
-objects; `hex12-compiler` through `hex18-compiler` build the successive front
-ends, `hex12`–`hex18` emit images, and `compile` uses the latest compiler;
-`stage2 --run` through `stage18 --run` build and run the stages.  Tests check
+objects; `hex12-compiler` through `hex19-compiler` build the successive front
+ends, `hex12`–`hex19` emit images, and `compile` uses the latest compiler;
+`stage2 --run` through `stage19 --run` build and run the stages.  Tests check
 binary-vs-Python agreement at each stage, compose a stage from an included
 file, exercise forward symbols and dot, link multiple objects, compile
 straight-line, control-flow, function/recursion, string/array, typed-pointer,
-struct/signature, and nested-struct/array programs, and run stage outputs.
-This is the self-hosting chain: hex0 → hex1 → hex2 → hex3 → hex4 → hex5 →
-hex6 → hex7 → hex8 → hex9 → hex10 → hex11, with the binaries assembling the
-next stage.  The hex12–hex18 compilers are higher-level front ends; they are
-still host-built and their output goes through the hex11 toolchain.  The
-remaining chain (hex19 → … → gcc/Python, dropping the host bridge) is future
-work.
+struct/signature, nested-struct/array, and allocator programs, and run stage
+outputs.  This is the self-hosting chain: hex0 → hex1 → hex2 → hex3 → hex4 →
+hex5 → hex6 → hex7 → hex8 → hex9 → hex10 → hex11, with the binaries
+assembling the next stage.  The hex12–hex19 compilers are higher-level front
+ends; they are still host-built and their output goes through the hex11
+toolchain.  The remaining chain (hex20 → … → gcc/Python, dropping the host
+bridge) is future work.
 
 ---
 
@@ -1119,10 +1125,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods cache keygen` and signed local cache publishing
 - NAR export/import and `sods copy` for daemon-to-store transfer
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
-- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex18 compilers, and self-hosting assemblers
+- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex19 compilers, and self-hosting assemblers
 
-412 tests pass, 14 network tests pass when selected, basedpyright reports 0
+416 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the hex19 → gcc/Python
+Deferred: the remaining M4 package-fidelity gaps, the hex20 → gcc/Python
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.

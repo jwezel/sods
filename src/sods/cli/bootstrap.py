@@ -66,6 +66,9 @@ from sods.bootstrap import (
   HEX18_COMPILER_BINARY,
   HEX18_COMPILER_HEX11,
   HEX18_COMPILER_SHA256,
+  HEX19_COMPILER_BINARY,
+  HEX19_COMPILER_HEX11,
+  HEX19_COMPILER_SHA256,
   SEED,
   STAGE2_SHA256,
   STAGE2_SOURCE,
@@ -101,6 +104,8 @@ from sods.bootstrap import (
   STAGE17_SOURCE,
   STAGE18_SHA256,
   STAGE18_SOURCE,
+  STAGE19_SHA256,
+  STAGE19_SOURCE,
   stage0_binary,
   stage1_binary,
   verify_seed,
@@ -442,6 +447,23 @@ def add_bootstrap_parser(
   stage18.add_argument('--output', required=True, metavar='FILE')
   stage18.add_argument('--run', action='store_true')
 
+  hex19_compiler = commands.add_parser(
+    'hex19-compiler', help='build the hex19 compiler with the hex11 assembler'
+  )
+  hex19_compiler.add_argument('--output', required=True, metavar='FILE')
+
+  hex19 = commands.add_parser(
+    'hex19', help='compile a hex19 language source to hex11 text'
+  )
+  hex19.add_argument('--source', required=True, metavar='FILE')
+  hex19.add_argument('--output', required=True, metavar='FILE')
+
+  stage19 = commands.add_parser(
+    'stage19', help='build and optionally run the compiler-produced stage19'
+  )
+  stage19.add_argument('--output', required=True, metavar='FILE')
+  stage19.add_argument('--run', action='store_true')
+
   hex1 = commands.add_parser(
     'hex1', help='assemble a hex1 source with the seed assembler'
   )
@@ -584,6 +606,12 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _hex18(arguments)
     if arguments.bootstrap_command == 'stage18':
       return _stage18(arguments)
+    if arguments.bootstrap_command == 'hex19-compiler':
+      return _hex19_compiler(arguments)
+    if arguments.bootstrap_command == 'hex19':
+      return _hex19(arguments)
+    if arguments.bootstrap_command == 'stage19':
+      return _stage19(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -1321,7 +1349,7 @@ def _hex12(arguments: argparse.Namespace) -> int:
 
 
 def _compile(arguments: argparse.Namespace) -> int:
-  compiler = _hex18_compiler_binary()
+  compiler = _hex19_compiler_binary()
   assembler = _hex11_assembler_binary()
   source = Path(arguments.source).read_bytes()
   hex_source = _run_tool(compiler, source)
@@ -1693,4 +1721,60 @@ def _stage18(arguments: argparse.Namespace) -> int:
       f'status {completed.returncode}, output {completed.stdout!r}'
     )
   print('stage18 output hex18')
+  return 0
+
+
+def _hex19_compiler_binary() -> bytes:
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX19_COMPILER_HEX11.encode())
+  if binary != HEX19_COMPILER_BINARY:
+    raise SodsError('hex19 compiler built by hex11 does not match the seed')
+  if sha256(binary) != HEX19_COMPILER_SHA256:
+    raise SodsError('hex19 compiler hash mismatch')
+  return binary
+
+
+def _hex19_compiler(arguments: argparse.Namespace) -> int:
+  binary = _hex19_compiler_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex19-compiler {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _hex19(arguments: argparse.Namespace) -> int:
+  compiler = _hex19_compiler_binary()
+  source = Path(arguments.source).read_bytes()
+  output_bytes = _run_tool(compiler, source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  print(f'hex19 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _stage19(arguments: argparse.Namespace) -> int:
+  assembler = _hex11_assembler_binary()
+  binary = _run_tool(assembler, STAGE19_SOURCE.encode())
+  if sha256(binary) != STAGE19_SHA256:
+    raise SodsError('stage19 built by hex11 does not match the seed')
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'stage19 {output} {sha256(binary).base32()}')
+  if not arguments.run:
+    return 0
+  machine = platform.machine().lower()
+  if sys.platform != 'linux' or machine not in {'x86_64', 'amd64'}:
+    print('stage19: --run skipped; it needs Linux x86-64')
+    return 0
+  completed = subprocess.run([str(output)], capture_output=True, check=False)
+  if completed.returncode != 0 or completed.stdout != b'hex19\n':
+    raise SodsError(
+      'stage19 did not print hex19 and exit 0: '
+      f'status {completed.returncode}, output {completed.stdout!r}'
+    )
+  print('stage19 output hex19')
   return 0

@@ -288,7 +288,7 @@ topic; append rather than rewrite.
 
 ## Bootstrap seed
 
-- `sods bootstrap` manages thirty-eight artifacts: `hex0-exit42`, `hex1-stage1`,
+- `sods bootstrap` manages forty artifacts: `hex0-exit42`, `hex1-stage1`,
   `hex1-assembler`, `hex2-assembler`, `hex2-stage2`, `hex3-assembler`,
   `hex3-stage3`, `hex4-assembler`, `hex4-stage4`, `hex5-assembler`,
   `hex5-stage5`, `hex6-assembler`, `hex6-stage6`, `hex7-assembler`,
@@ -297,11 +297,12 @@ topic; append rather than rewrite.
   `hex11-linker`, `hex11-stage11`, `hex12-compiler`, `hex12-stage12`,
   `hex13-compiler`, `hex13-stage13`, `hex14-compiler`, `hex14-stage14`,
   `hex15-compiler`, `hex15-stage15`, `hex16-compiler`, `hex16-stage16`,
-  `hex17-compiler`, `hex17-stage17`, `hex18-compiler`, and `hex18-stage18`.
+  `hex17-compiler`, `hex17-stage17`, `hex18-compiler`, `hex18-stage18`,
+  `hex19-compiler`, and `hex19-stage19`.
 - Assemblers/compilers are freestanding static x86-64 binaries: hex1 embedded
   as hex0, hex2 as hex1, hex3 as hex2, hex4 as hex3, hex5 as hex4, hex6 as
   hex5, hex7 as hex6, hex8 as hex7, hex9 as hex8, hex10 as hex9, hex11 as
-  hex10, hex12–18 compilers as hex11. The seed rebuilds each from the previous
+  hex10, hex12–19 compilers as hex11. The seed rebuilds each from the previous
   stage without gcc. hex2 adds `@abs64`; hex3 adds `+abs32`/`~rel8`; hex4 adds
   `.byte/.word/.long/.quad`; hex5 adds `.ascii` strings and `.zero` padding;
   hex6 adds `.org` placement and labels in data directives; hex7 adds
@@ -316,15 +317,16 @@ topic; append rather than rewrite.
   loads/stores, and casts; hex17 adds typed function signatures, struct
   declarations/literals, and field loads/stores; hex18 adds nested inline
   structs with offsets/sizes, recursive literals, struct arrays, and indexed
-  field access.
+  field access; hex19 adds alloc/free over a zeroed bump heap.
 - Tests build each compiler/assembler with the previous binary, compare with
   the Python reference, assemble the next stage, and run it (`stage1`..
-  `stage18`); an include test composes and runs a stage from multiple files,
-  stage10 checks dot and forward `.equ`, stage11 links objects, and stage12–18
+  `stage19`); an include test composes and runs a stage from multiple files,
+  stage10 checks dot and forward `.equ`, stage11 links objects, and stage12–19
   are compiled from source and run (including recursion, strings, arrays,
-  typed pointers, signatures, structs, nested structs, and struct arrays).
+  typed pointers, signatures, structs, nested structs, struct arrays, and
+  allocation).
 - Python remains the initial hex0 tool, the manifest verifier, and a reference
-  linker (`link_hex11`). The remaining chain is hex19 → … → gcc/Python and
+  linker (`link_hex11`). The remaining chain is hex20 → … → gcc/Python and
   dropping the host bridge.
 
 ## Importers
