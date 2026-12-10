@@ -815,7 +815,7 @@ source and checks both the source-derived and on-disk hashes.  `stage0` and
 `stage1` assemble the built-in sources, verify their hashes, write executables,
 and `--run` executes them.
 
-The seed currently carries twenty-six artifacts:
+The seed currently carries twenty-eight artifacts:
 
 - **stage0** (`hex0-exit42`): a 132-byte x86-64 ELF that performs `exit(42)`.
   Its source is plain hex0 (hex pairs, whitespace, `#` comments).
@@ -889,6 +889,12 @@ The seed currently carries twenty-six artifacts:
 - **stage12** (`hex12-stage12`): the compiler's 341-byte image for a program
   that prints `hex12\n`; the seed stores the emitted hex11 source and the
   verifier reassembles it.
+- **hex13 compiler** (`hex13-compiler`): a 10,096-byte freestanding static ELF,
+  written in hex11 (from `tools/hex13_compiler.c`).  It adds comparisons
+  (``== != < <= > >=``), ``if``/``else``, ``while``, and ``{ }`` blocks with
+  label backpatching.
+- **stage13** (`hex13-stage13`): the compiler's 615-byte control-flow image
+  that prints `hex13\n`; the seed stores the emitted hex11 source.
 
 `assembler` writes the hex1 assembler binary; `hex1 --source` runs it.
 `hex2-assembler`/`hex2` build and run hex2 from hex1; `hex3-assembler`/`hex3`
@@ -899,17 +905,18 @@ from hex6; `hex8-assembler`/`hex8` build and run hex8 from hex7;
 `hex9-assembler`/`hex9` build and run hex9 from hex8; `hex10-assembler`/
 `hex10` build and run hex10 from hex9; `hex11-assembler`/`hex11` build and run
 hex11 from hex10; `linker` builds the object linker and `link --object` links
-objects; `hex12-compiler` builds the compiler, `hex12` emits an image, and
-`compile` produces an executable; `stage2 --run` through `stage12 --run`
-build and run the stages.  Tests check binary-vs-Python agreement at each
-stage, compose a stage from an included file, exercise forward symbols and
-dot, link multiple objects, compile and run programs, and run stage outputs.
-This is the self-hosting chain: hex0 → hex1 → hex2 → hex3 → hex4 → hex5 →
-hex6 → hex7 → hex8 → hex9 → hex10 → hex11, with the binaries assembling the
-next stage.  The hex12 compiler is the first higher-level front end; it is
-still host-built and its output goes through the hex11 toolchain.  The
-remaining chain (hex13 → … → gcc/Python, dropping the host bridge) is future
-work.
+objects; `hex12-compiler` builds the first compiler, `hex13-compiler` builds
+the control-flow compiler, `hex12`/`hex13` emit images, and `compile` uses
+the latest compiler; `stage2 --run` through `stage13 --run` build and run the
+stages.  Tests check binary-vs-Python agreement at each stage, compose a stage
+from an included file, exercise forward symbols and dot, link multiple
+objects, compile straight-line and control-flow programs, and run stage
+outputs.  This is the self-hosting chain: hex0 → hex1 → hex2 → hex3 → hex4 →
+hex5 → hex6 → hex7 → hex8 → hex9 → hex10 → hex11, with the binaries
+assembling the next stage.  The hex12/hex13 compilers are higher-level front
+ends; they are still host-built and their output goes through the hex11
+toolchain.  The remaining chain (hex14 → … → gcc/Python, dropping the host
+bridge) is future work.
 
 ---
 
@@ -1079,10 +1086,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods cache keygen` and signed local cache publishing
 - NAR export/import and `sods copy` for daemon-to-store transfer
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
-- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12 compiler, and self-hosting assemblers
+- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12/hex13 compilers, and self-hosting assemblers
 
-388 tests pass, 14 network tests pass when selected, basedpyright reports 0
+392 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the hex13 → gcc/Python
+Deferred: the remaining M4 package-fidelity gaps, the hex14 → gcc/Python
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.

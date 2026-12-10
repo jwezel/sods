@@ -50,6 +50,9 @@ from sods.bootstrap import (
   HEX12_COMPILER_BINARY,
   HEX12_COMPILER_HEX11,
   HEX12_COMPILER_SHA256,
+  HEX13_COMPILER_BINARY,
+  HEX13_COMPILER_HEX11,
+  HEX13_COMPILER_SHA256,
   SEED,
   STAGE1_BINARY,
   STAGE1_SHA256,
@@ -88,6 +91,10 @@ from sods.bootstrap import (
   STAGE12_PROGRAM_SOURCE,
   STAGE12_SHA256,
   STAGE12_SOURCE,
+  STAGE13_BINARY,
+  STAGE13_PROGRAM_SOURCE,
+  STAGE13_SHA256,
+  STAGE13_SOURCE,
   BootstrapError,
   assemble_hex0,
   assemble_hex1,
@@ -750,6 +757,63 @@ def test_hex12_stage12_runs(tmp_path: Path) -> None:
   assert run.stdout == b'hex12\n'
 
 
+def test_hex11_builds_the_hex13_compiler() -> None:
+  compiler = _run_binary(HEX11_ASSEMBLER_BINARY, HEX13_COMPILER_HEX11.encode())
+  assert compiler == HEX13_COMPILER_BINARY
+  assert sha256(compiler) == HEX13_COMPILER_SHA256
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex13_compiler_matches_stage13(tmp_path: Path) -> None:
+  hex_source = _run_binary(HEX13_COMPILER_BINARY, STAGE13_PROGRAM_SOURCE.encode())
+  assert hex_source == STAGE13_SOURCE.encode()
+  binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+  assert binary == STAGE13_BINARY
+  stage = tmp_path / 'stage13'
+  stage.write_bytes(binary)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex13\n'
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex13_control_flow_features(tmp_path: Path) -> None:
+  programs = (
+    (
+      b'let i = 0;\nlet sum = 0;\n'
+      b'while (i < 5) { sum = sum + i; i = i + 1; }\n'
+      b'if (sum == 10) { putchar 89; } else { putchar 78; }\n'
+      b'if (sum != 10) { putchar 33; }\n'
+      b'if (sum >= 10) { putchar 10; }\n',
+      b'Y\n',
+    ),
+    (
+      b'if (3 > 5) { putchar 89; } else { putchar 78; }\nputchar 10;\n',
+      b'N\n',
+    ),
+  )
+  for index, (program, expected) in enumerate(programs):
+    hex_source = _run_binary(HEX13_COMPILER_BINARY, program)
+    binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+    stage = tmp_path / f'control-{index}'
+    stage.write_bytes(binary)
+    stage.chmod(0o755)
+    run = subprocess.run([str(stage)], capture_output=True, check=False)
+    assert run.returncode == 0
+    assert run.stdout == expected
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex13_stage13_runs(tmp_path: Path) -> None:
+  stage = tmp_path / 'stage13'
+  stage.write_bytes(STAGE13_BINARY)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex13\n'
+
+
 @pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
 def test_stage1_runs_and_prints(tmp_path: Path) -> None:
   path = tmp_path / 'stage1'
@@ -825,7 +889,11 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
   assert (directory / 'hex12-compiler').exists()
   assert (directory / 'stage12.hex11').exists()
   assert (directory / 'hex12-stage12').exists()
-  assert len(written) == 53
+  assert (directory / 'hex13-compiler.hex11').exists()
+  assert (directory / 'hex13-compiler').exists()
+  assert (directory / 'stage13.hex11').exists()
+  assert (directory / 'hex13-stage13').exists()
+  assert len(written) == 57
   artifacts = verify_seed(directory)
   assert [artifact.name for artifact in artifacts] == [
     'hex0-exit42',
@@ -854,6 +922,8 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
     'hex11-stage11',
     'hex12-compiler',
     'hex12-stage12',
+    'hex13-compiler',
+    'hex13-stage13',
   ]
 
   binary = directory / 'hex0-exit42'
@@ -907,12 +977,14 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert 'hex11-stage11' in listing
   assert 'hex12-compiler' in listing
   assert 'hex12-stage12' in listing
+  assert 'hex13-compiler' in listing
+  assert 'hex13-stage13' in listing
 
   seed_dir = tmp_path / 'seed'
   assert main(['bootstrap', 'seed', '--output', str(seed_dir)]) == 0
   assert (seed_dir / 'seed.json').exists()
   assert main(['bootstrap', 'verify', '--seed', str(seed_dir)]) == 0
-  assert 'verified 26 artifact(s)' in capsys.readouterr().out
+  assert 'verified 28 artifact(s)' in capsys.readouterr().out
 
   output = tmp_path / 'stage0'
   assert main(['bootstrap', 'stage0', '--output', str(output)]) == 0
@@ -1187,6 +1259,41 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     == 0
   )
   assert 'stage12 output hex12' in capsys.readouterr().out
+
+  hex13_compiler = tmp_path / 'hex13-compiler'
+  assert main(['bootstrap', 'hex13-compiler', '--output', str(hex13_compiler)]) == 0
+  assert hex13_compiler.read_bytes() == HEX13_COMPILER_BINARY
+  stage13_program = tmp_path / 'stage13.sods'
+  stage13_program.write_text(STAGE13_PROGRAM_SOURCE, encoding='utf-8')
+  stage13_source = tmp_path / 'stage13.hex11'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'hex13',
+        '--source',
+        str(stage13_program),
+        '--output',
+        str(stage13_source),
+      ]
+    )
+    == 0
+  )
+  assert stage13_source.read_text(encoding='utf-8') == STAGE13_SOURCE
+  stage13 = tmp_path / 'stage13'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'stage13',
+        '--output',
+        str(stage13),
+        '--run',
+      ]
+    )
+    == 0
+  )
+  assert 'stage13 output hex13' in capsys.readouterr().out
   if X86_64_LINUX:
     assert main(['bootstrap', 'stage0', '--output', str(output), '--run']) == 0
     assert 'stage0 exit 42' in capsys.readouterr().out

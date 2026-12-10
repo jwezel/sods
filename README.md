@@ -67,6 +67,9 @@ poetry run sods bootstrap link --object /tmp/first.o --object /tmp/second.o \
 poetry run sods bootstrap hex12-compiler --output /tmp/hex12-compiler
 poetry run sods bootstrap compile --source /tmp/program.sods --output /tmp/program
 poetry run sods bootstrap stage12 --output /tmp/stage12 --run
+poetry run sods bootstrap hex13-compiler --output /tmp/hex13-compiler
+poetry run sods bootstrap hex13 --source /tmp/control.sods --output /tmp/control.hex11
+poetry run sods bootstrap stage13 --output /tmp/stage13 --run
 
 poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db \
   add ./some-directory
