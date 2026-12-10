@@ -481,6 +481,60 @@ gcc_10 = Package(
 )
 
 
+_GCC12_SOURCE = origin(
+  name='gcc-12.5.0.tar.xz',
+  url='https://ftp.gnu.org/gnu/gcc/gcc-12.5.0/gcc-12.5.0.tar.xz',
+  sha256='1cv282mipca0s9f64c3vza7a1hd4q54lvcdmqmk5wq841wykgkbi',
+)
+
+_GCC12_PREREQUISITES = (
+  origin(
+    name='gmp',
+    url='https://gcc.gnu.org/pub/gcc/infrastructure/gmp-6.2.1.tar.bz2',
+    sha256='0z2ddfiwgi0xbf65z4fg4hqqzlhv0cc6hdcswf3c6n21xdmk5sga',
+  ),
+  origin(
+    name='mpfr',
+    url='https://gcc.gnu.org/pub/gcc/infrastructure/mpfr-4.1.0.tar.bz2',
+    sha256='09n91qgpyghksrzjh19dq2ab1wlgzk9zx2d2by09fnnx63ad5kpy',
+  ),
+  origin(
+    name='mpc',
+    url='https://gcc.gnu.org/pub/gcc/infrastructure/mpc-1.2.1.tar.gz',
+    sha256='0n846hqfqvmsmim7qdlms0qr86f1hck19p12nq3g3z2x74n3sl0p',
+  ),
+)
+
+
+gcc_12 = Package(
+  name='gcc',
+  version='12.5.0',
+  source=_GCC12_SOURCE,
+  sources=_GCC12_PREREQUISITES,
+  build_system=trivial_build_system,
+  builder=bootstrap_binaries,
+  inputs=(
+    bootstrap_binaries,
+    bootstrap_binutils,
+    gcc_10,
+    gcc_5,
+    bootstrap_sysroot,
+    bootstrap_glibc,
+    bootstrap_linux_headers,
+    build_utils,
+    gnu_make,
+  ),
+  phases=_gcc_phases(
+    '12.5.0',
+    gcc5=True,
+    cc_source='gcc-10.5.0',
+    cxx_source='gcc-5.5.0',
+  ),
+  synopsis='GCC 12.5 built with gcc-10',
+  description='Fifth compiler in the gcc → Python chain.',
+)
+
+
 __all__ = [
   'bootstrap_sysroot',
   'build_utils',
@@ -488,5 +542,6 @@ __all__ = [
   'gcc_5',
   'gcc_7',
   'gcc_10',
+  'gcc_12',
   'gnu_make',
 ]

@@ -342,9 +342,11 @@ topic; append rather than rewrite.
   both packages are called `gcc`.
 - GCC 10.5.0 is built with gcc-7 (C) and g++ 5.5 (C++), the same dynamic
   libstdc++ workaround, and only `all-gcc`/`all-target-libgcc`.
+- GCC 12.5.0 is built with gcc-10 (C) and g++ 5.5 (C++), the same dynamic
+  libstdc++ workaround, and only `all-gcc`/`all-target-libgcc`.
 - The hex0…hex52 ladder was removed after the Guix seed replaced it; the last
-  ladder commit is the `hex-ladder-final` tag.  The next chain is gcc-12 →
-  modern binutils/glibc/make/userland → Python.
+  ladder commit is the `hex-ladder-final` tag.  The next target is Python 3
+  built with gcc-12.
 
 ## Importers
 

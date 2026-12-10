@@ -15,7 +15,14 @@ from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan, ensure_origin
 from sods.pkgs.bootstrap import BOOTSTRAP_PACKAGES
-from sods.pkgs.commencement import gcc_4_9, gcc_5, gcc_7, gcc_10, gnu_make
+from sods.pkgs.commencement import (
+  gcc_4_9,
+  gcc_5,
+  gcc_7,
+  gcc_10,
+  gcc_12,
+  gnu_make,
+)
 from sods.store.store import LocalStore
 
 pytestmark = pytest.mark.network
@@ -171,3 +178,24 @@ def test_seed_builds_gcc_and_compiles_hello(tmp_path: Path) -> None:
       [str(gcc10), '--version'], capture_output=True, check=False
     )
     assert b'10.5.0' in version105.stdout
+
+    gcc12_result = engine.build(plan.derivation(gcc_12))
+    gcc12 = Path(gcc12_result.outputs['out'].path) / 'bin' / 'gcc'
+    source125 = tmp_path / 'hello125.c'
+    source125.write_text(
+      '#include <stdio.h>\n' 'int main(void) { puts("gcc125"); return 0; }\n'
+    )
+    binary125 = tmp_path / 'hello125'
+    compiled125 = subprocess.run(
+      [str(gcc12), str(source125), '-o', str(binary125)],
+      capture_output=True,
+      check=False,
+    )
+    assert compiled125.returncode == 0, compiled125.stderr.decode('utf-8', 'replace')
+    run125 = subprocess.run([str(binary125)], capture_output=True, check=False)
+    assert run125.returncode == 0
+    assert run125.stdout == b'gcc125\n'
+    version125 = subprocess.run(
+      [str(gcc12), '--version'], capture_output=True, check=False
+    )
+    assert b'12.5.0' in version125.stdout
