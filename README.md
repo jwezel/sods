@@ -91,6 +91,9 @@ poetry run sods bootstrap stage19 --output /tmp/stage19 --run
 poetry run sods bootstrap hex20-compiler --output /tmp/hex20-compiler
 poetry run sods bootstrap hex20 --source /tmp/scopes.sods --output /tmp/scopes.hex11
 poetry run sods bootstrap stage20 --output /tmp/stage20 --run
+poetry run sods bootstrap hex21-compiler --output /tmp/hex21-compiler
+poetry run sods bootstrap hex21 --source /tmp/heap.sods --output /tmp/heap.hex11
+poetry run sods bootstrap stage21 --output /tmp/stage21 --run
 
 poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db \
   add ./some-directory
