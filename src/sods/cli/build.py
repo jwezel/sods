@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import shlex
 import sys
 from pathlib import Path
 
 from sods.cli.backend import add_daemon_option, build_derivation, open_store
 from sods.core.errors import InvalidStorePath, SodsError
 from sods.core.storepath import StorePath
+from sods.daemon.command import CommandStore
 from sods.drv.canonical import read_drv
 from sods.drv.derivation import Derivation
 from sods.drv.errors import DerivationError
@@ -37,6 +39,12 @@ def add_build_parser(
   )
   build.add_argument('--system', default='x86_64-linux', help='target system')
   build.add_argument(
+    '--builder-command',
+    default=None,
+    metavar='CMD',
+    help='build over a stdio builder, e.g. "ssh host sods builder --stdio"',
+  )
+  build.add_argument(
     '--check',
     action='store_true',
     help='rebuild a valid derivation and compare its NAR hash',
@@ -47,7 +55,16 @@ def add_build_parser(
 def run_build_command(arguments: argparse.Namespace) -> int:
   '''Dispatch the ``build`` command.'''
   try:
-    with open_store(arguments) as store:
+    if arguments.builder_command and (
+      arguments.daemon or arguments.daemon_socket is not None
+    ):
+      raise SodsError('--builder-command cannot be combined with --daemon')
+    store_context = (
+      CommandStore(shlex.split(arguments.builder_command))
+      if arguments.builder_command
+      else open_store(arguments)
+    )
+    with store_context as store:
       target = Path(arguments.derivation)
       if target.exists() and target.is_file():
         graph = DerivationGraph(store.store_dir)

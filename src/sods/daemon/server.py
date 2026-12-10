@@ -10,6 +10,7 @@ import stat
 import threading
 from collections.abc import Callable
 from pathlib import Path
+from typing import BinaryIO
 
 from sods.core.errors import SodsError
 from sods.core.storepath import StorePath
@@ -190,6 +191,83 @@ class DaemonServer:
       workers = tuple(self._workers)
     for worker in workers:
       worker.join(timeout=5)
+
+  def serve_stream(self, reader: BinaryIO, writer: BinaryIO) -> None:
+    '''Serve one JSON request per frame on a byte stream (SSH stdio).'''
+    credentials = PeerCredentials(
+      pid=os.getpid(),
+      uid=os.geteuid(),
+      gid=os.getegid(),
+      groups=frozenset(os.getgroups()) | {os.getegid()},
+    )
+    while True:
+      try:
+        line = reader.readline(_MAX_REQUEST_BYTES + 1)
+      except OSError:
+        return
+      if not line:
+        return
+      if len(line) > _MAX_REQUEST_BYTES:
+        self._stream_error(writer, 'request header too large')
+        return
+      try:
+        request = json.loads(line.decode('utf-8'))
+      except ValueError as error:
+        self._stream_error(writer, f'invalid request: {error}')
+        continue
+      if not isinstance(request, dict):
+        self._stream_error(writer, 'request must be a JSON object')
+        continue
+      body = b''
+      if request.get('op') in _UPLOAD_OPERATIONS:
+        try:
+          size = int(request.get('size', -1))
+        except (TypeError, ValueError):
+          self._stream_error(writer, 'invalid upload size')
+          return
+        if size < 0 or size > self.max_upload_bytes:
+          self._stream_error(
+            writer,
+            f'upload size must be between 0 and {self.max_upload_bytes} bytes',
+          )
+          return
+        payload = bytearray()
+        while len(payload) < size:
+          chunk = reader.read(min(65536, size - len(payload)))
+          if not chunk:
+            self._stream_error(writer, 'truncated upload')
+            return
+          payload.extend(chunk)
+        body = bytes(payload)
+      try:
+        value = self._dispatch(request, credentials, body)
+      except (OSError, ValueError, SodsError) as error:
+        self._stream_error(writer, str(error))
+        continue
+      except Exception as error:
+        self._stream_error(writer, f'internal daemon error: {error}')
+        continue
+      try:
+        if isinstance(value, NarExport):
+          self._stream_send(writer, {'ok': True, 'value': nar_export_payload(value)})
+          writer.write(value.nar)
+          writer.flush()
+        else:
+          self._stream_send(writer, {'ok': True, 'value': value})
+      except OSError:
+        return
+
+  @staticmethod
+  def _stream_send(writer: BinaryIO, payload: dict[str, object]) -> None:
+    writer.write(json.dumps(payload).encode('utf-8') + b'\n')
+    writer.flush()
+
+  @classmethod
+  def _stream_error(cls, writer: BinaryIO, message: str) -> None:
+    try:
+      cls._stream_send(writer, {'ok': False, 'error': message})
+    except OSError:
+      pass
 
   def shutdown(self) -> None:
     '''Stop the server and remove only the socket it created.'''

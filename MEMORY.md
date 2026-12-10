@@ -204,6 +204,10 @@ topic; append rather than rewrite.
   sends an export as a JSON header plus raw NAR bytes and accepts imports as
   streamed uploads. `sods copy --from-socket` copies the reference closure,
   dependencies first, and requires the source and target store dirs to match.
+- `sods builder --stdio` serves the same protocol over stdin/stdout;
+  `CommandStore` drives a child process such as `ssh host sods builder --stdio`.
+  `sods build --builder-command` and `sods copy --from-command` use it for a
+  remote build followed by a local copy. TCP/TLS is not implemented.
 - Client calls use a short `timeout` for queries, a longer
   `operation_timeout` for path addition, verification, GC, and the full path
   listing, and `build_timeout` for builds. Malformed responses are wrapped as

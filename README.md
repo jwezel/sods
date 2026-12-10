@@ -59,6 +59,8 @@ poetry run sods repl
 poetry run sods daemon          # leave running in one shell
 poetry run sods build --daemon-socket ~/.local/var/sods/daemon-socket/socket hello
 poetry run sods copy --from-socket ~/.local/var/sods/daemon-socket/socket /sods/store/PATH
+poetry run sods build --builder-command "ssh host sods builder --stdio" hello
+poetry run sods copy --from-command "ssh host sods builder --stdio" /sods/store/PATH
 poetry run sods system build ./system.py
 ```
 

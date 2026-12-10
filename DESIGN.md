@@ -570,11 +570,21 @@ streamed upload; `DaemonStore` exposes both.
 `sods copy --from-socket SOCKET PATHS...` walks each path's references,
 dependencies first, exports from the daemon, and imports into the local store.
 The source and target must use the same store directory, since store paths
-embed it.  This is the NAR/derivation transport half of remote builders; a
-network transport (SSH or an authenticated TCP listener) is still required to
-reach a daemon on another host.  Over an SSH-forwarded socket the workflow is
-`sods build --daemon-socket SOCKET ...` followed by `sods copy --from-socket
-SOCKET OUTPUT` for each output.
+embed it.  This is the NAR/derivation transport half of remote builders.
+
+`sods builder --stdio` serves the same protocol on stdin/stdout, and
+`CommandStore` drives a long-lived child process such as
+`ssh host sods builder --stdio`.  `sods build --builder-command CMD` and
+`sods copy --from-command CMD` use that transport; a remote build followed by
+a copy is:
+
+```
+sods build --builder-command 'ssh host sods builder --stdio' PACKAGE
+sods copy  --from-command 'ssh host sods builder --stdio' /sods/store/OUTPUT
+```
+
+This is the SSH transport.  A native authenticated TCP/TLS listener remains
+optional future work.
 
 ---
 
@@ -962,8 +972,9 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - recursive substitute references and `install --substitute-url`
 - `sods cache keygen` and signed local cache publishing
 - NAR export/import and `sods copy` for daemon-to-store transfer
+- `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
 
-338 tests pass, 14 network tests pass when selected, basedpyright reports 0
+341 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: the remaining M4 package-fidelity gaps, the bootstrap seed, remote

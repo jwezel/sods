@@ -373,6 +373,8 @@ class LocalStore:
       return existing
     resolved = frozenset(references)
     self._validate_references(resolved - {path})
+    if deriver is not None and not self.is_valid_path(deriver):
+      deriver = None
     final = Path(path.path)
     if final.exists() or final.is_symlink():
       raise PathCollision(f'path exists but is not registered: {final}')

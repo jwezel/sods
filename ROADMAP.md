@@ -172,7 +172,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] `--daemon`/`--daemon-socket` on build, store, package-manager, and system commands
 - [ ] bootstrap seed: static binaries, hex0 → … → gcc, drop the host bridge
 - [x] NAR export/import and `sods copy` daemon-to-store transport
-- [ ] remote builders over a network transport (SSH or authenticated TCP)
+- [x] remote builders over SSH stdio (`sods builder --stdio`, `CommandStore`)
+- [ ] optional native authenticated TCP/TLS listener
 - [x] PyPI importer: `sods import pypi PROJECT [--version V] [--json]`
 - [x] crates.io, git, and Hackage importers
 - [x] `sods.system`: operating-system record and services
@@ -183,7 +184,7 @@ real GNU hello build, and a signed local cache round-trips through
 **Partial exit:** a local client can use the daemon through the full `Store`
 protocol, peers are authenticated, builds run in the daemon (optionally as
 build users), and an `OperatingSystem` value materialises a configuration store
-object.  The bootstrap seed, remote builders, and a bootable image remain.
+object.  The bootstrap seed, a bootable image, and C4 remain.
 
 ---
 
@@ -193,9 +194,9 @@ object.  The bootstrap seed, remote builders, and a bootable image remain.
   and realisation model must be right first. The `Output` sum already has room.
 - **Derivation JSON.** Implemented as `sods drv show --json`; the canonical
   text remains the hash contract.
-- **Remote builders.** The daemon builds and `sods copy` provides the NAR
-  transport half; the remaining piece is reaching a daemon on another host
-  (SSH or an authenticated TCP listener).
+- **Remote builders.** SSH stdio is implemented (`sods builder --stdio`,
+  `CommandStore`, `--builder-command`, `--from-command`); a native
+  authenticated TCP/TLS listener is optional future work.
 - **Binary cache signing key management.** Implemented as `sods cache keygen`
   and `sods cache add`; key distribution to clients is manual.
 - **`sods import guix`.** Full Scheme parsing is out of scope; the snapshot tool
@@ -219,9 +220,6 @@ this environment does not provide:
 
 - **Bootstrap seed:** needs a static-binary/hex0→gcc bootstrap chain and a
   toolchain that does not depend on the host bridge.
-- **Remote builders:** the NAR/derivation transport and `sods copy` exist; a
-  second host plus SSH/authenticated TCP (or a forwarded socket) is still
-  needed.
 - **Bootable image:** needs a kernel, initrd, bootloader, and root/VM testing.
 - **C4 measurements:** need a Guix installation to compare against.
 
@@ -232,7 +230,5 @@ These are separate infrastructure projects, not local code changes.
 ## Immediate next actions
 
 1. Bootstrap seed and remove the host-toolchain bridge.
-2. Network transport for remote builders (SSH or authenticated TCP); the
-   NAR/`sods copy` foundation is done.
-3. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
-4. Bootable system image: kernel, initrd, bootloader, service manager.
+2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
+3. Bootable system image: kernel, initrd, bootloader, service manager.
