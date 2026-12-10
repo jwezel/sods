@@ -83,6 +83,9 @@ from sods.bootstrap import (
   HEX23_COMPILER_BINARY,
   HEX23_COMPILER_HEX11,
   HEX23_COMPILER_SHA256,
+  HEX24_COMPILER_BINARY,
+  HEX24_COMPILER_HEX11,
+  HEX24_COMPILER_SHA256,
   SEED,
   STAGE1_BINARY,
   STAGE1_SHA256,
@@ -165,6 +168,10 @@ from sods.bootstrap import (
   STAGE23_PROGRAM_SOURCE,
   STAGE23_SHA256,
   STAGE23_SOURCE,
+  STAGE24_BINARY,
+  STAGE24_PROGRAM_SOURCE,
+  STAGE24_SHA256,
+  STAGE24_SOURCE,
   BootstrapError,
   assemble_hex0,
   assemble_hex1,
@@ -1688,6 +1695,70 @@ def test_hex23_stage23_runs(tmp_path: Path) -> None:
   assert run.stdout == b'hex23\n'
 
 
+def test_hex11_builds_the_hex24_compiler() -> None:
+  compiler = _run_binary(HEX11_ASSEMBLER_BINARY, HEX24_COMPILER_HEX11.encode())
+  assert compiler == HEX24_COMPILER_BINARY
+  assert sha256(compiler) == HEX24_COMPILER_SHA256
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex24_compiler_matches_stage24(tmp_path: Path) -> None:
+  hex_source = _run_binary(HEX24_COMPILER_BINARY, STAGE24_PROGRAM_SOURCE.encode())
+  assert hex_source == STAGE24_SOURCE.encode()
+  binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+  assert binary == STAGE24_BINARY
+  stage = tmp_path / 'stage24'
+  stage.write_bytes(binary)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex24\n'
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex24_printf_and_write(tmp_path: Path) -> None:
+  programs = (
+    (
+      b'printf3("%s%d%c", "hex", 24, 10);\n',
+      b'hex24\n',
+    ),
+    (
+      b'printf3("%s=%d%c", "x", 42, 10);\n'
+      b'printf1("%d", 0 - 45);\nputchar 10;\n'
+      b'printf2("%c%c", 104, 105);\nputchar 10;\n',
+      b'x=42\n-45\nhi\n',
+    ),
+    (
+      b'write("ABC", 3);\nputchar 10;\n'
+      b'putchar 48 + printf2("%c%c", 104, 105);\nputchar 10;\n',
+      b'ABC\nhi2\n',
+    ),
+    (
+      b'printf3("100%%%c", 10, 0, 0);\n',
+      b'100%\n',
+    ),
+  )
+  for index, (program, expected) in enumerate(programs):
+    hex_source = _run_binary(HEX24_COMPILER_BINARY, program)
+    binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+    stage = tmp_path / f'printf-{index}'
+    stage.write_bytes(binary)
+    stage.chmod(0o755)
+    run = subprocess.run([str(stage)], capture_output=True, check=False)
+    assert run.returncode == 0
+    assert run.stdout == expected
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex24_stage24_runs(tmp_path: Path) -> None:
+  stage = tmp_path / 'stage24'
+  stage.write_bytes(STAGE24_BINARY)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex24\n'
+
+
 @pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
 def test_stage1_runs_and_prints(tmp_path: Path) -> None:
   path = tmp_path / 'stage1'
@@ -1807,7 +1878,11 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
   assert (directory / 'hex23-compiler').exists()
   assert (directory / 'stage23.hex11').exists()
   assert (directory / 'hex23-stage23').exists()
-  assert len(written) == 97
+  assert (directory / 'hex24-compiler.hex11').exists()
+  assert (directory / 'hex24-compiler').exists()
+  assert (directory / 'stage24.hex11').exists()
+  assert (directory / 'hex24-stage24').exists()
+  assert len(written) == 101
   artifacts = verify_seed(directory)
   assert [artifact.name for artifact in artifacts] == [
     'hex0-exit42',
@@ -1858,6 +1933,8 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
     'hex22-stage22',
     'hex23-compiler',
     'hex23-stage23',
+    'hex24-compiler',
+    'hex24-stage24',
   ]
 
   binary = directory / 'hex0-exit42'
@@ -1933,12 +2010,14 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert 'hex22-stage22' in listing
   assert 'hex23-compiler' in listing
   assert 'hex23-stage23' in listing
+  assert 'hex24-compiler' in listing
+  assert 'hex24-stage24' in listing
 
   seed_dir = tmp_path / 'seed'
   assert main(['bootstrap', 'seed', '--output', str(seed_dir)]) == 0
   assert (seed_dir / 'seed.json').exists()
   assert main(['bootstrap', 'verify', '--seed', str(seed_dir)]) == 0
-  assert 'verified 48 artifact(s)' in capsys.readouterr().out
+  assert 'verified 50 artifact(s)' in capsys.readouterr().out
 
   output = tmp_path / 'stage0'
   assert main(['bootstrap', 'stage0', '--output', str(output)]) == 0
@@ -2602,6 +2681,41 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     == 0
   )
   assert 'stage23 output hex23' in capsys.readouterr().out
+
+  hex24_compiler = tmp_path / 'hex24-compiler'
+  assert main(['bootstrap', 'hex24-compiler', '--output', str(hex24_compiler)]) == 0
+  assert hex24_compiler.read_bytes() == HEX24_COMPILER_BINARY
+  stage24_program = tmp_path / 'stage24.sods'
+  stage24_program.write_text(STAGE24_PROGRAM_SOURCE, encoding='utf-8')
+  stage24_source = tmp_path / 'stage24.hex11'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'hex24',
+        '--source',
+        str(stage24_program),
+        '--output',
+        str(stage24_source),
+      ]
+    )
+    == 0
+  )
+  assert stage24_source.read_text(encoding='utf-8') == STAGE24_SOURCE
+  stage24 = tmp_path / 'stage24'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'stage24',
+        '--output',
+        str(stage24),
+        '--run',
+      ]
+    )
+    == 0
+  )
+  assert 'stage24 output hex24' in capsys.readouterr().out
   if X86_64_LINUX:
     assert main(['bootstrap', 'stage0', '--output', str(output), '--run']) == 0
     assert 'stage0 exit 42' in capsys.readouterr().out
