@@ -183,7 +183,28 @@ _GCC_PREREQUISITES = (
 )
 
 
-def _gcc_phases() -> Phases:
+def _gcc_phases(version: str = '4.9.4', gcc5: bool = False) -> Phases:
+  configure_prefix = ''
+  if gcc5:
+    configure_prefix = r'''gcc49=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^gcc=//p')
+bootstrap_gcc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^bootstrap-gcc=//p')
+if [ -z "$gcc49" ] || [ -z "$bootstrap_gcc" ]; then
+  echo "gcc needs gcc-4.9 and the bootstrap g++" >&2
+  exit 1
+fi
+CC="$gcc49/bin/gcc" CXX="$bootstrap_gcc/bin/g++" \
+'''
+  build = 'make -j16 all-gcc all-target-libgcc' if gcc5 else 'make -j16'
+  install = 'make install-gcc install-target-libgcc' if gcc5 else 'make install'
+  check = (
+    'mkdir -p "$NIX_BUILD_TOP/check"\n'
+    'cd "$NIX_BUILD_TOP/check"\n'
+    f"printf '#include <stdio.h>\\nint main(void)"
+    f'{{ puts("{version}"); return 0; }}\\n\' > hello.c\n'
+    '"$out/bin/gcc" hello.c -o hello\n'
+    f'test "$(./hello)" = {version}\n'
+    f'"$out/bin/gcc" --version | grep -q "{version}"'
+  )
   return Phases.of(
     Phase('unpack', (Shell(UNPACK_SCRIPT),)),
     Phase(
@@ -193,7 +214,7 @@ def _gcc_phases() -> Phases:
 mpfr=$(printf '%s\n' "$SODS_SOURCES" | sed -n 's/^mpfr=//p')
 mpc=$(printf '%s\n' "$SODS_SOURCES" | sed -n 's/^mpc=//p')
 if [ -z "$gmp" ] || [ -z "$mpfr" ] || [ -z "$mpc" ]; then
-  echo "gcc-4.9 needs gmp, mpfr, and mpc sources" >&2
+  echo "gcc needs gmp, mpfr, and mpc sources" >&2
   exit 1
 fi
 mkdir -p gmp mpfr mpc
@@ -207,9 +228,10 @@ tar xf "$mpc" --strip-components=1 -C mpc''')),
       (
         Shell(
           Text(
-            r'''sysroot=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^bootstrap-sysroot=//p')
+            configure_prefix
+            + r'''sysroot=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^bootstrap-sysroot=//p')
 if [ -z "$sysroot" ]; then
-  echo "gcc-4.9 needs bootstrap-sysroot" >&2
+  echo "gcc needs bootstrap-sysroot" >&2
   exit 1
 fi
 export LIBRARY_PATH="$sysroot/usr/lib"
@@ -235,8 +257,8 @@ CXXFLAGS_FOR_TARGET="-g -O2 -fpermissive -B$sysroot/usr/lib -L$sysroot/usr/lib" 
         ),
       ),
     ),
-    Phase('build', (Shell(Text('make -j16')),)),
-    Phase('install', (Shell(Text('make install')),)),
+    Phase('build', (Shell(Text(build)),)),
+    Phase('install', (Shell(Text(install)),)),
     Phase(
       'wrap',
       (
@@ -262,17 +284,7 @@ done'''
         ),
       ),
     ),
-    Phase(
-      'check',
-      (
-        Shell(Text(r'''mkdir -p "$NIX_BUILD_TOP/check"
-cd "$NIX_BUILD_TOP/check"
-printf '#include <stdio.h>\nint main(void){ puts("gcc49"); return 0; }\n' > hello.c
-"$out/bin/gcc" hello.c -o hello
-test "$(./hello)" = gcc49
-"$out/bin/gcc" --version | grep -q "4.9.4"''')),
-      ),
-    ),
+    Phase('check', (Shell(Text(check)),)),
   )
 
 
@@ -299,9 +311,41 @@ gcc_4_9 = Package(
 )
 
 
+_GCC5_SOURCE = origin(
+  name='gcc-5.5.0.tar.xz',
+  url='https://ftp.gnu.org/gnu/gcc/gcc-5.5.0/gcc-5.5.0.tar.xz',
+  sha256='11zd1hgzkli3b2v70qsm2hyqppngd4616qc96lmm9zl2kl9yl32k',
+)
+
+
+gcc_5 = Package(
+  name='gcc',
+  version='5.5.0',
+  source=_GCC5_SOURCE,
+  sources=_GCC_PREREQUISITES,
+  build_system=trivial_build_system,
+  builder=bootstrap_binaries,
+  inputs=(
+    bootstrap_binaries,
+    bootstrap_binutils,
+    gcc_4_9,
+    bootstrap_gcc,
+    bootstrap_sysroot,
+    bootstrap_glibc,
+    bootstrap_linux_headers,
+    build_utils,
+    gnu_make,
+  ),
+  phases=_gcc_phases('5.5.0', gcc5=True),
+  synopsis='GCC 5.5 built with gcc-4.9',
+  description='Second compiler in the gcc → Python chain.',
+)
+
+
 __all__ = [
   'bootstrap_sysroot',
   'build_utils',
   'gcc_4_9',
+  'gcc_5',
   'gnu_make',
 ]

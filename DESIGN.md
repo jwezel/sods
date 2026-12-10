@@ -841,6 +841,11 @@ binutils 2.23.2 cannot use `--sysroot`, so the target is configured with an
 absolute native header directory instead.  A small `sods-build-utils`
 package supplies the `cmp` that GCC install scripts expect.
 
+GCC 5.5.0 is built with gcc-4.9 as the C compiler and the bootstrap g++
+4.8.2 for the C++ host generators.  Its `libcc1` would need a C++ compiler
+whose exception specifications match the bootstrap glibc headers, so the
+build uses `make all-gcc all-target-libgcc` and installs only those targets.
+
 The former hex0…hex52 ladder has been removed; it is preserved at the
 `hex-ladder-final` tag.
 
@@ -1014,10 +1019,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
 - Guix bootstrap seed manifest/verifier, the pure bootstrap packages
   (`bootstrap-binaries`, binutils, glibc, and GCC 4.8.2), GNU Make 4.4.1,
-  and GCC 4.9.4
+  GCC 4.9.4, and GCC 5.5.0
 
-356 tests pass, 16 network tests pass when selected, basedpyright reports 0
+357 tests pass, 16 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the gcc-5 → … → Python
+Deferred: the remaining M4 package-fidelity gaps, the gcc-7 → … → Python
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.

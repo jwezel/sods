@@ -327,9 +327,13 @@ topic; append rather than rewrite.
 - GCC's install scripts use `cmp`, which the Guix static userland lacks;
   `sods-build-utils` provides a `cmp` shim implemented with `sha256sum`/`cut`.
   Missing `perl`, `pod2man`, and `find` are tolerated by the GCC build.
+- GCC 5.5.0 is built with gcc-4.9 (C) and the bootstrap g++ 4.8.2 (C++
+  host generators).  `libcc1` fails on an exception-specifier mismatch between
+  ansidecl and the bootstrap glibc headers; build only `all-gcc` and
+  `all-target-libgcc`, and install only `install-gcc install-target-libgcc`.
 - The hex0…hex52 ladder was removed after the Guix seed replaced it; the last
-  ladder commit is the `hex-ladder-final` tag.  The next chain is gcc-5 →
-  gcc-7 → gcc-10 → gcc-12 → modern binutils/glibc/make/userland → Python.
+  ladder commit is the `hex-ladder-final` tag.  The next chain is gcc-7 →
+  gcc-10 → gcc-12 → modern binutils/glibc/make/userland → Python.
 
 ## Importers
 

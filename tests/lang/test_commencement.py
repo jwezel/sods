@@ -7,6 +7,7 @@ from sods.pkgs.commencement import (
   bootstrap_sysroot,
   build_utils,
   gcc_4_9,
+  gcc_5,
   gnu_make,
 )
 from sods.pkgs.package import Package
@@ -83,3 +84,21 @@ def test_build_utils_provides_cmp() -> None:
   scripts = _scripts(build_utils)
   assert 'bin/cmp' in scripts
   assert 'sha256sum' in scripts
+
+
+def test_gcc_5_is_built_with_gcc_4_9() -> None:
+  assert gcc_5.builder is bootstrap_binaries
+  assert gcc_5.impure_host_toolchain is False
+  assert gcc_5.source is not None
+  assert (
+    gcc_5.source.sha256.base32()
+    == '11zd1hgzkli3b2v70qsm2hyqppngd4616qc96lmm9zl2kl9yl32k'
+  )
+  assert [source.name for source in gcc_5.sources] == ['gmp', 'mpfr', 'mpc']
+  assert gcc_4_9 in gcc_5.inputs
+  assert gnu_make in gcc_5.inputs
+  scripts = _scripts(gcc_5)
+  assert 'all-gcc all-target-libgcc' in scripts
+  assert 'install-gcc install-target-libgcc' in scripts
+  assert 'bootstrap-gcc' in scripts
+  assert '5.5.0' in scripts
