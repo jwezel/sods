@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import platform
+import struct
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,12 @@ from sods.bootstrap import (
   HEX10_ASSEMBLER_BINARY,
   HEX10_ASSEMBLER_HEX9,
   HEX10_ASSEMBLER_SHA256,
+  HEX11_ASSEMBLER_BINARY,
+  HEX11_ASSEMBLER_HEX10,
+  HEX11_ASSEMBLER_SHA256,
+  HEX11_LINKER_BINARY,
+  HEX11_LINKER_HEX10,
+  HEX11_LINKER_SHA256,
   SEED,
   STAGE1_BINARY,
   STAGE1_SHA256,
@@ -71,6 +78,9 @@ from sods.bootstrap import (
   STAGE10_BINARY,
   STAGE10_SHA256,
   STAGE10_SOURCE,
+  STAGE11_BINARY,
+  STAGE11_SHA256,
+  STAGE11_SOURCE,
   BootstrapError,
   assemble_hex0,
   assemble_hex1,
@@ -83,6 +93,8 @@ from sods.bootstrap import (
   assemble_hex8,
   assemble_hex9,
   assemble_hex10,
+  assemble_hex11,
+  link_hex11,
   stage0_binary,
   stage1_binary,
   verify_seed,
@@ -109,6 +121,44 @@ def _run_binary(binary: bytes, source: bytes) -> bytes:
     assert completed.returncode == 0
     assert completed.stderr == b''
     return completed.stdout
+
+
+def _elf_header(size: int, entry: int = 0x400078) -> bytes:
+  ident = b'\x7fELF' + bytes([2, 1, 1, 0]) + b'\x00' * 8
+  return (
+    ident
+    + struct.pack(
+      '<HHIQQQIHHHHHH', 2, 0x3E, 1, entry, 0x40, 0, 0, 0x40, 0x38, 1, 0, 0, 0
+    )
+    + struct.pack('<IIQQQQQQ', 1, 5, 0, 0x400000, 0x400000, size, size, 0x1000)
+  )
+
+
+def _hex_text(data: bytes) -> str:
+  return '\n'.join(
+    ' '.join(f'{byte:02x}' for byte in data[index : index + 16])
+    for index in range(0, len(data), 16)
+  )
+
+
+def _linked_object_sources() -> tuple[str, str]:
+  code = '''b8 01 00 00 00
+bf 01 00 00 00
+be +message
+ba 06 00 00 00
+0f 05
+b8 3c 00 00 00
+31 ff
+0f 05
+'''
+  message = b'hex11\n'
+  size = 0x78 + len(message)
+  for token in code.split():
+    size += 4 if token.startswith('+') else 1
+  header = _elf_header(size)
+  first = '.object\n.extern message\n' + _hex_text(header) + '\n' + code
+  second = '.object\n.global message\n:message\n.ascii "hex11\\n"\n'
+  return first, second
 
 
 def test_assemble_hex0() -> None:
@@ -589,6 +639,58 @@ def test_hex10_builds_a_runnable_stage10(tmp_path: Path) -> None:
   assert run.stdout == b'hex10\n'
 
 
+def test_hex10_builds_the_hex11_assembler_and_linker() -> None:
+  assembler = _run_binary(HEX10_ASSEMBLER_BINARY, HEX11_ASSEMBLER_HEX10.encode())
+  assert assembler == HEX11_ASSEMBLER_BINARY
+  assert sha256(assembler) == HEX11_ASSEMBLER_SHA256
+  linker = _run_binary(HEX10_ASSEMBLER_BINARY, HEX11_LINKER_HEX10.encode())
+  assert linker == HEX11_LINKER_BINARY
+  assert sha256(linker) == HEX11_LINKER_SHA256
+
+
+def test_hex11_flat_matches_the_python_assembler(tmp_path: Path) -> None:
+  assembler = tmp_path / 'hex11-assembler'
+  assembler.write_bytes(HEX11_ASSEMBLER_BINARY)
+  assembler.chmod(0o755)
+  sources = (
+    '.equ a, b+1\n.equ b, 4\n.long a\n.equ c, .\n.org 0x400008\n.long c\n',
+    STAGE11_SOURCE,
+  )
+  for source in sources:
+    completed = subprocess.run(
+      [str(assembler)], input=source.encode(), capture_output=True, check=False
+    )
+    assert completed.returncode == 0
+    assert completed.stderr == b''
+    assert completed.stdout == assemble_hex11(source)
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex11_links_multiple_objects(tmp_path: Path) -> None:
+  first, second = _linked_object_sources()
+  object_one = _run_binary(HEX11_ASSEMBLER_BINARY, first.encode())
+  object_two = _run_binary(HEX11_ASSEMBLER_BINARY, second.encode())
+  expected = link_hex11([object_one, object_two])
+  linked = _run_binary(HEX11_LINKER_BINARY, object_one + object_two)
+  assert linked == expected
+  stage = tmp_path / 'linked'
+  stage.write_bytes(linked)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex11\n'
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex11_stage11_runs(tmp_path: Path) -> None:
+  stage = tmp_path / 'stage11'
+  stage.write_bytes(STAGE11_BINARY)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex11\n'
+
+
 @pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
 def test_stage1_runs_and_prints(tmp_path: Path) -> None:
   path = tmp_path / 'stage1'
@@ -654,7 +756,13 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
   assert (directory / 'hex10-assembler').exists()
   assert (directory / 'stage10.hex10').exists()
   assert (directory / 'hex10-stage10').exists()
-  assert len(written) == 43
+  assert (directory / 'hex11-assembler.hex10').exists()
+  assert (directory / 'hex11-assembler').exists()
+  assert (directory / 'hex11-linker.hex10').exists()
+  assert (directory / 'hex11-linker').exists()
+  assert (directory / 'stage11.hex11').exists()
+  assert (directory / 'hex11-stage11').exists()
+  assert len(written) == 49
   artifacts = verify_seed(directory)
   assert [artifact.name for artifact in artifacts] == [
     'hex0-exit42',
@@ -678,6 +786,9 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
     'hex9-stage9',
     'hex10-assembler',
     'hex10-stage10',
+    'hex11-assembler',
+    'hex11-linker',
+    'hex11-stage11',
   ]
 
   binary = directory / 'hex0-exit42'
@@ -726,12 +837,15 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert 'hex9-stage9' in listing
   assert 'hex10-assembler' in listing
   assert 'hex10-stage10' in listing
+  assert 'hex11-assembler' in listing
+  assert 'hex11-linker' in listing
+  assert 'hex11-stage11' in listing
 
   seed_dir = tmp_path / 'seed'
   assert main(['bootstrap', 'seed', '--output', str(seed_dir)]) == 0
   assert (seed_dir / 'seed.json').exists()
   assert main(['bootstrap', 'verify', '--seed', str(seed_dir)]) == 0
-  assert 'verified 21 artifact(s)' in capsys.readouterr().out
+  assert 'verified 24 artifact(s)' in capsys.readouterr().out
 
   output = tmp_path / 'stage0'
   assert main(['bootstrap', 'stage0', '--output', str(output)]) == 0
@@ -950,6 +1064,30 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     == 0
   )
   assert stage10.read_bytes() == STAGE10_BINARY
+
+  hex11_assembler = tmp_path / 'hex11-assembler'
+  assert main(['bootstrap', 'hex11-assembler', '--output', str(hex11_assembler)]) == 0
+  assert hex11_assembler.read_bytes() == HEX11_ASSEMBLER_BINARY
+  linker = tmp_path / 'hex11-linker'
+  assert main(['bootstrap', 'linker', '--output', str(linker)]) == 0
+  assert linker.read_bytes() == HEX11_LINKER_BINARY
+  stage11_source = tmp_path / 'stage11.hex11'
+  stage11_source.write_text(STAGE11_SOURCE, encoding='utf-8')
+  stage11 = tmp_path / 'stage11'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'hex11',
+        '--source',
+        str(stage11_source),
+        '--output',
+        str(stage11),
+      ]
+    )
+    == 0
+  )
+  assert stage11.read_bytes() == STAGE11_BINARY
   if X86_64_LINUX:
     assert main(['bootstrap', 'stage0', '--output', str(output), '--run']) == 0
     assert 'stage0 exit 42' in capsys.readouterr().out
@@ -973,3 +1111,5 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     assert 'stage9 output hex9' in capsys.readouterr().out
     assert main(['bootstrap', 'stage10', '--output', str(stage10), '--run']) == 0
     assert 'stage10 output hex10' in capsys.readouterr().out
+    assert main(['bootstrap', 'stage11', '--output', str(stage11), '--run']) == 0
+    assert 'stage11 output hex11' in capsys.readouterr().out

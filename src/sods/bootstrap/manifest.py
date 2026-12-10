@@ -16,6 +16,7 @@ from sods.bootstrap.hex6 import assemble_hex6
 from sods.bootstrap.hex7 import assemble_hex7
 from sods.bootstrap.hex8 import assemble_hex8
 from sods.bootstrap.hex10 import assemble_hex10
+from sods.bootstrap.hex11 import assemble_hex11
 from sods.bootstrap.hex9 import assemble_hex9
 from sods.core.hashing import Hash, sha256
 from sods.core.values import record
@@ -114,6 +115,7 @@ def load_seed(directory: Path) -> BootstrapSeed:
       'hex8',
       'hex9',
       'hex10',
+      'hex11',
     }:
       raise BootstrapError(f'{name}: unsupported assembler format {format_name!r}')
     source_path = _safe_child(directory, str(source_file))
@@ -159,6 +161,8 @@ def assemble_artifact(artifact: BootstrapArtifact) -> bytes:
     return assemble_hex9(artifact.source)
   if artifact.format == 'hex10':
     return assemble_hex10(artifact.source)
+  if artifact.format == 'hex11':
+    return assemble_hex11(artifact.source)
   raise BootstrapError(
     f'{artifact.name}: unsupported assembler format {artifact.format!r}'
   )

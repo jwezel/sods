@@ -59,6 +59,11 @@ poetry run sods bootstrap hex9-assembler --output /tmp/hex9-assembler
 poetry run sods bootstrap stage9 --output /tmp/stage9 --run
 poetry run sods bootstrap hex10-assembler --output /tmp/hex10-assembler
 poetry run sods bootstrap stage10 --output /tmp/stage10 --run
+poetry run sods bootstrap hex11-assembler --output /tmp/hex11-assembler
+poetry run sods bootstrap stage11 --output /tmp/stage11 --run
+poetry run sods bootstrap linker --output /tmp/hex11-linker
+poetry run sods bootstrap link --object /tmp/first.o --object /tmp/second.o \
+  --output /tmp/linked
 
 poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db \
   add ./some-directory

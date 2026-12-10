@@ -39,6 +39,12 @@ from sods.bootstrap import (
   HEX10_ASSEMBLER_BINARY,
   HEX10_ASSEMBLER_HEX9,
   HEX10_ASSEMBLER_SHA256,
+  HEX11_ASSEMBLER_BINARY,
+  HEX11_ASSEMBLER_HEX10,
+  HEX11_ASSEMBLER_SHA256,
+  HEX11_LINKER_BINARY,
+  HEX11_LINKER_HEX10,
+  HEX11_LINKER_SHA256,
   SEED,
   STAGE2_SHA256,
   STAGE2_SOURCE,
@@ -58,6 +64,8 @@ from sods.bootstrap import (
   STAGE9_SOURCE,
   STAGE10_SHA256,
   STAGE10_SOURCE,
+  STAGE11_SHA256,
+  STAGE11_SOURCE,
   stage0_binary,
   stage1_binary,
   verify_seed,
@@ -248,6 +256,32 @@ def add_bootstrap_parser(
   stage10.add_argument('--output', required=True, metavar='FILE')
   stage10.add_argument('--run', action='store_true')
 
+  hex11_assembler = commands.add_parser(
+    'hex11-assembler', help='build the hex11 assembler with the hex10 assembler'
+  )
+  hex11_assembler.add_argument('--output', required=True, metavar='FILE')
+
+  hex11 = commands.add_parser(
+    'hex11', help='assemble a hex11 source with the hex11 assembler'
+  )
+  hex11.add_argument('--source', required=True, metavar='FILE')
+  hex11.add_argument('--output', required=True, metavar='FILE')
+
+  linker = commands.add_parser(
+    'linker', help='build the hex11 linker with the hex10 assembler'
+  )
+  linker.add_argument('--output', required=True, metavar='FILE')
+
+  link = commands.add_parser('link', help='link hex11 object files')
+  link.add_argument('--object', action='append', required=True, metavar='FILE')
+  link.add_argument('--output', required=True, metavar='FILE')
+
+  stage11 = commands.add_parser(
+    'stage11', help='build and optionally run stage11 with hex11'
+  )
+  stage11.add_argument('--output', required=True, metavar='FILE')
+  stage11.add_argument('--run', action='store_true')
+
   hex1 = commands.add_parser(
     'hex1', help='assemble a hex1 source with the seed assembler'
   )
@@ -336,6 +370,16 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _hex10(arguments)
     if arguments.bootstrap_command == 'stage10':
       return _stage10(arguments)
+    if arguments.bootstrap_command == 'hex11-assembler':
+      return _hex11_assembler(arguments)
+    if arguments.bootstrap_command == 'hex11':
+      return _hex11(arguments)
+    if arguments.bootstrap_command == 'linker':
+      return _linker(arguments)
+    if arguments.bootstrap_command == 'link':
+      return _link(arguments)
+    if arguments.bootstrap_command == 'stage11':
+      return _stage11(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -951,4 +995,92 @@ def _stage10(arguments: argparse.Namespace) -> int:
       f'status {completed.returncode}, output {completed.stdout!r}'
     )
   print('stage10 output hex10')
+  return 0
+
+
+def _hex11_assembler_binary() -> bytes:
+  binary = _run_tool(HEX10_ASSEMBLER_BINARY, HEX11_ASSEMBLER_HEX10.encode())
+  if binary != HEX11_ASSEMBLER_BINARY:
+    raise SodsError('hex11 assembler built by hex10 does not match the seed')
+  if sha256(binary) != HEX11_ASSEMBLER_SHA256:
+    raise SodsError('hex11 assembler hash mismatch')
+  return binary
+
+
+def _hex11_assembler(arguments: argparse.Namespace) -> int:
+  binary = _hex11_assembler_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex11-assembler {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _hex11(arguments: argparse.Namespace) -> int:
+  assembler = _hex11_assembler_binary()
+  source = Path(arguments.source).read_bytes()
+  output_bytes = _run_tool(assembler, source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  output.chmod(0o755)
+  print(f'hex11 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _hex11_linker_binary() -> bytes:
+  binary = _run_tool(HEX10_ASSEMBLER_BINARY, HEX11_LINKER_HEX10.encode())
+  if binary != HEX11_LINKER_BINARY:
+    raise SodsError('hex11 linker built by hex10 does not match the seed')
+  if sha256(binary) != HEX11_LINKER_SHA256:
+    raise SodsError('hex11 linker hash mismatch')
+  return binary
+
+
+def _linker(arguments: argparse.Namespace) -> int:
+  binary = _hex11_linker_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'linker {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _link(arguments: argparse.Namespace) -> int:
+  linker = _hex11_linker_binary()
+  data = b''.join(Path(name).read_bytes() for name in arguments.object)
+  output_bytes = _run_tool(linker, data)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  output.chmod(0o755)
+  print(f'link {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _stage11(arguments: argparse.Namespace) -> int:
+  assembler = _hex11_assembler_binary()
+  binary = _run_tool(assembler, STAGE11_SOURCE.encode())
+  if sha256(binary) != STAGE11_SHA256:
+    raise SodsError('stage11 built by hex11 does not match the seed')
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'stage11 {output} {sha256(binary).base32()}')
+  if not arguments.run:
+    return 0
+  machine = platform.machine().lower()
+  if sys.platform != 'linux' or machine not in {'x86_64', 'amd64'}:
+    print('stage11: --run skipped; it needs Linux x86-64')
+    return 0
+  completed = subprocess.run([str(output)], capture_output=True, check=False)
+  if completed.returncode != 0 or completed.stdout != b'hex11\n':
+    raise SodsError(
+      'stage11 did not print hex11 and exit 0: '
+      f'status {completed.returncode}, output {completed.stdout!r}'
+    )
+  print('stage11 output hex11')
   return 0

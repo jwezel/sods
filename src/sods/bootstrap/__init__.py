@@ -11,6 +11,7 @@ from sods.bootstrap.hex6 import assemble_hex6
 from sods.bootstrap.hex7 import assemble_hex7
 from sods.bootstrap.hex8 import assemble_hex8
 from sods.bootstrap.hex10 import assemble_hex10
+from sods.bootstrap.hex11 import assemble_hex11, link_hex11
 from sods.bootstrap.hex9 import assemble_hex9
 from sods.bootstrap.assembler import (
   HEX1_ASSEMBLER_ARTIFACT,
@@ -71,6 +72,18 @@ from sods.bootstrap.assembler10 import (
   HEX10_ASSEMBLER_BINARY,
   HEX10_ASSEMBLER_HEX9,
   HEX10_ASSEMBLER_SHA256,
+)
+from sods.bootstrap.assembler11 import (
+  HEX11_ASSEMBLER_ARTIFACT,
+  HEX11_ASSEMBLER_BINARY,
+  HEX11_ASSEMBLER_HEX10,
+  HEX11_ASSEMBLER_SHA256,
+)
+from sods.bootstrap.linker11 import (
+  HEX11_LINKER_ARTIFACT,
+  HEX11_LINKER_BINARY,
+  HEX11_LINKER_HEX10,
+  HEX11_LINKER_SHA256,
 )
 from sods.bootstrap.manifest import (
   BootstrapArtifact,
@@ -156,6 +169,13 @@ from sods.bootstrap.stage10 import (
   STAGE10_SOURCE,
   stage10_binary,
 )
+from sods.bootstrap.stage11 import (
+  STAGE11_ARTIFACT,
+  STAGE11_BINARY,
+  STAGE11_SHA256,
+  STAGE11_SOURCE,
+  stage11_binary,
+)
 
 SEED = BootstrapSeed(
   1,
@@ -181,6 +201,9 @@ SEED = BootstrapSeed(
     STAGE9_ARTIFACT,
     HEX10_ASSEMBLER_ARTIFACT,
     STAGE10_ARTIFACT,
+    HEX11_ASSEMBLER_ARTIFACT,
+    HEX11_LINKER_ARTIFACT,
+    STAGE11_ARTIFACT,
   ),
 )
 
@@ -230,6 +253,14 @@ __all__ = [
   'HEX10_ASSEMBLER_BINARY',
   'HEX10_ASSEMBLER_HEX9',
   'HEX10_ASSEMBLER_SHA256',
+  'HEX11_ASSEMBLER_ARTIFACT',
+  'HEX11_ASSEMBLER_BINARY',
+  'HEX11_ASSEMBLER_HEX10',
+  'HEX11_ASSEMBLER_SHA256',
+  'HEX11_LINKER_ARTIFACT',
+  'HEX11_LINKER_BINARY',
+  'HEX11_LINKER_HEX10',
+  'HEX11_LINKER_SHA256',
   'SEED',
   'STAGE0_ARTIFACT',
   'STAGE1_ARTIFACT',
@@ -272,6 +303,10 @@ __all__ = [
   'STAGE10_BINARY',
   'STAGE10_SHA256',
   'STAGE10_SOURCE',
+  'STAGE11_ARTIFACT',
+  'STAGE11_BINARY',
+  'STAGE11_SHA256',
+  'STAGE11_SOURCE',
   'assemble_artifact',
   'assemble_hex0',
   'assemble_hex1',
@@ -284,6 +319,8 @@ __all__ = [
   'assemble_hex8',
   'assemble_hex9',
   'assemble_hex10',
+  'assemble_hex11',
+  'link_hex11',
   'load_seed',
   'stage0_binary',
   'stage1_binary',
@@ -296,6 +333,7 @@ __all__ = [
   'stage8_binary',
   'stage9_binary',
   'stage10_binary',
+  'stage11_binary',
   'verify_seed',
   'write_seed',
 ]
