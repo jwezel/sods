@@ -115,6 +115,9 @@ poetry run sods bootstrap tokenizer --output /tmp/tokenizer
 poetry run sods bootstrap hex28-compiler --output /tmp/hex28-compiler
 poetry run sods bootstrap hex28 --source /tmp/parser.sods --output /tmp/parser.hex11
 poetry run sods bootstrap parser --output /tmp/parser
+poetry run sods bootstrap hex29-compiler --output /tmp/hex29-compiler
+poetry run sods bootstrap hex29 --source /tmp/codegen.sods --output /tmp/codegen.hex11
+poetry run sods bootstrap codegen --output /tmp/codegen
 
 poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db \
   add ./some-directory

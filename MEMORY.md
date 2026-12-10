@@ -288,7 +288,7 @@ topic; append rather than rewrite.
 
 ## Bootstrap seed
 
-- `sods bootstrap` manages fifty-eight artifacts: `hex0-exit42`, `hex1-stage1`,
+- `sods bootstrap` manages sixty artifacts: `hex0-exit42`, `hex1-stage1`,
   `hex1-assembler`, `hex2-assembler`, `hex2-stage2`, `hex3-assembler`,
   `hex3-stage3`, `hex4-assembler`, `hex4-stage4`, `hex5-assembler`,
   `hex5-stage5`, `hex6-assembler`, `hex6-stage6`, `hex7-assembler`,
@@ -302,7 +302,8 @@ topic; append rather than rewrite.
   `hex21-compiler`, `hex21-stage21`, `hex22-compiler`, `hex22-stage22`,
   `hex23-compiler`, `hex23-stage23`, `hex24-compiler`, `hex24-stage24`,
   `hex25-compiler`, `hex25-stage25`, `hex26-compiler`, `hex26-stage26`,
-  `hex27-compiler`, `hex27-tokenizer`, `hex28-compiler`, and `hex28-parser`.
+  `hex27-compiler`, `hex27-tokenizer`, `hex28-compiler`, `hex28-parser`,
+  `hex29-compiler`, and `hex29-codegen`.
 - Assemblers/compilers are freestanding static x86-64 binaries: hex1 embedded
   as hex0, hex2 as hex1, hex3 as hex2, hex4 as hex3, hex5 as hex4, hex6 as
   hex5, hex7 as hex6, hex8 as hex7, hex9 as hex8, hex10 as hex9, hex11 as
@@ -330,18 +331,20 @@ topic; append rather than rewrite.
   format-then-write output; hex25 adds include composition and const
   declarations; hex26 adds global mutable cells; hex27 adds a read builtin
   and a self-hosted tokenizer written in the language; hex28 adds forward
-  function prototypes and a self-hosted AST parser.
+  function prototypes and a self-hosted AST parser; hex29 adds / and % plus
+  a self-hosted code generator.
 - Tests build each compiler/assembler with the previous binary, compare with
   the Python reference, assemble the next stage, and run it (`stage1`..
-  `stage26`, plus the self-hosted tokenizer/parser); an include test composes
-  and runs a stage from multiple files, stage10 checks dot and forward `.equ`,
-  stage11 links objects, and stage12–28 cover recursion, strings, arrays,
-  typed pointers, signatures, structs, nested structs, struct arrays,
-  allocation, scopes, free-list reuse, split/coalesce, pointer equality,
-  function pointers, the standard library, printf-style output, constants,
-  include composition, global state, tokenization, and parsing.
+  `stage26`, plus the self-hosted tokenizer/parser/codegen); an include test
+  composes and runs a stage from multiple files, stage10 checks dot and
+  forward `.equ`, stage11 links objects, and stage12–29 cover recursion,
+  strings, arrays, typed pointers, signatures, structs, nested structs,
+  struct arrays, allocation, scopes, free-list reuse, split/coalesce, pointer
+  equality, function pointers, the standard library, printf-style output,
+  constants, include composition, global state, tokenization, parsing, and
+  native code generation.
 - Python remains the initial hex0 tool, the manifest verifier, and a reference
-  linker (`link_hex11`). The remaining chain is hex29 → … → gcc/Python and
+  linker (`link_hex11`). The remaining chain is hex30 → … → gcc/Python and
   dropping the host bridge.
 
 ## Importers

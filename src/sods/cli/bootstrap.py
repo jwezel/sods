@@ -102,6 +102,12 @@ from sods.bootstrap import (
   HEX28_PARSER_BINARY,
   HEX28_PARSER_HEX11,
   HEX28_PARSER_SHA256,
+  HEX29_CODEGEN_BINARY,
+  HEX29_CODEGEN_HEX11,
+  HEX29_CODEGEN_SHA256,
+  HEX29_COMPILER_BINARY,
+  HEX29_COMPILER_HEX11,
+  HEX29_COMPILER_SHA256,
   SEED,
   STAGE2_SHA256,
   STAGE2_SOURCE,
@@ -660,6 +666,22 @@ def add_bootstrap_parser(
   parser = commands.add_parser('parser', help='build the self-hosted hex28 AST parser')
   parser.add_argument('--output', required=True, metavar='FILE')
 
+  hex29_compiler = commands.add_parser(
+    'hex29-compiler', help='build the hex29 compiler with the hex11 assembler'
+  )
+  hex29_compiler.add_argument('--output', required=True, metavar='FILE')
+
+  hex29 = commands.add_parser(
+    'hex29', help='compile a hex29 language source to hex11 text'
+  )
+  hex29.add_argument('--source', required=True, metavar='FILE')
+  hex29.add_argument('--output', required=True, metavar='FILE')
+
+  codegen = commands.add_parser(
+    'codegen', help='build the self-hosted hex29 code generator'
+  )
+  codegen.add_argument('--output', required=True, metavar='FILE')
+
   hex1 = commands.add_parser(
     'hex1', help='assemble a hex1 source with the seed assembler'
   )
@@ -862,6 +884,12 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _hex28(arguments)
     if arguments.bootstrap_command == 'parser':
       return _parser(arguments)
+    if arguments.bootstrap_command == 'hex29-compiler':
+      return _hex29_compiler(arguments)
+    if arguments.bootstrap_command == 'hex29':
+      return _hex29(arguments)
+    if arguments.bootstrap_command == 'codegen':
+      return _codegen(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -1599,7 +1627,7 @@ def _hex12(arguments: argparse.Namespace) -> int:
 
 
 def _compile(arguments: argparse.Namespace) -> int:
-  compiler = _hex28_compiler_binary()
+  compiler = _hex29_compiler_binary()
   assembler = _hex11_assembler_binary()
   source = Path(arguments.source).read_bytes()
   hex_source = _run_tool(compiler, source)
@@ -2479,6 +2507,50 @@ def _hex28(arguments: argparse.Namespace) -> int:
   output.parent.mkdir(parents=True, exist_ok=True)
   output.write_bytes(output_bytes)
   print(f'hex28 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _hex29_compiler_binary() -> bytes:
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX29_COMPILER_HEX11.encode())
+  if binary != HEX29_COMPILER_BINARY:
+    raise SodsError('hex29 compiler built by hex11 does not match the seed')
+  if sha256(binary) != HEX29_COMPILER_SHA256:
+    raise SodsError('hex29 compiler hash mismatch')
+  return binary
+
+
+def _hex29_compiler(arguments: argparse.Namespace) -> int:
+  binary = _hex29_compiler_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex29-compiler {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _hex29(arguments: argparse.Namespace) -> int:
+  compiler = _hex29_compiler_binary()
+  source = Path(arguments.source).read_bytes()
+  output_bytes = _run_tool(compiler, source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  print(f'hex29 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _codegen(arguments: argparse.Namespace) -> int:
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX29_CODEGEN_HEX11.encode())
+  if binary != HEX29_CODEGEN_BINARY:
+    raise SodsError('hex29 codegen built by hex11 does not match the seed')
+  if sha256(binary) != HEX29_CODEGEN_SHA256:
+    raise SodsError('hex29 codegen hash mismatch')
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'codegen {output} {sha256(binary).base32()}')
   return 0
 
 
