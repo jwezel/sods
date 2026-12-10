@@ -72,7 +72,7 @@ sods.pkgs      package records, origins, build systems, the package set
 sods.profile   manifests, generations, transactions, rollback        (M5)
 sods.subst     narinfo, signatures, binary caches                    (M5)
 sods.system    OperatingSystem records, services, config trees       (M6)
-sods.importers PyPI metadata to Package values                       (M6)
+sods.importers PyPI, crates.io, git, and Hackage importers           (M6)
 sods.cli       the `sods` command                                    (M0+)
 ```
 
@@ -781,17 +781,25 @@ work.
 
 ### Importers (M6)
 
-`sods import pypi PROJECT [--version V] [--name NAME] [--json]` fetches the
-PyPI JSON metadata for a project, selects a source distribution (never a
-wheel), and emits either a Python `package(...)` definition or a JSON view.  The
-sdist's `sha256` digest becomes a flat `url-fetch` origin, so the build verifies
-the tarball against the index metadata.  Metadata falls back from
-`home_page`/`license` to `project_urls` and `license_expression`/classifiers.
+`sods import` supports four sources and emits either a Python `package(...)`
+definition or a JSON view:
 
-`fetch_project` takes an `--index-url`, which makes the whole importer testable
-against a local `file://` index.  The importer emits the package value; it does
-not resolve PyPI dependencies, and the emitted `pyproject-build-system` package
-still uses the host Python toolchain.
+- **PyPI** (`pypi PROJECT`) selects an sdist (never a wheel) and uses the index
+  `digests.sha256` as a flat `url-fetch` origin.  Metadata falls back from
+  `home_page`/`license` to `project_urls` and
+  `license_expression`/classifiers.
+- **crates.io** (`crates NAME`) selects `max_stable_version`, uses the release
+  checksum, and emits a `cargo-build-system` package.
+- **git** (`git URL [--rev REV]`) clones the repository, checks out the
+  revision, removes `.git`, NAR-hashes the tree, and emits a `git-fetch` origin
+  with the full commit and a `copy-build-system` package.
+- **Hackage** (`hackage NAME`) reads `preferred.json`, downloads the tarball to
+  hash it, and emits a `haskell-build-system` package.
+
+The metadata functions are pure where possible; `--index-url` makes every
+index importer testable against a local `file://` tree.  Importers do not
+resolve upstream dependencies, and the cargo/Haskell packages rely on the host
+toolchain rather than vendored dependencies.
 
 ---
 
@@ -914,12 +922,12 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   optional build users, threaded serving, and `DaemonStore`
 - `--daemon`/`--daemon-socket` on build, store, manager, and system commands
 - `OperatingSystem` value, service records, and `sods system build CONFIG.py`
-- `sods import pypi` with a local-index test path
+- `sods import pypi`, `crates`, `git`, and `hackage` with local-index tests
 
-308 tests pass, 12 network tests pass when selected, basedpyright reports 0
+323 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: `sods shell`/`repl`, recursive substitute dependencies,
 `--substitute-urls` in `install`, the remaining M4 package-fidelity gaps, the
-bootstrap seed, remote builders, crates.io/git/Hackage importers, and a
-bootable system image.
+bootstrap seed, remote builders, broader Guix C4 measurements, and a bootable
+system image.

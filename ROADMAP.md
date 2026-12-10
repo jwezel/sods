@@ -172,7 +172,7 @@ real GNU hello build, and a signed local cache round-trips through
 - [ ] bootstrap seed: static binaries, hex0 → … → gcc, drop the host bridge
 - [ ] remote builders
 - [x] PyPI importer: `sods import pypi PROJECT [--version V] [--json]`
-- [ ] crates.io, git, and Hackage importers
+- [x] crates.io, git, and Hackage importers
 - [x] `sods.system`: operating-system record and services
 - [ ] bootable system image (kernel, initrd, bootloader, service manager)
 - [ ] broader Guix conversion set; C4 measurements
@@ -181,8 +181,7 @@ real GNU hello build, and a signed local cache round-trips through
 **Partial exit:** a local client can use the daemon through the full `Store`
 protocol, peers are authenticated, builds run in the daemon (optionally as
 build users), and an `OperatingSystem` value materialises a configuration store
-object.  The bootstrap seed, remote builders, importers beyond PyPI, and
-bootable image remain.
+object.  The bootstrap seed, remote builders, and a bootable image remain.
 
 ---
 
@@ -212,6 +211,6 @@ bootable image remain.
 
 1. Bootstrap seed and remove the host-toolchain bridge.
 2. Remote builders and a NAR transport for substitutes/builds.
-3. crates.io/git/Hackage importers and the remaining conversion-fidelity gaps.
+3. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 4. `sods shell`/`repl`, recursive substitute dependencies, generation deletion.
 5. Bootable system image: kernel, initrd, bootloader, service manager.

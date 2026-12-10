@@ -126,11 +126,48 @@ cmake_build_system = BuildSystem(
   ),
 )
 
+cargo_build_system = BuildSystem(
+  'cargo-build-system',
+  Phases.of(
+    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+    Phase('build', (Shell(Text('cargo build --release --offline')),)),
+    Phase(
+      'install',
+      (
+        Shell(
+          Text(
+            'mkdir -p "$out/bin"\n'
+            'for binary in target/release/*; do\n'
+            '  if [ -f "$binary" ] && [ -x "$binary" ]; then\n'
+            '    cp "$binary" "$out/bin/"\n'
+            '  fi\n'
+            'done'
+          )
+        ),
+      ),
+    ),
+  ),
+)
+
+haskell_build_system = BuildSystem(
+  'haskell-build-system',
+  Phases.of(
+    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+    Phase('build', (Shell(Text('cabal v2-build')),)),
+    Phase(
+      'install',
+      (Shell(Text('cabal v2-install --prefix="$out" --overwrite-policy=always')),),
+    ),
+  ),
+)
+
 __all__ = [
   'BuildSystem',
+  'cargo_build_system',
   'cmake_build_system',
   'copy_build_system',
   'gnu_build_system',
+  'haskell_build_system',
   'pyproject_build_system',
   'trivial_build_system',
 ]

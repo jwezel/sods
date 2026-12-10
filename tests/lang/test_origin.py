@@ -68,7 +68,7 @@ def test_origin_git_failure_is_an_origin_error(store: LocalStore) -> None:
     recursive=True,
     directory=True,
   )
-  with pytest.raises(OriginError, match='git clone failed'):
+  with pytest.raises(OriginError, match='git fetch failed'):
     ensure_origin(store, value)
 
 

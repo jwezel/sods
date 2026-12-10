@@ -58,18 +58,24 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
         raise OriginError(f'{origin.name}: missing URL')
       temporary = Path(tempfile.mkdtemp(prefix='sods-origin-'))
       source = temporary / 'checkout'
-      command = ['git', 'clone', '--quiet', '--depth', '1']
-      if origin.commit is not None:
-        command += ['--branch', origin.commit]
-      command += [origin.url, str(source)]
       try:
-        subprocess.run(command, check=True, capture_output=True)
+        subprocess.run(
+          ['git', 'clone', '--quiet', origin.url, str(source)],
+          check=True,
+          capture_output=True,
+        )
+        if origin.commit is not None:
+          subprocess.run(
+            ['git', '-C', str(source), 'checkout', '--quiet', origin.commit],
+            check=True,
+            capture_output=True,
+          )
       except FileNotFoundError as error:
         raise OriginError(f'{origin.name}: git is not installed') from error
       except subprocess.CalledProcessError as error:
         detail = error.stderr.decode('utf-8', 'replace').strip()
         raise OriginError(
-          f'{origin.name}: git clone failed: {detail or error.returncode}'
+          f'{origin.name}: git fetch failed: {detail or error.returncode}'
         ) from error
       except OSError as error:
         raise OriginError(f'{origin.name}: cannot run git: {error}') from error

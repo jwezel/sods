@@ -278,6 +278,17 @@ topic; append rather than rewrite.
   and `license_expression`/classifiers.
 - The emitted package uses `pyproject-build-system`, is impure on the host
   toolchain, and does not resolve PyPI dependencies.
+- `sods import crates NAME` selects `max_stable_version`, uses the release
+  checksum, and emits a `rust-*` package with `cargo-build-system`.
+- `sods import git URL [--rev]` clones, checks out, removes `.git`, NAR-hashes
+  the tree, and emits a `git-fetch` origin plus a `copy-build-system` package.
+  `ensure_origin` now clones fully and checks out the commit, so a full hash
+  works as well as a tag.
+- `sods import hackage NAME` reads `preferred.json`, downloads the tarball to
+  hash it, and emits a `ghc-*` package with `haskell-build-system`.
+- crates/Hackage importers do not resolve dependencies; their build systems
+  rely on the host toolchain. All index importers accept `--index-url` for
+  local `file://` tests.
 
 ## Package layer and conversions
 

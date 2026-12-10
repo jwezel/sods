@@ -33,6 +33,8 @@ poetry run pytest -m network       # real Guix/Nix oracles
 poetry run sods version
 poetry run sods hash /path/to/tarball
 poetry run sods import pypi attrs
+poetry run sods import crates serde
+poetry run sods import hackage aeson
 
 poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db \
   add ./some-directory

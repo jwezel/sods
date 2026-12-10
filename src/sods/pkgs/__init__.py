@@ -3,9 +3,11 @@
 from sods.core.values import Map
 from sods.pkgs.buildsystems import (
   BuildSystem,
+  cargo_build_system,
   cmake_build_system,
   copy_build_system,
   gnu_build_system,
+  haskell_build_system,
   pyproject_build_system,
   trivial_build_system,
 )
@@ -48,9 +50,11 @@ __all__ = [
   'Shell',
   'Step',
   'call_package',
+  'cargo_build_system',
   'cmake_build_system',
   'copy_build_system',
   'gnu_build_system',
+  'haskell_build_system',
   'hello',
   'origin',
   'package',
