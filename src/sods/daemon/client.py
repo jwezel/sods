@@ -21,13 +21,15 @@ _LONG_OPERATIONS = frozenset(
   {
     'add_nar_to_store',
     'add_data_to_store',
+    'import_nar',
+    'export_nar',
     'collect_garbage',
     'verify',
     'query_all_valid_paths',
   }
 )
 
-_UPLOAD_OPERATIONS = frozenset({'add_nar_to_store', 'add_data_to_store'})
+_UPLOAD_OPERATIONS = frozenset({'add_nar_to_store', 'add_data_to_store', 'import_nar'})
 
 
 def _path_set(values: object, store_dir: str, operation: str) -> frozenset[StorePath]:
@@ -217,6 +219,76 @@ class DaemonStore:
       executable=executable,
     )
     return StorePath.parse(str(value), self.store_dir)
+
+  def export_nar(self, path: StorePath) -> bytes:
+    '''Download the NAR of a valid path from the daemon.'''
+    request = {'op': 'export_nar', 'path': str(path)}
+    try:
+      with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(self.operation_timeout)
+        connection.connect(str(self.socket_path))
+        connection.sendall(json.dumps(request).encode('utf-8') + b'\n')
+        data = bytearray()
+        while b'\n' not in data:
+          chunk = connection.recv(65536)
+          if not chunk:
+            break
+          data.extend(chunk)
+          if len(data) > 8 * 1024 * 1024:
+            raise DaemonError('daemon response header too large')
+        line, _, rest = bytes(data).partition(b'\n')
+        try:
+          response = json.loads(line.decode('utf-8'))
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+          raise DaemonError(f'invalid daemon response: {error}') from error
+        if not isinstance(response, dict):
+          raise DaemonError('invalid daemon response')
+        if not response.get('ok'):
+          raise DaemonError(str(response.get('error', 'daemon error')))
+        value = response.get('value')
+        if not isinstance(value, dict):
+          raise DaemonError('invalid NAR export response')
+        try:
+          size = int(str(value['size']))
+        except (KeyError, TypeError, ValueError) as error:
+          raise DaemonError(f'invalid NAR export size: {error}') from error
+        body = bytearray(rest)
+        while len(body) < size:
+          chunk = connection.recv(65536)
+          if not chunk:
+            break
+          body.extend(chunk)
+        if len(body) != size:
+          raise DaemonError('truncated NAR export')
+        return bytes(body)
+    except OSError as error:
+      raise DaemonError(f'cannot reach daemon: {error}') from error
+
+  def import_nar(
+    self,
+    path: StorePath,
+    nar: bytes,
+    references: Iterable[StorePath],
+    *,
+    deriver: StorePath | None = None,
+  ) -> PathInfo:
+    '''Upload a NAR and register it at ``path`` in the daemon store.'''
+    limit = self._upload_limit()
+    if len(nar) > limit:
+      raise DaemonError(f'upload size must be between 0 and {limit} bytes')
+    payload = self._upload(
+      'import_nar',
+      nar,
+      path=str(path),
+      references=sorted(str(reference) for reference in references),
+      deriver=str(deriver) if deriver is not None else None,
+    )
+    if not isinstance(payload, dict):
+      raise DaemonError('invalid import response')
+    try:
+      return path_info_from_payload(payload, self.store_dir)
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+      raise DaemonError(f'invalid import response: {error}') from error
 
   def register_path(
     self,

@@ -21,9 +21,11 @@ from sods.daemon.peer import (
   peer_credentials_supported,
 )
 from sods.daemon.protocol import (
+  NarExport,
   build_result_payload,
   gc_result_payload,
   issues_payload,
+  nar_export_payload,
   path_info_payload,
 )
 from sods.drv.canonical import read_drv
@@ -34,7 +36,7 @@ from sods.store.locking import LockedStore
 from sods.store.store import Store
 
 _MAX_REQUEST_BYTES = 8 * 1024 * 1024
-_UPLOAD_OPERATIONS = frozenset({'add_nar_to_store', 'add_data_to_store'})
+_UPLOAD_OPERATIONS = frozenset({'add_nar_to_store', 'add_data_to_store', 'import_nar'})
 
 
 class DaemonServer:
@@ -365,6 +367,10 @@ class DaemonServer:
       # Keep the daemon alive even if a request triggers a bug in an operation.
       self._send(connection, {'ok': False, 'error': f'internal daemon error: {error}'})
       return
+    if isinstance(value, NarExport):
+      self._send(connection, {'ok': True, 'value': nar_export_payload(value)})
+      connection.sendall(value.nar)
+      return
     self._send(connection, {'ok': True, 'value': value})
 
   def _send(self, connection: socket.socket, payload: dict[str, object]) -> None:
@@ -408,6 +414,27 @@ class DaemonServer:
           executable=bool(request.get('executable', False)),
         )
       )
+    if operation == 'export_nar':
+      path = self._path(request, 'path')
+      info = self.store.query_path_info(path)
+      if info is None:
+        raise DaemonError(f'path is not valid: {path}')
+      return NarExport(info, self.store.export_nar(path))
+    if operation == 'import_nar':
+      path = self._path(request, 'path')
+      raw_references = request.get('references')
+      if not isinstance(raw_references, list):
+        raise ValueError('import_nar needs a references list')
+      deriver = request.get('deriver')
+      info = self.store.import_nar(
+        path,
+        body,
+        self._paths(raw_references),
+        deriver=(
+          StorePath.parse(str(deriver), self.store.store_dir) if deriver else None
+        ),
+      )
+      return path_info_payload(info)
     if operation == 'register_paths':
       raise DaemonError(
         'register_paths is not available over the daemon; builds run in the daemon'

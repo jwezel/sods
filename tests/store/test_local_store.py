@@ -11,7 +11,7 @@ from sods.core.hashing import sha256
 from sods.core.storepath import StorePath, text_path
 from sods.core.text import Text
 from sods.store.errors import PathCollision, StoreError, UnknownReference
-from sods.store.nar import dump_path, dump_string
+from sods.store.nar import dump_path, dump_string, remove_path
 from sods.store.store import LocalStore
 
 
@@ -60,6 +60,48 @@ def test_data_store_round_trips_nar_and_flat_data(
   script = store.add_data_to_store('script', b'#!/bin/sh\n', executable=True)
   assert stat.S_IMODE(Path(script.path).stat().st_mode) == 0o555
   assert store.verify() == ()
+
+
+def test_export_and_import_between_stores(tmp_path: Path) -> None:
+  store_dir = tmp_path / 'store'
+  with LocalStore(str(store_dir), tmp_path / 'seed.sqlite') as source:
+    dependency = source.add_text_to_store('dependency', b'dependency')
+    dependent = source.add_text_to_store(
+      'dependent', f'dep={dependency}', references=[dependency]
+    )
+    dependency_info = source.query_path_info(dependency)
+    dependent_info = source.query_path_info(dependent)
+    assert dependency_info is not None
+    assert dependent_info is not None
+    dependency_nar = source.export_nar(dependency)
+    dependent_nar = source.export_nar(dependent)
+    assert dependency_nar == dump_path(Path(dependency.path))
+    missing = StorePath('0' * 32, 'missing', source.store_dir)
+    with pytest.raises(StoreError, match='not valid'):
+      source.export_nar(missing)
+  remove_path(store_dir)
+
+  with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+    imported = target.import_nar(
+      dependency,
+      dependency_nar,
+      dependency_info.references,
+      deriver=dependency_info.deriver,
+    )
+    assert imported.path == dependency
+    dependent_imported = target.import_nar(
+      dependent,
+      dependent_nar,
+      dependent_info.references,
+      deriver=dependent_info.deriver,
+    )
+    assert dependent_imported.references == frozenset({dependency})
+    assert Path(dependent.path).read_text() == f'dep={dependency}'
+    assert target.verify() == ()
+    assert (
+      target.import_nar(dependent, dependent_nar, dependent_info.references)
+      == dependent_imported
+    )
 
 
 def test_database_is_private(tmp_path: Path) -> None:

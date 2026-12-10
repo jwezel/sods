@@ -6,9 +6,17 @@ from pathlib import Path
 
 from sods.core.hashing import Hash
 from sods.core.storepath import StorePath
-from sods.core.values import Map
+from sods.core.values import Map, record
 from sods.engine.build import BuildResult
 from sods.store.store import GcResult, PathInfo, VerifyIssue
+
+
+@record
+class NarExport:
+  '''A path's NAR and metadata, sent as a header plus a binary body.'''
+
+  info: PathInfo
+  nar: bytes
 
 
 def path_info_payload(info: PathInfo) -> dict[str, object]:
@@ -22,6 +30,13 @@ def path_info_payload(info: PathInfo) -> dict[str, object]:
     'registration_time': info.registration_time,
     'ultimate': info.ultimate,
   }
+
+
+def nar_export_payload(export: NarExport) -> dict[str, object]:
+  '''Serialise the header for a NAR export; the NAR follows as raw bytes.'''
+  payload = path_info_payload(export.info)
+  payload['size'] = len(export.nar)
+  return payload
 
 
 def path_info_from_payload(payload: dict[str, object], store_dir: str) -> PathInfo:

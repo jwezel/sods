@@ -199,6 +199,11 @@ topic; append rather than rewrite.
 - `DaemonStore` implements the full `Store` protocol, including `build`;
   `register_paths` is rejected by the server. Paths are assumed to be on the
   same host; remote builders need a NAR transport.
+- `Store.export_nar`/`import_nar` preserve a store path (input-addressed
+  outputs) unlike `add_nar_to_store`, which derives a source path. The daemon
+  sends an export as a JSON header plus raw NAR bytes and accepts imports as
+  streamed uploads. `sods copy --from-socket` copies the reference closure,
+  dependencies first, and requires the source and target store dirs to match.
 - Client calls use a short `timeout` for queries, a longer
   `operation_timeout` for path addition, verification, GC, and the full path
   listing, and `build_timeout` for builds. Malformed responses are wrapped as

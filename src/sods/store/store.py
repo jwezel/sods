@@ -104,6 +104,17 @@ class Store(Protocol):
     self, name: str, data: bytes, *, executable: bool = False
   ) -> StorePath: ...
 
+  def export_nar(self, path: StorePath) -> bytes: ...
+
+  def import_nar(
+    self,
+    path: StorePath,
+    nar: bytes,
+    references: Iterable[StorePath],
+    *,
+    deriver: StorePath | None = None,
+  ) -> PathInfo: ...
+
   def register_path(
     self,
     path: StorePath,
@@ -333,6 +344,52 @@ class LocalStore:
       remove_path(final)
       raise
     return path
+
+  def export_nar(self, path: StorePath) -> bytes:
+    '''Return the NAR of a valid path in this store.'''
+    if path.store_dir != self.store_dir:
+      raise StoreError(f'path is in another store: {path}')
+    if not self.is_valid_path(path):
+      raise StoreError(f'path is not valid: {path}')
+    return dump_path(Path(path.path))
+
+  def import_nar(
+    self,
+    path: StorePath,
+    nar: bytes,
+    references: Iterable[StorePath],
+    *,
+    deriver: StorePath | None = None,
+  ) -> PathInfo:
+    '''Restore a NAR at an existing store path and register it.
+
+    This is the receiving half of a remote-builder copy: the path is preserved
+    rather than derived from the NAR, because build outputs are input-addressed.
+    '''
+    if path.store_dir != self.store_dir:
+      raise StoreError(f'path is in another store: {path}')
+    existing = self.query_path_info(path)
+    if existing is not None:
+      return existing
+    resolved = frozenset(references)
+    self._validate_references(resolved - {path})
+    final = Path(path.path)
+    if final.exists() or final.is_symlink():
+      raise PathCollision(f'path exists but is not registered: {final}')
+    try:
+      restore_node(parse_nar(nar), final)
+      if sha256(dump_path(final)) != sha256(nar):
+        raise StoreError(f'{path}: NAR does not match the restored tree')
+      infos = self.register_paths(
+        [(path, resolved)],
+        deriver=deriver,
+        allow_self_references=path in resolved,
+      )
+      return infos[0]
+    except BaseException:
+      if final.exists() or final.is_symlink():
+        remove_path(final)
+      raise
 
   def register_path(
     self,

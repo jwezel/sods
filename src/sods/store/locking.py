@@ -75,6 +75,21 @@ class LockedStore:
     with self._lock:
       return self._store.add_data_to_store(name, data, executable=executable)
 
+  def export_nar(self, path: StorePath) -> bytes:
+    with self._lock:
+      return self._store.export_nar(path)
+
+  def import_nar(
+    self,
+    path: StorePath,
+    nar: bytes,
+    references: Iterable[StorePath],
+    *,
+    deriver: StorePath | None = None,
+  ) -> PathInfo:
+    with self._lock:
+      return self._store.import_nar(path, nar, references, deriver=deriver)
+
   def register_path(
     self,
     path: StorePath,

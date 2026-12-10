@@ -554,9 +554,25 @@ and state paths stay local, and `list-generations`/`roll-back` never need the
 daemon.  Substitute restores still write on the client's filesystem, so the
 daemon is single-host until a NAR transport exists.
 
-The server operations are: store directory, validity, path info, all paths,
-text/path addition with streamed NARs, references/referrers, closure, verify,
-build, and GC.
+The server operations are: store directory, limits, validity, path info, all
+paths, text/path addition with streamed NARs, NAR export/import,
+references/referrers, closure, verify, build, and GC.
+
+### NAR transport and the remote-build foundation
+
+`Store.export_nar(path)` returns the NAR of a valid path; `Store.import_nar(path,
+nar, references, deriver=None)` restores a NAR at an existing store path and
+registers it.  Unlike `add_nar_to_store`, import preserves the path, because
+build outputs are input-addressed.  The daemon sends an export as a JSON header
+(metadata plus byte count) followed by the raw NAR, and accepts an import as a
+streamed upload; `DaemonStore` exposes both.
+
+`sods copy --from-socket SOCKET PATHS...` walks each path's references,
+dependencies first, exports from the daemon, and imports into the local store.
+The source and target must use the same store directory, since store paths
+embed it.  This is the NAR/derivation transport half of remote builders; a
+network transport (SSH or an authenticated TCP listener) is still required to
+reach a daemon on another host.
 
 ---
 
@@ -943,8 +959,9 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods shell` and `sods repl` with profile search paths
 - recursive substitute references and `install --substitute-url`
 - `sods cache keygen` and signed local cache publishing
+- NAR export/import and `sods copy` for daemon-to-store transfer
 
-332 tests pass, 14 network tests pass when selected, basedpyright reports 0
+337 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: the remaining M4 package-fidelity gaps, the bootstrap seed, remote
