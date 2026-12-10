@@ -258,6 +258,15 @@ from sods.bootstrap import (
   HEX51_DRIVER_BINARY,
   HEX51_DRIVER_HEX11,
   HEX51_DRIVER_SHA256,
+  HEX52_COMPILER_BINARY,
+  HEX52_COMPILER_HEX11,
+  HEX52_COMPILER_SHA256,
+  HEX52_CODEGEN_BINARY,
+  HEX52_CODEGEN_HEX11,
+  HEX52_CODEGEN_SHA256,
+  HEX52_DRIVER_BINARY,
+  HEX52_DRIVER_HEX11,
+  HEX52_DRIVER_SHA256,
   SEED,
   STAGE2_SHA256,
   STAGE2_SOURCE,
@@ -828,7 +837,7 @@ def add_bootstrap_parser(
   hex29.add_argument('--output', required=True, metavar='FILE')
 
   codegen = commands.add_parser(
-    'codegen', help='build the self-hosted hex51 code generator'
+    'codegen', help='build the self-hosted hex52 code generator'
   )
   codegen.add_argument('--output', required=True, metavar='FILE')
 
@@ -992,6 +1001,17 @@ def add_bootstrap_parser(
   hex51.add_argument('--source', required=True, metavar='FILE')
   hex51.add_argument('--output', required=True, metavar='FILE')
 
+  hex52_compiler = commands.add_parser(
+    'hex52-compiler', help='build the hex52 compiler with the hex11 assembler'
+  )
+  hex52_compiler.add_argument('--output', required=True, metavar='FILE')
+
+  hex52 = commands.add_parser(
+    'hex52', help='compile a hex52 language source to hex11 text'
+  )
+  hex52.add_argument('--source', required=True, metavar='FILE')
+  hex52.add_argument('--output', required=True, metavar='FILE')
+
   hex39_driver = commands.add_parser(
     'hex39-driver',
     help='build the self-hosted hex39 source-to-binary driver',
@@ -1069,6 +1089,12 @@ def add_bootstrap_parser(
     help='build the self-hosted hex51 source-to-binary driver',
   )
   hex51_driver.add_argument('--output', required=True, metavar='FILE')
+
+  hex52_driver = commands.add_parser(
+    'hex52-driver',
+    help='build the self-hosted hex52 source-to-binary driver',
+  )
+  hex52_driver.add_argument('--output', required=True, metavar='FILE')
 
   hex1 = commands.add_parser(
     'hex1', help='assemble a hex1 source with the seed assembler'
@@ -1362,6 +1388,12 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _hex51(arguments)
     if arguments.bootstrap_command == 'hex51-driver':
       return _hex51_driver(arguments)
+    if arguments.bootstrap_command == 'hex52-compiler':
+      return _hex52_compiler(arguments)
+    if arguments.bootstrap_command == 'hex52':
+      return _hex52(arguments)
+    if arguments.bootstrap_command == 'hex52-driver':
+      return _hex52_driver(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -2099,7 +2131,7 @@ def _hex12(arguments: argparse.Namespace) -> int:
 
 
 def _compile(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   assembler = _hex11_assembler_binary()
   source = Path(arguments.source).read_bytes()
   hex_source = _run_tool(compiler, source)
@@ -3061,6 +3093,55 @@ def _hex34_compiler(arguments: argparse.Namespace) -> int:
   return 0
 
 
+def _hex52_compiler_binary() -> bytes:
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX52_COMPILER_HEX11.encode())
+  if binary != HEX52_COMPILER_BINARY:
+    raise SodsError('hex52 compiler built by hex11 does not match the seed')
+  if sha256(binary) != HEX52_COMPILER_SHA256:
+    raise SodsError('hex52 compiler hash mismatch')
+  return binary
+
+
+def _hex52_compiler(arguments: argparse.Namespace) -> int:
+  binary = _hex52_compiler_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex52-compiler {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _hex52(arguments: argparse.Namespace) -> int:
+  compiler = _hex52_compiler_binary()
+  source = Path(arguments.source).read_bytes()
+  output_bytes = _run_tool(compiler, source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  print(f'hex52 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _hex52_driver_binary() -> bytes:
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX52_DRIVER_HEX11.encode())
+  if binary != HEX52_DRIVER_BINARY:
+    raise SodsError('hex52 driver built by hex11 does not match the seed')
+  if sha256(binary) != HEX52_DRIVER_SHA256:
+    raise SodsError('hex52 driver hash mismatch')
+  return binary
+
+
+def _hex52_driver(arguments: argparse.Namespace) -> int:
+  binary = _hex52_driver_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex52-driver {output} {sha256(binary).base32()}')
+  return 0
+
+
 def _hex51_compiler_binary() -> bytes:
   binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX51_COMPILER_HEX11.encode())
   if binary != HEX51_COMPILER_BINARY:
@@ -3081,7 +3162,7 @@ def _hex51_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex51(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -3130,7 +3211,7 @@ def _hex50_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex50(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -3179,7 +3260,7 @@ def _hex49_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex49(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -3228,7 +3309,7 @@ def _hex48_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex48(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -3277,7 +3358,7 @@ def _hex47_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex47(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -3326,7 +3407,7 @@ def _hex46_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex46(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -3375,7 +3456,7 @@ def _hex45_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex45(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -3424,7 +3505,7 @@ def _hex44_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex44(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -3473,7 +3554,7 @@ def _hex43_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex43(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -3522,7 +3603,7 @@ def _hex42_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex42(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -3571,7 +3652,7 @@ def _hex41_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex41(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -3620,7 +3701,7 @@ def _hex40_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex40(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -3688,7 +3769,7 @@ def _hex38_assembler(arguments: argparse.Namespace) -> int:
 
 
 def _hex34(arguments: argparse.Namespace) -> int:
-  compiler = _hex51_compiler_binary()
+  compiler = _hex52_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -3699,11 +3780,11 @@ def _hex34(arguments: argparse.Namespace) -> int:
 
 
 def _codegen(arguments: argparse.Namespace) -> int:
-  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX51_CODEGEN_HEX11.encode())
-  if binary != HEX51_CODEGEN_BINARY:
-    raise SodsError('hex51 codegen built by hex11 does not match the seed')
-  if sha256(binary) != HEX51_CODEGEN_SHA256:
-    raise SodsError('hex51 codegen hash mismatch')
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX52_CODEGEN_HEX11.encode())
+  if binary != HEX52_CODEGEN_BINARY:
+    raise SodsError('hex52 codegen built by hex11 does not match the seed')
+  if sha256(binary) != HEX52_CODEGEN_SHA256:
+    raise SodsError('hex52 codegen hash mismatch')
   output = Path(arguments.output)
   output.parent.mkdir(parents=True, exist_ok=True)
   output.write_bytes(binary)
