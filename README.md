@@ -118,6 +118,7 @@ poetry run sods bootstrap parser --output /tmp/parser
 poetry run sods bootstrap hex29-compiler --output /tmp/hex29-compiler
 poetry run sods bootstrap hex29 --source /tmp/codegen.sods --output /tmp/codegen.hex11
 poetry run sods bootstrap codegen --output /tmp/codegen
+poetry run sods bootstrap hex38-assembler --output /tmp/hex38-assembler
 poetry run sods bootstrap hex30-compiler --output /tmp/hex30-compiler
 poetry run sods bootstrap hex30 --source /tmp/functions.sods --output /tmp/functions.hex11
 
