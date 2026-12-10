@@ -186,7 +186,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] hex13 compiler with comparisons and if/while control flow
 - [x] hex14 compiler with functions, stack frames, and call/ret
 - [x] hex15 compiler with strings, byte arrays, indexing, and puts
-- [ ] hex16 → … → gcc/Python chain, drop the host bridge
+- [x] hex16 compiler with typed pointers, word arrays, and scaled access
+- [ ] hex17 → … → gcc/Python chain, drop the host bridge
 - [x] NAR export/import and `sods copy` daemon-to-store transport
 - [x] remote builders over SSH stdio (`sods builder --stdio`, `CommandStore`)
 - [ ] optional native authenticated TCP/TLS listener
@@ -200,7 +201,7 @@ real GNU hello build, and a signed local cache round-trips through
 **Partial exit:** a local client can use the daemon through the full `Store`
 protocol, peers are authenticated, builds run in the daemon (optionally as
 build users), and an `OperatingSystem` value materialises a configuration store
-object.  The hex16 → gcc/Python chain, a bootable image, and C4 remain.
+object.  The hex17 → gcc/Python chain, a bootable image, and C4 remain.
 
 ---
 
@@ -235,8 +236,8 @@ and daemon milestones are implemented.  The remaining M6 items need resources
 this environment does not provide:
 
 - **Bootstrap chain:** the seed manifest, verifier, hex0–hex11 stages, a
-  freestanding object linker, the hex12–hex15 compilers, and self-hosting
-  assemblers exist; hex16 → … → gcc/Python and dropping the host bridge
+  freestanding object linker, the hex12–hex16 compilers, and self-hosting
+  assemblers exist; hex17 → … → gcc/Python and dropping the host bridge
   remain.
 - **Bootable image:** needs a kernel, initrd, bootloader, and root/VM testing.
 - **C4 measurements:** need a Guix installation to compare against.
@@ -247,7 +248,7 @@ These are separate infrastructure projects, not local code changes.
 
 ## Immediate next actions
 
-1. Continue from the hex15 compiler to hex16 → … → gcc/Python, then remove
+1. Continue from the hex16 compiler to hex17 → … → gcc/Python, then remove
    the host bridge.
 2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 3. Bootable system image: kernel, initrd, bootloader, service manager.

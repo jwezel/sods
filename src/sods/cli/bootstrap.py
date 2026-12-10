@@ -57,6 +57,9 @@ from sods.bootstrap import (
   HEX15_COMPILER_BINARY,
   HEX15_COMPILER_HEX11,
   HEX15_COMPILER_SHA256,
+  HEX16_COMPILER_BINARY,
+  HEX16_COMPILER_HEX11,
+  HEX16_COMPILER_SHA256,
   SEED,
   STAGE2_SHA256,
   STAGE2_SOURCE,
@@ -86,6 +89,8 @@ from sods.bootstrap import (
   STAGE14_SOURCE,
   STAGE15_SHA256,
   STAGE15_SOURCE,
+  STAGE16_SHA256,
+  STAGE16_SOURCE,
   stage0_binary,
   stage1_binary,
   verify_seed,
@@ -376,6 +381,23 @@ def add_bootstrap_parser(
   stage15.add_argument('--output', required=True, metavar='FILE')
   stage15.add_argument('--run', action='store_true')
 
+  hex16_compiler = commands.add_parser(
+    'hex16-compiler', help='build the hex16 compiler with the hex11 assembler'
+  )
+  hex16_compiler.add_argument('--output', required=True, metavar='FILE')
+
+  hex16 = commands.add_parser(
+    'hex16', help='compile a hex16 language source to hex11 text'
+  )
+  hex16.add_argument('--source', required=True, metavar='FILE')
+  hex16.add_argument('--output', required=True, metavar='FILE')
+
+  stage16 = commands.add_parser(
+    'stage16', help='build and optionally run the compiler-produced stage16'
+  )
+  stage16.add_argument('--output', required=True, metavar='FILE')
+  stage16.add_argument('--run', action='store_true')
+
   hex1 = commands.add_parser(
     'hex1', help='assemble a hex1 source with the seed assembler'
   )
@@ -500,6 +522,12 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _hex15(arguments)
     if arguments.bootstrap_command == 'stage15':
       return _stage15(arguments)
+    if arguments.bootstrap_command == 'hex16-compiler':
+      return _hex16_compiler(arguments)
+    if arguments.bootstrap_command == 'hex16':
+      return _hex16(arguments)
+    if arguments.bootstrap_command == 'stage16':
+      return _stage16(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -1237,7 +1265,7 @@ def _hex12(arguments: argparse.Namespace) -> int:
 
 
 def _compile(arguments: argparse.Namespace) -> int:
-  compiler = _hex15_compiler_binary()
+  compiler = _hex16_compiler_binary()
   assembler = _hex11_assembler_binary()
   source = Path(arguments.source).read_bytes()
   hex_source = _run_tool(compiler, source)
@@ -1441,4 +1469,60 @@ def _stage15(arguments: argparse.Namespace) -> int:
       f'status {completed.returncode}, output {completed.stdout!r}'
     )
   print('stage15 output hex15')
+  return 0
+
+
+def _hex16_compiler_binary() -> bytes:
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX16_COMPILER_HEX11.encode())
+  if binary != HEX16_COMPILER_BINARY:
+    raise SodsError('hex16 compiler built by hex11 does not match the seed')
+  if sha256(binary) != HEX16_COMPILER_SHA256:
+    raise SodsError('hex16 compiler hash mismatch')
+  return binary
+
+
+def _hex16_compiler(arguments: argparse.Namespace) -> int:
+  binary = _hex16_compiler_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex16-compiler {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _hex16(arguments: argparse.Namespace) -> int:
+  compiler = _hex16_compiler_binary()
+  source = Path(arguments.source).read_bytes()
+  output_bytes = _run_tool(compiler, source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  print(f'hex16 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _stage16(arguments: argparse.Namespace) -> int:
+  assembler = _hex11_assembler_binary()
+  binary = _run_tool(assembler, STAGE16_SOURCE.encode())
+  if sha256(binary) != STAGE16_SHA256:
+    raise SodsError('stage16 built by hex11 does not match the seed')
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'stage16 {output} {sha256(binary).base32()}')
+  if not arguments.run:
+    return 0
+  machine = platform.machine().lower()
+  if sys.platform != 'linux' or machine not in {'x86_64', 'amd64'}:
+    print('stage16: --run skipped; it needs Linux x86-64')
+    return 0
+  completed = subprocess.run([str(output)], capture_output=True, check=False)
+  if completed.returncode != 0 or completed.stdout != b'hex16\n':
+    raise SodsError(
+      'stage16 did not print hex16 and exit 0: '
+      f'status {completed.returncode}, output {completed.stdout!r}'
+    )
+  print('stage16 output hex16')
   return 0
