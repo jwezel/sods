@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 GUIX_COMMIT = '9c91d4c7849d4436b08ac07b28ad185cbd53575c'
 SYSTEM = 'x86_64-linux'
+GUIX_BOOTSTRAP_EXECUTABLE_ID = '44f07d1dc6806e97c4e9ee3e6be883cc59dc666e'
 
 # Guix's %bootstrap-base-urls, most reliable first.  The 2013 tarballs are
 # still served by alpha.gnu.org; ftp.gnu.org has stopped carrying them.
@@ -26,6 +27,12 @@ GUIX_BOOTSTRAP_MIRRORS = (
   'https://alpha.gnu.org/gnu/guix/bootstrap',
   'https://ftpmirror.gnu.org/guix/bootstrap',
   'https://ftp.gnu.org/gnu/guix/bootstrap',
+)
+
+GUIX_BOOTSTRAP_EXECUTABLE_MIRRORS = (
+  'https://git.savannah.gnu.org/cgit/guix.git/plain/gnu/packages/bootstrap',
+  'https://ftpmirror.gnu.org/guix/bootstrap',
+  'https://alpha.gnu.org/gnu/guix/bootstrap',
 )
 
 
@@ -49,7 +56,7 @@ class BootstrapSource:
       self.hash()
     except ValueError as error:
       raise BootstrapError(f'{self.name}: invalid sha256: {error}') from error
-    if self.kind != 'tarball':
+    if self.kind not in {'tarball', 'executable'}:
       raise BootstrapError(f'{self.name}: unsupported kind {self.kind!r}')
 
   def hash(self) -> Hash:
@@ -58,6 +65,15 @@ class BootstrapSource:
 
   def urls(self) -> tuple[str, ...]:
     '''Return the mirror URLs, in preference order.'''
+    if self.kind == 'executable':
+      return (
+        f'https://codeberg.org/guix/guix/raw/commit/'
+        f'{GUIX_BOOTSTRAP_EXECUTABLE_ID}/gnu/packages/bootstrap/'
+        f'i686-linux/{self.path}',
+        f'https://git.savannah.gnu.org/cgit/guix.git/plain/'
+        f'gnu/packages/bootstrap/i686-linux/{self.path}'
+        f'?id={GUIX_BOOTSTRAP_EXECUTABLE_ID}',
+      )
     return tuple(f'{mirror}/{self.path}' for mirror in GUIX_BOOTSTRAP_MIRRORS)
 
   def origin(self) -> Origin:
@@ -68,7 +84,8 @@ class BootstrapSource:
       name=self.name,
       sha256=self.hash(),
       urls=self.urls(),
-      recursive=False,
+      recursive=self.kind == 'executable',
+      executable=self.kind == 'executable',
     )
 
   @property
@@ -84,6 +101,38 @@ GUIX_BOOTSTRAP_SOURCES = (
     path='x86_64-linux/20131110/static-binaries.tar.xz',
     sha256='0c533p9dhczzcsa1117gmfq3pc8w362g4mx84ik36srpr7cx2bg4',
     description='Static bash, coreutils, sed, grep, awk, tar, and xz',
+  ),
+  BootstrapSource(
+    name='bootstrap-bash',
+    version='20131110',
+    path='bash',
+    sha256='0rjaxyzjdllfkf1abczvgaf3cdcc7mmahyvdbkjmjzhgz92pv23g',
+    kind='executable',
+    description='Static bootstrap bash',
+  ),
+  BootstrapSource(
+    name='bootstrap-mkdir',
+    version='20131110',
+    path='mkdir',
+    sha256='133ybmfpkmsnysrzbngwvbysqnsmfi8is8zifs7i7n6n600h4s1w',
+    kind='executable',
+    description='Static bootstrap mkdir',
+  ),
+  BootstrapSource(
+    name='bootstrap-tar',
+    version='20131110',
+    path='tar',
+    sha256='07830bx29ad5i0l1ykj0g0b1jayjdblf01sr3ww9wbnwdbzinqms',
+    kind='executable',
+    description='Static bootstrap tar',
+  ),
+  BootstrapSource(
+    name='bootstrap-xz',
+    version='20131110',
+    path='xz',
+    sha256='0i9kxdi17bm5gxfi2xzm0y73p3ii0cqxli1sbljm6rh2fjgyn90k',
+    kind='executable',
+    description='Static bootstrap xz',
   ),
   BootstrapSource(
     name='bootstrap-linux-headers',

@@ -28,6 +28,8 @@ class Package:
   version: str = '0'
   source: Origin | None = None
   sources: tuple[Origin, ...] = ()
+  fixed_origin: Origin | None = None
+  needs_source_dir: bool = True
   build_system: BuildSystem = trivial_build_system
   builder: Package | None = None
   phases: Phases | None = None
@@ -48,6 +50,8 @@ class Package:
       raise PackageError(f'invalid package name/version: {self.store_name!r}')
     if not self.outputs:
       raise PackageError('a package needs at least one output')
+    if self.fixed_origin is not None and (self.source is not None or self.sources):
+      raise PackageError('fixed packages cannot have sources')
     for output in self.outputs:
       if not valid_name(output):
         raise PackageError(f'invalid output name: {output!r}')

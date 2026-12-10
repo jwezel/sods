@@ -349,9 +349,17 @@ topic; append rather than rewrite.
   `libpthread_nonshared.a`; the glibc package creates an empty archive so the
   `libpthread.so` linker script resolves.  Python builds without zlib, SSL,
   and the other optional external modules.
+- The Guix seed executables (`bash`, `mkdir`, `tar`, `xz`) are pinned as
+  recursive fixed outputs with executable mode.  Codeberg's raw URL at commit
+  `44f07d…` serves them; the cgit URL remains as a fallback.  Their recursive
+  hashes include the executable bit, so `ensure_origin` chmods before hashing.
+- `Package.fixed_origin` turns such an executable into a fixed-output
+  derivation; `BuildEngine` realizes it from the store instead of running a
+  builder.  `bootstrap-binaries` uses the seeded bash as its builder and the
+  seeded xz/tar with `needs_source_dir=False`; it is now a pure build.
 - The hex0…hex52 ladder was removed after the Guix seed replaced it; the last
-  ladder commit is the `hex-ladder-final` tag.  The next target is replacing
-  the one impure seed extraction with the seeded `tar`/`xz`.
+  ladder commit is the `hex-ladder-final` tag.  The remaining M6 work is a
+  bootable image, C4 measurements, and the optional native listener.
 
 ## Importers
 

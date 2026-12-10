@@ -28,20 +28,80 @@ def _phases(*steps: Phase) -> Phases:
   )
 
 
+bootstrap_bash = Package(
+  name='bootstrap-bash',
+  version=_source('bootstrap-bash').version,
+  fixed_origin=_source('bootstrap-bash').origin(),
+  description='Static bootstrap bash executable.',
+)
+
+bootstrap_mkdir = Package(
+  name='bootstrap-mkdir',
+  version=_source('bootstrap-mkdir').version,
+  fixed_origin=_source('bootstrap-mkdir').origin(),
+  description='Static bootstrap mkdir executable.',
+)
+
+bootstrap_tar = Package(
+  name='bootstrap-tar',
+  version=_source('bootstrap-tar').version,
+  fixed_origin=_source('bootstrap-tar').origin(),
+  description='Static bootstrap tar executable.',
+)
+
+bootstrap_xz = Package(
+  name='bootstrap-xz',
+  version=_source('bootstrap-xz').version,
+  fixed_origin=_source('bootstrap-xz').origin(),
+  description='Static bootstrap xz executable.',
+)
+
+
 bootstrap_binaries = Package(
   name='bootstrap-binaries',
   version=_source('bootstrap-binaries').version,
   source=_source('bootstrap-binaries').origin(),
   build_system=trivial_build_system,
+  builder=bootstrap_bash,
+  inputs=(bootstrap_bash, bootstrap_mkdir, bootstrap_tar, bootstrap_xz),
+  needs_source_dir=False,
   phases=Phases.of(
-    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
-    Phase('install', (Shell(_INSTALL_SCRIPT),)),
+    Phase(
+      'unpack',
+      (
+        Shell(Text(r'''tar=
+xz=
+while IFS='=' read -r key value; do
+  case $key in
+    bootstrap-tar-20131110) tar=$value ;;
+    bootstrap-xz-20131110) xz=$value ;;
+  esac
+done <<EOF
+$SODS_INPUTS
+EOF
+if [ -z "$tar" ] || [ -z "$xz" ]; then
+  echo "bootstrap-binaries needs the seeded tar and xz" >&2
+  exit 1
+fi
+"$xz" -dc "$src" | "$tar" -xf - -C "$out" --strip-components=1''')),
+      ),
+    ),
+    Phase(
+      'check',
+      (
+        Shell(
+          Text(
+            'test -x "$out/bin/bash" && test -x "$out/bin/tar" && '
+            'test -x "$out/bin/xz"'
+          )
+        ),
+      ),
+    ),
   ),
-  impure_host_toolchain=True,
   synopsis='Static bootstrap userland from Guix',
   description=(
-    'Static bash, coreutils, sed, grep, awk, tar, and xz used to unpack the '
-    'rest of the Guix bootstrap seed.'
+    'Static bash, coreutils, sed, grep, awk, tar, and xz extracted with the '
+    'seeded tar and xz.'
   ),
 )
 
@@ -185,6 +245,10 @@ BOOTSTRAP_PACKAGES = (
 
 __all__ = [
   'BOOTSTRAP_PACKAGES',
+  'bootstrap_bash',
+  'bootstrap_mkdir',
+  'bootstrap_tar',
+  'bootstrap_xz',
   'bootstrap_binaries',
   'bootstrap_binutils',
   'bootstrap_gcc',

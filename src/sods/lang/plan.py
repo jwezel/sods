@@ -11,6 +11,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import time
 import urllib.request
 from collections.abc import Iterable
 from pathlib import Path
@@ -21,7 +22,7 @@ from sods.core.text import Text
 from sods.core.values import Map
 from sods.drv.derivation import Derivation
 from sods.drv.graph import DerivationGraph
-from sods.drv.output import Output
+from sods.drv.output import Output, OutputKind
 from sods.engine.build import BuildEngine, BuildResult
 from sods.pkgs.errors import OriginError, PackageError
 from sods.pkgs.origin import Origin
@@ -48,14 +49,22 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
       temporary = Path(tempfile.mkdtemp(prefix='sods-origin-'))
       source = temporary / origin.name
       failures: list[str] = []
+      fetched = False
       for endpoint in endpoints:
-        try:
-          with urllib.request.urlopen(endpoint, timeout=120) as response:
-            source.write_bytes(response.read())
+        for attempt in range(3):
+          try:
+            with urllib.request.urlopen(endpoint, timeout=120) as response:
+              source.write_bytes(response.read())
+            fetched = True
+            break
+          except (OSError, ValueError) as error:
+            if attempt == 2:
+              failures.append(f'{endpoint}: {error}')
+            else:
+              time.sleep(1)
+        if fetched:
           break
-        except (OSError, ValueError) as error:
-          failures.append(f'{endpoint}: {error}')
-      else:
+      if not fetched:
         raise OriginError(
           f'{origin.name}: cannot fetch any mirror: ' + '; '.join(failures)
         )
@@ -145,13 +154,11 @@ def _step_script(step: Step) -> str:
   raise PackageError(f'unknown step: {type(step).__name__}')
 
 
-def build_script(phases: Phases) -> Text:
+def build_script(phases: Phases, *, create_source_dir: bool = True) -> Text:
   '''Render phases to a shell script and collect its references.'''
-  lines = [
-    'set -eu',
-    'mkdir -p "$NIX_BUILD_TOP/source"',
-    'cd "$NIX_BUILD_TOP/source"',
-  ]
+  lines = ['set -eu']
+  if create_source_dir:
+    lines.extend(['mkdir -p "$NIX_BUILD_TOP/source"', 'cd "$NIX_BUILD_TOP/source"'])
   context: set[StorePath] = set()
   for phase in phases.items:
     if not phase.steps:
@@ -179,11 +186,42 @@ class PackagePlan:
     self._derivations: dict[Package, Derivation] = {}
     self._visiting: set[str] = set()
 
+  def _fixed_derivation(self, package: Package) -> Derivation:
+    origin = package.fixed_origin
+    if origin is None:
+      raise PackageError(f'{package.store_name}: missing fixed origin')
+    path = ensure_origin(self.store, origin)
+    output = Output(
+      'out',
+      kind=OutputKind.FIXED,
+      hash=origin.sha256,
+      recursive=origin.recursive,
+    )
+    derivation = Derivation(
+      name=origin.name,
+      system=self.system,
+      builder=Text('/bin/sh'),
+      args=(Text('-c'), Text('true')),
+      outputs=(output,),
+      input_srcs=frozenset(),
+      substitutable=True,
+    )
+    fixed_path = self.graph.output_paths(derivation)['out']
+    if fixed_path != path:
+      raise PackageError(
+        f'{package.store_name}: fixed output path {fixed_path} is not {path}'
+      )
+    self.graph.add(derivation)
+    self._derivations[package] = derivation
+    return derivation
+
   def derivation(self, package: Package) -> Derivation:
     '''Return the derivation for ``package``, building inputs recursively.'''
     cached = self._derivations.get(package)
     if cached is not None:
       return cached
+    if package.fixed_origin is not None:
+      return self._fixed_derivation(package)
     if package.store_name in self._visiting:
       raise PackageError(f'package cycle at {package.store_name}')
     self._visiting.add(package.store_name)
@@ -208,8 +246,11 @@ class PackagePlan:
         input_paths[dependency] = self.graph.output_paths(input_derivation)
 
       if package.builder is not None:
-        bash_path = input_paths[package.builder]['out']
-        builder = Text(f'{bash_path.path}/bin/bash', frozenset({bash_path}))
+        builder_path = input_paths[package.builder]['out']
+        if package.builder.fixed_origin is not None:
+          builder = Text(builder_path.path, frozenset({builder_path}))
+        else:
+          builder = Text(f'{builder_path.path}/bin/bash', frozenset({builder_path}))
       elif package.impure_host_toolchain:
         builder = Text('/bin/sh')
       else:
@@ -220,7 +261,9 @@ class PackagePlan:
 
       path_entries: list[str] = []
       path_context: set[StorePath] = set()
-      for paths in input_paths.values():
+      for dependency, paths in input_paths.items():
+        if dependency.fixed_origin is not None:
+          continue
         output = paths['out']
         path_entries.append(f'{output.path}/bin')
         path_context.add(output)
@@ -240,7 +283,7 @@ class PackagePlan:
           )
         extra_sources[extra.name] = ensure_origin(self.store, extra)
       phases = package.effective_phases
-      script = build_script(phases)
+      script = build_script(phases, create_source_dir=package.needs_source_dir)
       configure_flags = package.build_system.configure_flags + package.configure_flags
       make_flags = package.build_system.make_flags + package.make_flags
 

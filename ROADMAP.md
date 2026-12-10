@@ -182,7 +182,7 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] gcc-10 built from source with gcc-7
 - [x] gcc-12 built from source with gcc-10
 - [x] Python 3.11 built from source with gcc-12
-- [ ] replace the one impure seed extraction with a fully seeded `tar`/`xz`
+- [x] replace the one impure seed extraction with a fully seeded `tar`/`xz`
 - [x] NAR export/import and `sods copy` daemon-to-store transport
 - [x] remote builders over SSH stdio (`sods builder --stdio`, `CommandStore`)
 - [ ] optional native authenticated TCP/TLS listener
@@ -196,8 +196,8 @@ real GNU hello build, and a signed local cache round-trips through
 **Partial exit:** a local client can use the daemon through the full `Store`
 protocol, peers are authenticated, builds run in the daemon (optionally as
 build users), and an `OperatingSystem` value materialises a configuration store
-object.  GNU Make, gcc-4.9 through gcc-12, and Python 3.11 are built from
-source; the last seed impurity, a bootable image, and C4 remain.
+object.  The seed, GNU Make, gcc-4.9 through gcc-12, and Python 3.11 are
+fully source-built; a bootable image, C4, and the optional listener remain.
 
 ---
 
@@ -231,9 +231,8 @@ The repository is green and the local, multi-user, importer, profile, substitute
 and daemon milestones are implemented.  The remaining M6 items need resources
 this environment does not provide:
 
-- **Bootstrap chain:** the Guix bootstrap tarballs, the pure seed packages,
-  GNU Make, gcc-4.9 through gcc-12, and Python exist; replacing the one
-  impure seed extraction remains.
+- **Bootstrap chain:** complete from the fully seeded userland through
+  Python 3.11.
 - **Bootable image:** needs a kernel, initrd, bootloader, and root/VM testing.
 - **C4 measurements:** need a Guix installation to compare against.
 
@@ -243,7 +242,6 @@ These are separate infrastructure projects, not local code changes.
 
 ## Immediate next actions
 
-1. Replace the one impure seed extraction with the seeded `tar`/`xz`, then
-   continue toward a bootable image and C4 measurements.
+1. Build a bootable image, then broaden Guix conversion and C4 measurements.
 2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 3. Bootable system image: kernel, initrd, bootloader, service manager.

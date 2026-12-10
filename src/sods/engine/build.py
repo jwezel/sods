@@ -129,6 +129,12 @@ class BuildEngine:
       self._build_inputs(derivation)
       self.graph.write_drv(self.store, derivation)
       outputs = self.graph.output_paths(derivation)
+      if derivation.is_fixed_output:
+        if not all(self.store.is_valid_path(path) for path in outputs.values()):
+          raise BuildError(
+            f'{derivation.name}: fixed output was not fetched: {outputs["out"]}'
+          )
+        return BuildResult(drv_path, outputs, None, False, 0.0)
       valid = [self.store.is_valid_path(path) for path in outputs.values()]
       if check:
         if not all(valid):

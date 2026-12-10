@@ -8,6 +8,7 @@ from pathlib import Path
 from sods.bootstrap.errors import BootstrapError
 from sods.bootstrap.guix import BootstrapSource
 from sods.core.hashing import Hash, sha256
+from sods.store.nar import dump_path
 from sods.core.values import record
 
 
@@ -61,7 +62,7 @@ class SeedEntry:
       hashed = Hash.from_base32(digest)
     except ValueError as error:
       raise BootstrapError(f'{name}: invalid sha256: {error}') from error
-    if kind != 'tarball':
+    if kind not in {'tarball', 'executable'}:
       raise BootstrapError(f'{name}: unsupported kind {kind!r}')
     return cls(name, version, url, hashed, filename, kind)
 
@@ -157,7 +158,11 @@ def verify_seed(directory: Path) -> tuple[str, ...]:
       data = path.read_bytes()
     except OSError as error:
       raise BootstrapError(f'{entry.name}: cannot read {path}: {error}') from error
-    actual = sha256(data)
+    if entry.kind == 'executable':
+      path.chmod(0o755)
+      actual = sha256(dump_path(path))
+    else:
+      actual = sha256(data)
     if actual != entry.sha256:
       raise BootstrapError(
         f'{entry.name}: hash mismatch: got {actual.base32()}, '

@@ -21,7 +21,7 @@ from sods.bootstrap.manifest import (
 )
 from sods.cli.backend import open_store
 from sods.core.errors import SodsError
-from sods.core.hashing import sha256
+from sods.core.hashing import Hash, sha256
 from sods.lang.plan import ensure_origin
 from sods.store.layout import default_db_path, default_store_dir
 from sods.store.nar import dump_path
@@ -111,6 +111,13 @@ def _select(names: list[str]) -> tuple[BootstrapSource, ...]:
   return tuple(selected)
 
 
+def _source_hash(source: BootstrapSource, path: Path) -> Hash:
+  if source.kind == 'executable':
+    path.chmod(0o755)
+    return sha256(dump_path(path))
+  return sha256(path.read_bytes())
+
+
 def _list() -> int:
   for source in bootstrap_sources():
     print(f'{source.name} {source.version} {source.sha256} {source.urls()[0]}')
@@ -139,7 +146,9 @@ def _fetch_file(source: BootstrapSource, destination: Path) -> None:
     raise BootstrapError(
       f'{source.name}: cannot fetch any mirror: ' + '; '.join(failures)
     )
-  actual = sha256(destination.read_bytes())
+  if source.kind == 'executable':
+    destination.chmod(0o755)
+  actual = _source_hash(source, destination)
   if actual != source.hash():
     raise BootstrapError(
       f'{source.name}: hash mismatch: got {actual.base32()}, '
@@ -158,7 +167,7 @@ def _seed(arguments: argparse.Namespace) -> int:
   for source in sources:
     destination = directory / source.filename
     if destination.is_file():
-      actual = sha256(destination.read_bytes())
+      actual = _source_hash(source, destination)
       if actual == source.hash():
         print(f'{source.name} {destination}')
         continue
@@ -173,9 +182,7 @@ def _verify_store(store: Store, source: BootstrapSource) -> str:
   if not store.is_valid_path(path):
     raise BootstrapError(f'{source.name}: not in the store: {path.path}')
   target = Path(path.path)
-  actual = (
-    sha256(dump_path(target)) if origin.recursive else sha256(target.read_bytes())
-  )
+  actual = _source_hash(source, target)
   if actual != origin.sha256:
     raise BootstrapError(f'{source.name}: store hash mismatch: got {actual.base32()}')
   return path.path

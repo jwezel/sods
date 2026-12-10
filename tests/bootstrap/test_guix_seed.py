@@ -17,8 +17,13 @@ from sods.bootstrap import (
 from sods.bootstrap.manifest import SeedEntry, load_seed, verify_seed, write_seed
 from sods.cli.main import main
 from sods.core.hashing import sha256
+from sods.store.nar import dump_path
 from sods.lang.plan import ensure_origin
-from sods.pkgs.bootstrap import BOOTSTRAP_PACKAGES, bootstrap_binaries
+from sods.pkgs.bootstrap import (
+  BOOTSTRAP_PACKAGES,
+  bootstrap_bash,
+  bootstrap_binaries,
+)
 from sods.pkgs.origin import Origin
 from sods.pkgs.phases import Shell
 from sods.store.store import LocalStore
@@ -36,6 +41,10 @@ def test_sources_are_pinned_to_guix() -> None:
   sources = bootstrap_sources()
   assert [source.name for source in sources] == [
     'bootstrap-binaries',
+    'bootstrap-bash',
+    'bootstrap-mkdir',
+    'bootstrap-tar',
+    'bootstrap-xz',
     'bootstrap-linux-headers',
     'bootstrap-binutils',
     'bootstrap-glibc',
@@ -44,14 +53,17 @@ def test_sources_are_pinned_to_guix() -> None:
   for source in sources:
     assert source.hash().base32() == source.sha256
     assert source.filename in source.path
-    assert all(url.endswith(source.path) for url in source.urls())
+    if source.kind == 'executable':
+      assert all(source.path in url for url in source.urls())
+    else:
+      assert all(url.endswith(source.path) for url in source.urls())
     assert source.origin().sha256 == source.hash()
 
 
 def test_manifest_round_trip(tmp_path: Path) -> None:
   seed = BootstrapSeed.from_sources(bootstrap_sources())
   assert seed.version == 1
-  assert len(seed.entries) == 5
+  assert len(seed.entries) == 9
   assert (
     seed.entry('bootstrap-gcc').sha256.base32()
     == '17ga4m6195n4fnbzdkmik834znkhs53nkypp6557pl1ps7dgqbls'
@@ -151,7 +163,8 @@ def test_bootstrap_list_shows_the_seed(capsys: pytest.CaptureFixture[str]) -> No
 
 
 def test_bootstrap_packages_use_the_seeded_toolchain() -> None:
-  assert bootstrap_binaries.impure_host_toolchain is True
+  assert bootstrap_binaries.impure_host_toolchain is False
+  assert bootstrap_binaries.builder is bootstrap_bash
   for package in BOOTSTRAP_PACKAGES[1:]:
     assert package.impure_host_toolchain is False
     assert package.builder == bootstrap_binaries
@@ -167,3 +180,40 @@ def test_bootstrap_packages_use_the_seeded_toolchain() -> None:
   )
   assert '-dynamic-linker' in scripts
   assert 'bootstrap-glibc' in scripts
+
+
+def test_executable_seed_round_trip(tmp_path: Path) -> None:
+  tool = tmp_path / 'tool'
+  tool.write_bytes(b'#!/bin/sh\necho hi\n')
+  tool.chmod(0o755)
+  digest = sha256(dump_path(tool))
+  seed = BootstrapSeed(
+    1,
+    (
+      SeedEntry(
+        'tool', '1', 'https://example.invalid/tool', digest, 'tool', 'executable'
+      ),
+    ),
+  )
+  write_seed(tmp_path, seed)
+  assert verify_seed(tmp_path) == ('tool',)
+
+
+def test_executable_origin_keeps_the_mode(tmp_path: Path) -> None:
+  tool = tmp_path / 'tool'
+  tool.write_bytes(b'#!/bin/sh\necho hi\n')
+  tool.chmod(0o755)
+  digest = sha256(dump_path(tool))
+  origin = Origin(
+    name='tool',
+    sha256=digest,
+    urls=(tool.as_uri(),),
+    recursive=True,
+    executable=True,
+  )
+  with LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite') as store:
+    path = ensure_origin(store, origin)
+    target = Path(path.path)
+    assert target.read_bytes() == tool.read_bytes()
+    assert target.stat().st_mode & 0o111
+    assert sha256(dump_path(target)) == digest

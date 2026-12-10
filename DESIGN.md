@@ -865,6 +865,11 @@ Python 3.11.9 is built with gcc-12, `--with-ensurepip=no`, and
 `libpthread_nonshared.a`, so the glibc package now creates an empty archive
 that satisfies the `libpthread.so` linker script.
 
+The seed also pins Guix's static `bash`, `mkdir`, `tar`, and `xz`
+executables.  They are fixed outputs of their own, and `bootstrap-binaries`
+is extracted by the seeded bash with the seeded xz/tar; no host toolchain
+or host tar is involved.
+
 The former hex0…hex52 ladder has been removed; it is preserved at the
 `hex-ladder-final` tag.
 
@@ -1040,8 +1045,8 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   (`bootstrap-binaries`, binutils, glibc, and GCC 4.8.2), GNU Make 4.4.1,
   GCC 4.9.4, GCC 5.5.0, GCC 7.5.0, GCC 10.5.0, GCC 12.5.0, and Python 3.11
 
-361 tests pass, 16 network tests pass when selected, basedpyright reports 0
+363 tests pass, 16 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the last seed impurity, a bootable image, and C4
-bootstrap chain, broader Guix C4 measurements, and a bootable system image.
+Deferred: the remaining M4 package-fidelity gaps, a bootable image, C4
+measurements, and the optional native listener.
