@@ -207,7 +207,8 @@ topic; append rather than rewrite.
 - `sods builder --stdio` serves the same protocol over stdin/stdout;
   `CommandStore` drives a child process such as `ssh host sods builder --stdio`.
   `sods build --builder-command` and `sods copy --from-command` use it for a
-  remote build followed by a local copy. TCP/TLS is not implemented.
+  remote build followed by a local copy.  The optional TLS listener uses a
+  pre-shared token over the same JSON frames; clients act as the daemon user.
 - Client calls use a short `timeout` for queries, a longer
   `operation_timeout` for path addition, verification, GC, and the full path
   listing, and `build_timeout` for builds. Malformed responses are wrapped as
@@ -359,7 +360,7 @@ topic; append rather than rewrite.
   seeded xz/tar with `needs_source_dir=False`; it is now a pure build.
 - The hex0…hex52 ladder was removed after the Guix seed replaced it; the last
   ladder commit is the `hex-ladder-final` tag.  The remaining M6 work is a
-  bootable image, C4 measurements, and the optional native listener.
+  bootable image and C4 measurements.
 
 ## Importers
 

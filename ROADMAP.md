@@ -185,7 +185,7 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] replace the one impure seed extraction with a fully seeded `tar`/`xz`
 - [x] NAR export/import and `sods copy` daemon-to-store transport
 - [x] remote builders over SSH stdio (`sods builder --stdio`, `CommandStore`)
-- [ ] optional native authenticated TCP/TLS listener
+- [x] optional native authenticated TCP/TLS listener
 - [x] PyPI importer: `sods import pypi PROJECT [--version V] [--json]`
 - [x] crates.io, git, and Hackage importers
 - [x] `sods.system`: operating-system record and services
@@ -197,7 +197,7 @@ real GNU hello build, and a signed local cache round-trips through
 protocol, peers are authenticated, builds run in the daemon (optionally as
 build users), and an `OperatingSystem` value materialises a configuration store
 object.  The seed, GNU Make, gcc-4.9 through gcc-12, and Python 3.11 are
-fully source-built; a bootable image, C4, and the optional listener remain.
+fully source-built; a bootable image and C4 remain.
 
 ---
 
@@ -208,8 +208,8 @@ fully source-built; a bootable image, C4, and the optional listener remain.
 - **Derivation JSON.** Implemented as `sods drv show --json`; the canonical
   text remains the hash contract.
 - **Remote builders.** SSH stdio is implemented (`sods builder --stdio`,
-  `CommandStore`, `--builder-command`, `--from-command`); a native
-  authenticated TCP/TLS listener is optional future work.
+  `CommandStore`, `--builder-command`, `--from-command`); native
+  authenticated TCP/TLS is implemented as an opt-in daemon listener.
 - **Binary cache signing key management.** Implemented as `sods cache keygen`
   and `sods cache add`; key distribution to clients is manual.
 - **`sods import guix`.** Full Scheme parsing is out of scope; the snapshot tool

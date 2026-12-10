@@ -7,11 +7,13 @@ import grp
 import itertools
 import os
 import sys
+import threading
 from pathlib import Path
 
 from sods.core.errors import SodsError
 from sods.daemon.peer import PeerPolicy
 from sods.daemon.server import DaemonServer
+from sods.daemon.tls import TlsDaemonServer
 from sods.engine.sandbox import BwrapSandbox, BuildUser
 from sods.store.layout import (
   default_db_path,
@@ -38,6 +40,13 @@ def _mode(value: str) -> int:
   if not 0 <= mode <= 0o777:
     raise SodsError(f'invalid socket mode: {value!r}')
   return mode
+
+
+def _endpoint(value: str) -> tuple[str, int]:
+  host, separator, port = value.rpartition(':')
+  if not separator or not host or not port.isdigit():
+    raise SodsError(f'invalid TCP endpoint: {value!r}')
+  return host.strip('[]'), int(port)
 
 
 def add_daemon_parser(
@@ -91,6 +100,15 @@ def add_daemon_parser(
     help='maximum NAR or flat-file upload size',
   )
   daemon.add_argument('--max-connections', type=int, default=32)
+  daemon.add_argument(
+    '--tcp-listen',
+    default=None,
+    metavar='HOST:PORT',
+    help='also serve the JSON protocol over TLS on this address',
+  )
+  daemon.add_argument('--tls-cert', default=None, metavar='FILE')
+  daemon.add_argument('--tls-key', default=None, metavar='FILE')
+  daemon.add_argument('--tls-token-file', default=None, metavar='FILE')
 
 
 def run_daemon_command(arguments: argparse.Namespace) -> int:
@@ -137,12 +155,44 @@ def run_daemon_command(arguments: argparse.Namespace) -> int:
         max_connections=arguments.max_connections,
       )
       server.bind()
+      tls_server: TlsDaemonServer | None = None
+      if arguments.tcp_listen is not None:
+        if (
+          arguments.tls_cert is None
+          or arguments.tls_key is None
+          or arguments.tls_token_file is None
+        ):
+          raise SodsError(
+            '--tcp-listen needs --tls-cert, --tls-key, and --tls-token-file'
+          )
+        token = Path(arguments.tls_token_file).read_text(encoding='utf-8').strip()
+        host, port = _endpoint(arguments.tcp_listen)
+        tls_server = TlsDaemonServer(
+          server,
+          host,
+          port,
+          Path(arguments.tls_cert),
+          Path(arguments.tls_key),
+          token,
+        )
+        tls_server.bind()
+        threading.Thread(
+          target=tls_server.serve_forever,
+          name='sods-tls',
+          daemon=True,
+        ).start()
+        print(
+          f'listening on tls://{host}:{tls_server.port}',
+          flush=True,
+        )
       print(f'listening on {arguments.socket}', flush=True)
       try:
         server.serve_forever()
       except KeyboardInterrupt:
         pass
       finally:
+        if tls_server is not None:
+          tls_server.shutdown()
         server.shutdown()
   except (OSError, SodsError) as error:
     print(f'sods: {error}', file=sys.stderr)

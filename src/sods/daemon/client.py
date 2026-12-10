@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import socket
+import ssl
 import stat
 from collections.abc import Iterable
 from pathlib import Path
@@ -41,23 +42,80 @@ def _path_set(values: object, store_dir: str, operation: str) -> frozenset[Store
     raise DaemonError(f'invalid {operation} response: {error}') from error
 
 
+def _read_line(connection: socket.socket, limit: int = 8192) -> bytes:
+  data = bytearray()
+  while b'\n' not in data:
+    chunk = connection.recv(4096)
+    if not chunk:
+      break
+    data.extend(chunk)
+    if len(data) > limit:
+      raise DaemonError('daemon response too large')
+  return bytes(data).partition(b'\n')[0].strip()
+
+
 class DaemonStore:
   '''A ``Store`` implementation backed by a Unix-socket daemon.'''
 
   def __init__(
     self,
-    socket_path: Path | str,
+    socket_path: Path | str | None = None,
     *,
+    tls_host: str | None = None,
+    tls_port: int | None = None,
+    tls_token: str | None = None,
+    tls_ca: Path | str | None = None,
     timeout: float = 30.0,
     operation_timeout: float = 600.0,
     build_timeout: float = 3600.0,
   ) -> None:
-    self.socket_path = Path(socket_path)
+    if tls_host is not None:
+      if tls_port is None or tls_token is None:
+        raise DaemonError('TLS needs a port and a token')
+      self._tls_host: str | None = tls_host
+      self._tls_port: int = tls_port
+      self._tls_token: str = tls_token
+      self._tls_ca = Path(tls_ca) if tls_ca is not None else None
+      self.socket_path = Path()
+    else:
+      if socket_path is None:
+        raise DaemonError('a Unix socket path or TLS endpoint is required')
+      self._tls_host = None
+      self._tls_port = 0
+      self._tls_token = ''
+      self._tls_ca = None
+      self.socket_path = Path(socket_path)
     self.timeout = timeout
     self.operation_timeout = operation_timeout
     self.build_timeout = build_timeout
     self._max_upload_bytes: int | None = None
     self.store_dir: str = str(self._call('store_dir'))
+
+  def _connection(self, timeout: float) -> socket.socket:
+    if self._tls_host is not None:
+      raw = socket.create_connection((self._tls_host, self._tls_port), timeout=timeout)
+      if self._tls_ca is not None:
+        context = ssl.create_default_context(cafile=str(self._tls_ca))
+      else:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+      try:
+        connection = context.wrap_socket(raw, server_hostname=self._tls_host)
+      except (OSError, ssl.SSLError):
+        raw.close()
+        raise
+      connection.settimeout(timeout)
+      connection.sendall(b'AUTH ' + self._tls_token.encode('utf-8') + b'\n')
+      reply = _read_line(connection)
+      if reply != b'OK':
+        connection.close()
+        raise DaemonError('TLS daemon authentication failed')
+      return connection
+    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    connection.settimeout(timeout)
+    connection.connect(str(self.socket_path))
+    return connection
 
   def _request(
     self, operation: str, payload: dict[str, object], body: bytes = b''
@@ -72,9 +130,8 @@ class DaemonStore:
     else:
       timeout = self.timeout
     try:
-      with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-        connection.settimeout(timeout)
-        connection.connect(str(self.socket_path))
+      connection = self._connection(timeout)
+      try:
         connection.sendall(json.dumps(request).encode('utf-8') + b'\n')
         if body:
           connection.sendall(body)
@@ -86,6 +143,8 @@ class DaemonStore:
           data.extend(chunk)
           if len(data) > 8 * 1024 * 1024:
             raise DaemonError('daemon response too large')
+      finally:
+        connection.close()
     except OSError as error:
       raise DaemonError(f'cannot reach daemon: {error}') from error
     line, _, _ = bytes(data).partition(b'\n')

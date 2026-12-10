@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 from sods.daemon.client import DaemonStore
 from sods.daemon.errors import DaemonError
@@ -35,6 +36,14 @@ def add_daemon_option(parser: argparse.ArgumentParser) -> None:
       '--db must be omitted and --store-dir must match the daemon'
     ),
   )
+  parser.add_argument(
+    '--daemon-tls',
+    default=None,
+    metavar='HOST:PORT',
+    help='use the daemon TLS listener with --daemon-token-file',
+  )
+  parser.add_argument('--daemon-token-file', default=None, metavar='FILE')
+  parser.add_argument('--daemon-ca', default=None, metavar='FILE')
 
 
 def _daemon_socket(arguments: argparse.Namespace) -> str | None:
@@ -49,6 +58,32 @@ def _daemon_socket(arguments: argparse.Namespace) -> str | None:
   if use_default:
     return str(default_socket_path())
   return None
+
+
+def _endpoint(value: str) -> tuple[str, int]:
+  host, separator, port = value.rpartition(':')
+  if not separator or not host or not port.isdigit():
+    raise DaemonError(f'invalid daemon endpoint: {value!r}')
+  return host.strip('[]'), int(port)
+
+
+def _daemon_tls(
+  arguments: argparse.Namespace,
+) -> tuple[str, int, str, Path | None] | None:
+  endpoint = getattr(arguments, 'daemon_tls', None)
+  if endpoint is None:
+    return None
+  if getattr(arguments, 'daemon', False) or getattr(arguments, 'daemon_socket', None):
+    raise DaemonError('--daemon-tls is mutually exclusive with the Unix socket')
+  token_file = getattr(arguments, 'daemon_token_file', None)
+  if not token_file:
+    raise DaemonError('--daemon-tls needs --daemon-token-file')
+  token = Path(token_file).read_text(encoding='utf-8').strip()
+  if not token:
+    raise DaemonError('the daemon token file is empty')
+  host, port = _endpoint(str(endpoint))
+  ca = getattr(arguments, 'daemon_ca', None)
+  return host, port, token, Path(ca) if ca is not None else None
 
 
 def _check_daemon_options(arguments: argparse.Namespace, daemon_store_dir: str) -> None:
@@ -71,6 +106,21 @@ def _check_daemon_options(arguments: argparse.Namespace, daemon_store_dir: str) 
 @contextmanager
 def open_store(arguments: argparse.Namespace) -> Iterator[Store]:
   '''Open the requested daemon, else the local store.'''
+  tls = _daemon_tls(arguments)
+  if tls is not None:
+    host, port, token, ca = tls
+    client = DaemonStore(
+      tls_host=host,
+      tls_port=port,
+      tls_token=token,
+      tls_ca=ca,
+    )
+    try:
+      _check_daemon_options(arguments, client.store_dir)
+      yield client
+    finally:
+      client.close()
+    return
   socket_path = _daemon_socket(arguments)
   if socket_path is not None:
     client = DaemonStore(socket_path)

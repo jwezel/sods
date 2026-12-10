@@ -192,6 +192,15 @@ class DaemonServer:
     for worker in workers:
       worker.join(timeout=5)
 
+  def serve_authenticated(
+    self, connection: socket.socket, credentials: PeerCredentials
+  ) -> None:
+    '''Serve one already-authenticated stream (e.g. a TLS connection).'''
+    if not self._connections.acquire(blocking=False):
+      self._deny(connection, 'too many connections')
+      return
+    self._handle_connection(connection, credentials)
+
   def serve_stream(self, reader: BinaryIO, writer: BinaryIO) -> None:
     '''Serve one JSON request per frame on a byte stream (SSH stdio).'''
     credentials = PeerCredentials(

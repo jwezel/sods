@@ -583,8 +583,11 @@ sods build --builder-command 'ssh host sods builder --stdio' PACKAGE
 sods copy  --from-command 'ssh host sods builder --stdio' /sods/store/OUTPUT
 ```
 
-This is the SSH transport.  A native authenticated TCP/TLS listener remains
-optional future work.
+This is the SSH transport.  The optional TLS listener (`sods daemon
+--tcp-listen HOST:PORT --tls-cert FILE --tls-key FILE --tls-token-file
+FILE`) authenticates each connection with a pre-shared token and reuses the
+same JSON frames.  `--daemon-tls HOST:PORT --daemon-token-file FILE` connects
+a `DaemonStore` over TLS; authenticated clients act as the daemon's user.
 
 ---
 
@@ -1043,10 +1046,11 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
 - Guix bootstrap seed manifest/verifier, the pure bootstrap packages
   (`bootstrap-binaries`, binutils, glibc, and GCC 4.8.2), GNU Make 4.4.1,
-  GCC 4.9.4, GCC 5.5.0, GCC 7.5.0, GCC 10.5.0, GCC 12.5.0, and Python 3.11
+  GCC 4.9.4, GCC 5.5.0, GCC 7.5.0, GCC 10.5.0, GCC 12.5.0, Python 3.11,
+  and the optional authenticated TLS daemon listener
 
-363 tests pass, 16 network tests pass when selected, basedpyright reports 0
+365 tests pass, 16 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, a bootable image, C4
-measurements, and the optional native listener.
+Deferred: the remaining M4 package-fidelity gaps, a bootable image, and C4
+measurements.
