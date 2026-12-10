@@ -1,4 +1,4 @@
-'''Bootstrap seed manifests, writing, and verification.'''
+'''Bootstrap seed manifests for the Guix bootstrap tarballs.'''
 
 from __future__ import annotations
 
@@ -6,205 +6,162 @@ import json
 from pathlib import Path
 
 from sods.bootstrap.errors import BootstrapError
-from sods.bootstrap.hex0 import assemble_hex0
-from sods.bootstrap.hex1 import assemble_hex1
-from sods.bootstrap.hex2 import assemble_hex2
-from sods.bootstrap.hex3 import assemble_hex3
-from sods.bootstrap.hex4 import assemble_hex4
-from sods.bootstrap.hex5 import assemble_hex5
-from sods.bootstrap.hex6 import assemble_hex6
-from sods.bootstrap.hex7 import assemble_hex7
-from sods.bootstrap.hex8 import assemble_hex8
-from sods.bootstrap.hex10 import assemble_hex10
-from sods.bootstrap.hex11 import assemble_hex11
-from sods.bootstrap.hex9 import assemble_hex9
+from sods.bootstrap.guix import BootstrapSource
 from sods.core.hashing import Hash, sha256
 from sods.core.values import record
 
 
 @record
-class BootstrapArtifact:
-  '''One stage0 source file and the hash of the binary it assembles to.'''
+class SeedEntry:
+  '''One pinned source in a seed manifest.'''
 
   name: str
-  architecture: str
-  source_file: str
+  version: str
+  url: str
   sha256: Hash
-  description: str = ''
-  source: str = ''
-  format: str = 'hex0'
+  filename: str
+  kind: str = 'tarball'
+
+  def to_json(self) -> dict[str, str]:
+    '''Return the deterministic JSON object for this entry.'''
+    return {
+      'name': self.name,
+      'version': self.version,
+      'url': self.url,
+      'sha256': self.sha256.base32(),
+      'filename': self.filename,
+      'kind': self.kind,
+    }
+
+  @classmethod
+  def from_json(cls, data: object) -> SeedEntry:
+    '''Parse one manifest entry.'''
+    if not isinstance(data, dict):
+      raise BootstrapError('invalid seed entry')
+    name = data.get('name')
+    version = data.get('version', '')
+    url = data.get('url')
+    digest = data.get('sha256')
+    filename = data.get('filename')
+    kind = data.get('kind', 'tarball')
+    if not (
+      isinstance(name, str)
+      and isinstance(version, str)
+      and isinstance(url, str)
+      and isinstance(digest, str)
+      and isinstance(filename, str)
+      and isinstance(kind, str)
+    ):
+      raise BootstrapError('seed entry is missing a string field')
+    if not name or not url or not filename:
+      raise BootstrapError('seed entry is missing name, url, or filename')
+    if Path(filename).name != filename:
+      raise BootstrapError(f'{name}: seed filename must be a plain name')
+    try:
+      hashed = Hash.from_base32(digest)
+    except ValueError as error:
+      raise BootstrapError(f'{name}: invalid sha256: {error}') from error
+    if kind != 'tarball':
+      raise BootstrapError(f'{name}: unsupported kind {kind!r}')
+    return cls(name, version, url, hashed, filename, kind)
 
 
 @record
 class BootstrapSeed:
-  '''The versioned set of stage0 artifacts.'''
+  '''A versioned list of bootstrap tarballs.'''
 
-  version: int
-  artifacts: tuple[BootstrapArtifact, ...] = ()
+  version: int = 1
+  entries: tuple[SeedEntry, ...] = ()
 
   def to_json(self) -> str:
     '''Return the deterministic seed manifest.'''
     payload = {
       'version': self.version,
-      'artifacts': [
-        {
-          'name': artifact.name,
-          'architecture': artifact.architecture,
-          'source_file': artifact.source_file,
-          'sha256': artifact.sha256.hexdigest,
-          'description': artifact.description,
-          'format': artifact.format,
-        }
-        for artifact in self.artifacts
-      ],
+      'entries': [entry.to_json() for entry in self.entries],
     }
     return json.dumps(payload, indent=2, sort_keys=True) + '\n'
 
+  @classmethod
+  def from_sources(cls, sources: tuple[BootstrapSource, ...]) -> BootstrapSeed:
+    '''Build a seed manifest from pinned Guix sources.'''
+    return cls(
+      1,
+      tuple(
+        SeedEntry(
+          source.name,
+          source.version,
+          source.urls()[0],
+          source.hash(),
+          source.filename,
+          source.kind,
+        )
+        for source in sources
+      ),
+    )
 
-def _safe_child(directory: Path, name: str) -> Path:
-  if not name or Path(name).name != name or name in {'.', '..'}:
-    raise BootstrapError(f'invalid seed file name: {name!r}')
-  root = directory.resolve()
-  candidate = (directory / name).resolve()
-  if candidate != root and not candidate.is_relative_to(root):
-    raise BootstrapError(f'seed file escapes its directory: {name!r}')
-  return candidate
+  @classmethod
+  def from_json(cls, text: str) -> BootstrapSeed:
+    '''Parse a seed manifest.'''
+    try:
+      data = json.loads(text)
+    except ValueError as error:
+      raise BootstrapError(f'cannot parse seed manifest: {error}') from error
+    if not isinstance(data, dict) or data.get('version') != 1:
+      raise BootstrapError('unsupported seed manifest')
+    entries = data.get('entries')
+    if not isinstance(entries, list) or not entries:
+      raise BootstrapError('seed manifest has no entries')
+    parsed = tuple(SeedEntry.from_json(entry) for entry in entries)
+    names = [entry.name for entry in parsed]
+    if len(set(names)) != len(names):
+      raise BootstrapError('seed manifest has duplicate names')
+    return cls(1, parsed)
+
+  def entry(self, name: str) -> SeedEntry:
+    '''Return the entry called ``name``.'''
+    for entry in self.entries:
+      if entry.name == name:
+        return entry
+    raise BootstrapError(f'unknown seed entry: {name!r}')
+
+
+def write_seed(directory: Path, seed: BootstrapSeed) -> Path:
+  '''Write ``seed.json`` into ``directory`` and return its path.'''
+  directory = Path(directory)
+  directory.mkdir(parents=True, exist_ok=True)
+  path = directory / 'seed.json'
+  path.write_text(seed.to_json(), encoding='utf-8')
+  return path
 
 
 def load_seed(directory: Path) -> BootstrapSeed:
-  '''Read ``seed.json`` and its source files.'''
-  directory = Path(directory)
+  '''Read ``seed.json`` from ``directory``.'''
+  path = Path(directory) / 'seed.json'
   try:
-    data = json.loads((directory / 'seed.json').read_text(encoding='utf-8'))
-  except (OSError, ValueError) as error:
+    return BootstrapSeed.from_json(path.read_text(encoding='utf-8'))
+  except OSError as error:
     raise BootstrapError(f'cannot read seed manifest: {error}') from error
-  if (
-    not isinstance(data, dict)
-    or data.get('version') != 1
-    or not isinstance(data.get('artifacts'), list)
-  ):
-    raise BootstrapError('unsupported seed manifest')
-  artifacts: list[BootstrapArtifact] = []
-  for item in data['artifacts']:
-    if not isinstance(item, dict):
-      raise BootstrapError('invalid seed artifact')
-    name = item.get('name')
-    architecture = item.get('architecture')
-    source_file = item.get('source_file')
-    digest = item.get('sha256')
-    if not all(
-      isinstance(value, str) for value in (name, architecture, source_file, digest)
-    ):
-      raise BootstrapError(
-        'seed artifact is missing name, architecture, source, or hash'
-      )
-    try:
-      hashed = Hash.from_hex(str(digest))
-    except ValueError as error:
-      raise BootstrapError(f'{name}: invalid sha256: {error}') from error
-    format_name = item.get('format', 'hex0')
-    if format_name not in {
-      'hex0',
-      'hex1',
-      'hex2',
-      'hex3',
-      'hex4',
-      'hex5',
-      'hex6',
-      'hex7',
-      'hex8',
-      'hex9',
-      'hex10',
-      'hex11',
-    }:
-      raise BootstrapError(f'{name}: unsupported assembler format {format_name!r}')
-    source_path = _safe_child(directory, str(source_file))
-    try:
-      source = source_path.read_text(encoding='utf-8')
-    except OSError as error:
-      raise BootstrapError(f'{name}: cannot read {source_path}: {error}') from error
-    artifacts.append(
-      BootstrapArtifact(
-        name=str(name),
-        architecture=str(architecture),
-        source_file=str(source_file),
-        sha256=hashed,
-        description=str(item.get('description', '')),
-        source=source,
-        format=str(format_name),
-      )
-    )
-  return BootstrapSeed(1, tuple(artifacts))
 
 
-def assemble_artifact(artifact: BootstrapArtifact) -> bytes:
-  '''Assemble one artifact with its declared language.'''
-  if artifact.format == 'hex0':
-    return assemble_hex0(artifact.source)
-  if artifact.format == 'hex1':
-    return assemble_hex1(artifact.source)
-  if artifact.format == 'hex2':
-    return assemble_hex2(artifact.source)
-  if artifact.format == 'hex3':
-    return assemble_hex3(artifact.source)
-  if artifact.format == 'hex4':
-    return assemble_hex4(artifact.source)
-  if artifact.format == 'hex5':
-    return assemble_hex5(artifact.source)
-  if artifact.format == 'hex6':
-    return assemble_hex6(artifact.source)
-  if artifact.format == 'hex7':
-    return assemble_hex7(artifact.source)
-  if artifact.format == 'hex8':
-    return assemble_hex8(artifact.source)
-  if artifact.format == 'hex9':
-    return assemble_hex9(artifact.source)
-  if artifact.format == 'hex10':
-    return assemble_hex10(artifact.source)
-  if artifact.format == 'hex11':
-    return assemble_hex11(artifact.source)
-  raise BootstrapError(
-    f'{artifact.name}: unsupported assembler format {artifact.format!r}'
-  )
+def verify_seed(directory: Path) -> tuple[str, ...]:
+  '''Verify every tarball in a seed directory and return their names.
 
-
-def write_seed(directory: Path, seed: BootstrapSeed) -> tuple[Path, ...]:
-  '''Write the manifest, sources, and assembled stage0 binaries.'''
-  directory = Path(directory)
-  directory.mkdir(parents=True, exist_ok=True)
-  manifest_path = directory / 'seed.json'
-  if manifest_path.exists():
-    raise BootstrapError(f'refusing to overwrite {manifest_path}')
-  written: list[Path] = [manifest_path]
-  manifest_path.write_text(seed.to_json(), encoding='utf-8')
-  for artifact in seed.artifacts:
-    source_path = _safe_child(directory, artifact.source_file)
-    binary_path = _safe_child(directory, artifact.name)
-    source_path.write_text(artifact.source, encoding='utf-8')
-    binary = assemble_artifact(artifact)
-    if sha256(binary) != artifact.sha256:
-      raise BootstrapError(f'{artifact.name}: source does not match the seed hash')
-    binary_path.write_bytes(binary)
-    binary_path.chmod(0o755)
-    written.extend((source_path, binary_path))
-  return tuple(written)
-
-
-def verify_seed(directory: Path) -> tuple[BootstrapArtifact, ...]:
-  '''Assemble every source and verify its declared hash and binary.'''
+  The seed directory must contain ``seed.json`` and each entry's tarball.
+  '''
   directory = Path(directory)
   seed = load_seed(directory)
-  for artifact in seed.artifacts:
-    assembled = assemble_artifact(artifact)
-    if sha256(assembled) != artifact.sha256:
-      raise BootstrapError(f'{artifact.name}: assembled source hash mismatch')
-    binary_path = _safe_child(directory, artifact.name)
+  names: list[str] = []
+  for entry in seed.entries:
+    path = directory / entry.filename
     try:
-      binary = binary_path.read_bytes()
+      data = path.read_bytes()
     except OSError as error:
+      raise BootstrapError(f'{entry.name}: cannot read {path}: {error}') from error
+    actual = sha256(data)
+    if actual != entry.sha256:
       raise BootstrapError(
-        f'{artifact.name}: cannot read {binary_path}: {error}'
-      ) from error
-    if sha256(binary) != artifact.sha256:
-      raise BootstrapError(f'{artifact.name}: binary hash mismatch')
-  return seed.artifacts
+        f'{entry.name}: hash mismatch: got {actual.base32()}, '
+        f'expected {entry.sha256.base32()}'
+      )
+    names.append(entry.name)
+  return tuple(names)

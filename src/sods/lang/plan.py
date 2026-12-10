@@ -42,17 +42,25 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
     if origin.path is not None:
       source = Path(origin.path)
     elif origin.method == 'url-fetch':
-      if origin.url is None:
+      endpoints = origin.endpoints()
+      if not endpoints:
         raise OriginError(f'{origin.name}: missing URL')
       temporary = Path(tempfile.mkdtemp(prefix='sods-origin-'))
       source = temporary / origin.name
-      try:
-        with urllib.request.urlopen(origin.url, timeout=120) as response:
-          source.write_bytes(response.read())
-      except (OSError, ValueError) as error:
+      failures: list[str] = []
+      for endpoint in endpoints:
+        try:
+          with urllib.request.urlopen(endpoint, timeout=120) as response:
+            source.write_bytes(response.read())
+          break
+        except (OSError, ValueError) as error:
+          failures.append(f'{endpoint}: {error}')
+      else:
         raise OriginError(
-          f'{origin.name}: cannot fetch {origin.url}: {error}'
-        ) from error
+          f'{origin.name}: cannot fetch any mirror: ' + '; '.join(failures)
+        )
+      if origin.executable:
+        source.chmod(0o755)
     elif origin.method == 'git-fetch':
       if origin.url is None:
         raise OriginError(f'{origin.name}: missing URL')
@@ -176,21 +184,48 @@ class PackagePlan:
     cached = self._derivations.get(package)
     if cached is not None:
       return cached
-    if not package.impure_host_toolchain:
-      raise PackageError(
-        f'{package.store_name}: pure builds are not implemented yet; '
-        'set impure_host_toolchain=True for the M4 host bridge'
-      )
     if package.store_name in self._visiting:
       raise PackageError(f'package cycle at {package.store_name}')
     self._visiting.add(package.store_name)
     try:
-      input_drvs: dict[StorePath, frozenset[str]] = {}
+      dependencies: list[Package] = []
+      seen: set[Package] = set()
       for dependency in (*package.inputs, *package.native_inputs):
+        if dependency not in seen:
+          seen.add(dependency)
+          dependencies.append(dependency)
+      if package.builder is not None and package.builder not in seen:
+        seen.add(package.builder)
+        dependencies.append(package.builder)
+
+      input_drvs: dict[StorePath, frozenset[str]] = {}
+      input_paths: dict[Package, Map[str, StorePath]] = {}
+      for dependency in dependencies:
         input_derivation = self.derivation(dependency)
         input_drvs[self.graph.add(input_derivation)] = frozenset(
           input_derivation.output_names
         )
+        input_paths[dependency] = self.graph.output_paths(input_derivation)
+
+      if package.builder is not None:
+        bash_path = input_paths[package.builder]['out']
+        builder = Text(f'{bash_path.path}/bin/bash', frozenset({bash_path}))
+      elif package.impure_host_toolchain:
+        builder = Text('/bin/sh')
+      else:
+        raise PackageError(
+          f'{package.store_name}: pure packages need builder= a package '
+          'that provides bin/bash'
+        )
+
+      path_entries: list[str] = []
+      path_context: set[StorePath] = set()
+      for paths in input_paths.values():
+        output = paths['out']
+        path_entries.append(f'{output.path}/bin')
+        path_context.add(output)
+      if package.impure_host_toolchain:
+        path_entries.extend(('/usr/local/bin', '/usr/bin', '/bin'))
 
       source = (
         ensure_origin(self.store, package.source)
@@ -203,6 +238,19 @@ class PackagePlan:
       make_flags = package.build_system.make_flags + package.make_flags
 
       environment: dict[str, Text] = dict(package.env.items())
+      if path_entries and 'PATH' not in environment:
+        environment['PATH'] = Text(':'.join(path_entries), frozenset(path_context))
+      if input_paths:
+        environment.setdefault(
+          'SODS_INPUTS',
+          Text(
+            '\n'.join(
+              f'{dependency.name}={paths["out"].path}'
+              for dependency, paths in input_paths.items()
+            ),
+            frozenset(path_context),
+          ),
+        )
       if source is not None:
         environment['src'] = Text(str(source), frozenset({source}))
       environment['SODS_SOURCE_KIND'] = Text(
@@ -216,7 +264,7 @@ class PackagePlan:
       derivation = Derivation(
         name=package.store_name,
         system=self.system,
-        builder=Text('/bin/sh'),
+        builder=builder,
         args=(Text('-c'), script),
         env=Map(environment.items()),
         outputs=tuple(Output(name) for name in package.outputs),

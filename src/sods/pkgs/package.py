@@ -28,6 +28,7 @@ class Package:
   version: str = '0'
   source: Origin | None = None
   build_system: BuildSystem = trivial_build_system
+  builder: Package | None = None
   phases: Phases | None = None
   configure_flags: tuple[Text, ...] = ()
   make_flags: tuple[Text, ...] = ()

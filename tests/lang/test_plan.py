@@ -117,5 +117,28 @@ def test_package_inputs_are_planned(store: LocalStore, tmp_path: Path) -> None:
 
 def test_pure_packages_need_an_explicit_builder(store: LocalStore) -> None:
   plan = PackagePlan(store, system=SYSTEM)
-  with pytest.raises(PackageError, match='pure builds'):
+  with pytest.raises(PackageError, match='pure packages'):
     plan.derivation(Package('pure-demo', '1.0'))
+
+
+def test_pure_packages_use_the_builder_input(store: LocalStore) -> None:
+  base = Package(
+    'base-shell',
+    '1.0',
+    build_system=trivial_build_system,
+    impure_host_toolchain=True,
+  )
+  dependent = Package(
+    'pure-dependent',
+    '1.0',
+    build_system=trivial_build_system,
+    builder=base,
+    inputs=(base,),
+  )
+  plan = PackagePlan(store, system=SYSTEM)
+  derivation = plan.derivation(dependent)
+  base_path = plan.graph.output_paths(plan.derivation(base))['out']
+  assert derivation.impure_host_toolchain is False
+  assert derivation.builder.value == f'{base_path.path}/bin/bash'
+  assert derivation.env['PATH'].value == f'{base_path.path}/bin'
+  assert base_path in derivation.builder.context

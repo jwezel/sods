@@ -1,0 +1,76 @@
+'''Network tests for the Guix bootstrap seed.'''
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from sods.bootstrap import bootstrap_source
+from sods.core.hashing import sha256
+from sods.engine.build import BuildEngine
+from sods.engine.sandbox import BwrapSandbox
+from sods.lang.plan import PackagePlan, ensure_origin
+from sods.pkgs.bootstrap import BOOTSTRAP_PACKAGES
+from sods.store.store import LocalStore
+
+pytestmark = pytest.mark.network
+
+
+def _bwrap() -> bool:
+  return shutil.which('bwrap') is not None
+
+
+def test_pinned_tarballs_fetch_and_verify(tmp_path: Path) -> None:
+  with LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite') as store:
+    for name in ('bootstrap-linux-headers', 'bootstrap-binutils'):
+      source = bootstrap_source(name)
+      path = ensure_origin(store, source.origin())
+      assert store.is_valid_path(path)
+      assert sha256(Path(path.path).read_bytes()) == source.hash()
+
+
+@pytest.mark.skipif(not _bwrap(), reason='bubblewrap is required')
+def test_seed_builds_gcc_and_compiles_hello(tmp_path: Path) -> None:
+  with LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite') as store:
+    plan = PackagePlan(store)
+    engine = BuildEngine(
+      store,
+      plan.graph,
+      BwrapSandbox(),
+      log_dir=tmp_path / 'log',
+    )
+    outputs: dict[str, str] = {}
+    for package in BOOTSTRAP_PACKAGES:
+      result = engine.build(plan.derivation(package))
+      outputs[package.name] = result.outputs['out'].path
+
+    source = tmp_path / 'hello.c'
+    source.write_text(
+      '#include <stdio.h>\n'
+      'int main(void) { puts("hello from the seed"); return 0; }\n'
+    )
+    binary = tmp_path / 'hello'
+    environment = os.environ | {
+      'PATH': ':'.join(
+        f'{outputs[name]}/bin'
+        for name in (
+          'bootstrap-gcc',
+          'bootstrap-binutils',
+          'bootstrap-binaries',
+        )
+      )
+    }
+    compiled = subprocess.run(
+      [f'{outputs["bootstrap-gcc"]}/bin/gcc', str(source), '-o', str(binary)],
+      capture_output=True,
+      env=environment,
+      check=False,
+    )
+    assert compiled.returncode == 0, compiled.stderr.decode('utf-8', 'replace')
+    run = subprocess.run([str(binary)], capture_output=True, check=False)
+    assert run.returncode == 0
+    assert run.stdout == b'hello from the seed\n'

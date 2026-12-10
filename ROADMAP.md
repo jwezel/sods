@@ -170,60 +170,13 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] client authentication; build users and group; multi-user permissions
 - [x] `DaemonStore`
 - [x] `--daemon`/`--daemon-socket` on build, store, package-manager, and system commands
-- [x] bootstrap seed manifest/verifier and hex0/hex1 stage0/stage1 artifacts
-- [x] self-hosting hex1 assembler in the seed
-- [x] hex2 assembler (built by hex1) and hex2 stage2
-- [x] hex3 assembler (built by hex2) and hex3 stage3
-- [x] hex4 assembler (built by hex3) and hex4 stage4
-- [x] hex5 assembler (built by hex4) and hex5 stage5
-- [x] hex6 assembler (built by hex5) and hex6 stage6
-- [x] hex7 assembler (built by hex6) and hex7 stage7
-- [x] hex8 assembler (built by hex7) and hex8 stage8
-- [x] hex9 assembler (built by hex8) and hex9 stage9
-- [x] hex10 assembler (built by hex9) and hex10 stage10
-- [x] hex11 object format, assembler, linker, and stage11
-- [x] hex12 compiler for a small imperative language
-- [x] hex13 compiler with comparisons and if/while control flow
-- [x] hex14 compiler with functions, stack frames, and call/ret
-- [x] hex15 compiler with strings, byte arrays, indexing, and puts
-- [x] hex16 compiler with typed pointers, word arrays, and scaled access
-- [x] hex17 compiler with typed signatures, structs, and field access
-- [x] hex18 compiler with nested structs and arrays of structs
-- [x] hex19 compiler with a bump allocator and dynamic buffers
-- [x] hex20 compiler with block scoping and a free-list allocator
-- [x] hex21 compiler with block splitting/coalescing and pointer equality
-- [x] hex22 compiler with function-pointer types and indirect calls
-- [x] hex23 compiler with a built-in standard library
-- [x] hex24 compiler with printf-style formatting and buffered writes
-- [x] hex25 compiler with include composition and global constants
-- [x] hex26 compiler with global mutable state
-- [x] hex27 compiler read builtin and self-hosted tokenizer
-- [x] hex28 compiler prototypes and self-hosted AST parser
-- [x] hex29 compiler division/modulo and self-hosted code generator
-- [x] hex30 compiler limits and self-hosted function/frame/call codegen
-- [x] hex31 self-hosted comparisons, if/else, and while codegen
-- [x] hex32 self-hosted strings, data buffers, and indexing
-- [x] hex33 self-hosted heap allocation and pointer arithmetic
-- [x] hex34 self-hosted structs and field access
-- [x] hex35 self-hosted constants, globals, and dynamic fixups
-- [x] hex36 self-hosted forward declarations and large frames
-- [x] hex37 self-hosted bytes/strlen/read builtins and fixed point
-- [x] hex38 self-hosted write builtin and image assembler
-- [x] hex39 self-hosted standard library and source-to-binary driver
-- [x] hex40 self-hosted logical/unary operators and function pointers
-- [x] hex41 self-hosted includes and larger struct/field tables
-- [x] hex42 self-hosted typed/nested structs and for/switch control flow
-- [x] hex43 self-hosted continue, do/while, enums, and unions
-- [x] hex44 self-hosted bitwise operators and typedef
-- [x] hex45 self-hosted goto/labels and sizeof
-- [x] hex46 self-hosted struct pointers and struct arrays
-- [x] hex47 self-hosted sized integers and casts
-- [x] hex48 self-hosted typed globals and static/extern linkage
-- [x] hex49 self-hosted fixed-size arrays and const globals
-- [x] hex50 self-hosted array initializers and 2D arrays
-- [x] hex51 self-hosted scalar pointers, dereference, and array decay
-- [x] hex52 self-hosted variadic functions and va_arg
-- [ ] hex53 → … → gcc/Python chain, drop the host bridge
+- [x] pinned Guix bootstrap seed (six tarballs) with fetch/verify/seed/unpack
+- [x] seed packages: static userland, Guile, Linux headers, binutils, glibc, GCC 4.8.2
+- [x] pure package builds with a seeded `bash` builder, `PATH`, and `SODS_INPUTS`
+- [x] bootstrap GCC compiles and runs a C hello under bubblewrap
+- [x] removed the hex0…hex52 ladder (preserved at the `hex-ladder-final` tag)
+- [ ] gcc-4.9 → gcc-5 → gcc-7 → gcc-10 → gcc-12 → Python chain
+- [ ] replace the one impure seed extraction with a fully seeded `tar`/`xz`
 - [x] NAR export/import and `sods copy` daemon-to-store transport
 - [x] remote builders over SSH stdio (`sods builder --stdio`, `CommandStore`)
 - [ ] optional native authenticated TCP/TLS listener
@@ -237,7 +190,7 @@ real GNU hello build, and a signed local cache round-trips through
 **Partial exit:** a local client can use the daemon through the full `Store`
 protocol, peers are authenticated, builds run in the daemon (optionally as
 build users), and an `OperatingSystem` value materialises a configuration store
-object.  The hex53 → gcc/Python chain, a bootable image, and C4 remain.
+object.  The gcc-4.9 → Python chain, a bootable image, and C4 remain.
 
 ---
 
@@ -271,12 +224,9 @@ The repository is green and the local, multi-user, importer, profile, substitute
 and daemon milestones are implemented.  The remaining M6 items need resources
 this environment does not provide:
 
-- **Bootstrap chain:** the seed manifest, verifier, hex0–hex11 stages, a
-  freestanding object linker, the hex12–hex30 compilers, self-hosted
-  tokenizer/parser/forward-codegen components, and self-hosting assemblers
-  exist; the self-hosted generator, assembler, and driver reproduce
-  themselves, and hex53 → … → gcc/Python and dropping the host bridge
-  remain.
+- **Bootstrap chain:** the Guix bootstrap tarballs, the pure seed packages,
+  and a bootstrap GCC that compiles C exist; gcc-4.9 → … → Python and
+  replacing the one impure seed extraction remain.
 - **Bootable image:** needs a kernel, initrd, bootloader, and root/VM testing.
 - **C4 measurements:** need a Guix installation to compare against.
 
@@ -286,7 +236,7 @@ These are separate infrastructure projects, not local code changes.
 
 ## Immediate next actions
 
-1. Continue from the self-hosting hex52 driver to hex53 → … → gcc/Python,
-   then remove the host bridge.
+1. Continue from the Guix bootstrap seed to gcc-4.9 → … → Python, then
+   remove the host bridge.
 2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 3. Bootable system image: kernel, initrd, bootloader, service manager.

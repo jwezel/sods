@@ -288,85 +288,32 @@ topic; append rather than rewrite.
 
 ## Bootstrap seed
 
-- `sods bootstrap` manages one hundred thirteen artifacts: `hex0-exit42`, `hex1-stage1`,
-  `hex1-assembler`, `hex2-assembler`, `hex2-stage2`, `hex3-assembler`,
-  `hex3-stage3`, `hex4-assembler`, `hex4-stage4`, `hex5-assembler`,
-  `hex5-stage5`, `hex6-assembler`, `hex6-stage6`, `hex7-assembler`,
-  `hex7-stage7`, `hex8-assembler`, `hex8-stage8`, `hex9-assembler`,
-  `hex9-stage9`, `hex10-assembler`, `hex10-stage10`, `hex11-assembler`,
-  `hex11-linker`, `hex11-stage11`, `hex12-compiler`, `hex12-stage12`,
-  `hex13-compiler`, `hex13-stage13`, `hex14-compiler`, `hex14-stage14`,
-  `hex15-compiler`, `hex15-stage15`, `hex16-compiler`, `hex16-stage16`,
-  `hex17-compiler`, `hex17-stage17`, `hex18-compiler`, `hex18-stage18`,
-  `hex19-compiler`, `hex19-stage19`, `hex20-compiler`, `hex20-stage20`,
-  `hex21-compiler`, `hex21-stage21`, `hex22-compiler`, `hex22-stage22`,
-  `hex23-compiler`, `hex23-stage23`, `hex24-compiler`, `hex24-stage24`,
-  `hex25-compiler`, `hex25-stage25`, `hex26-compiler`, `hex26-stage26`,
-  `hex27-compiler`, `hex27-tokenizer`, `hex28-compiler`, `hex28-parser`,
-  `hex29-compiler`, `hex29-codegen`, `hex30-compiler`, `hex30-codegen`,
-  `hex31-codegen`, `hex32-codegen`, `hex33-codegen`, `hex34-compiler`,
-  `hex34-codegen`, `hex35-codegen`, `hex36-codegen`, `hex37-codegen`,
-  `hex38-codegen`, `hex38-assembler`, `hex39-codegen`, `hex39-driver`, `hex40-compiler`, `hex40-codegen`, `hex40-driver`, `hex41-compiler`, `hex41-codegen`, `hex41-driver`, `hex42-compiler`, `hex42-codegen`, `hex42-driver`, `hex43-compiler`, `hex43-codegen`, `hex43-driver`, `hex44-compiler`, `hex44-codegen`, `hex44-driver`, `hex45-compiler`, `hex45-codegen`, `hex45-driver`, `hex46-compiler`, `hex46-codegen`, `hex46-driver`, `hex47-compiler`, `hex47-codegen`, `hex47-driver`, `hex48-compiler`, `hex48-codegen`, `hex48-driver`, `hex49-compiler`, `hex49-codegen`, `hex49-driver`, `hex50-compiler`, `hex50-codegen`, `hex50-driver`, `hex51-compiler`, `hex51-codegen`, `hex51-driver`, `hex52-compiler`,
-  `hex52-codegen`, and `hex52-driver`.
-- Assemblers/compilers are freestanding static x86-64 binaries: hex1 embedded
-  as hex0, hex2 as hex1, hex3 as hex2, hex4 as hex3, hex5 as hex4, hex6 as
-  hex5, hex7 as hex6, hex8 as hex7, hex9 as hex8, hex10 as hex9, hex11 as
-  hex10, hex12–23 compilers as hex11. The seed rebuilds each from the previous
-  stage without gcc. hex2 adds `@abs64`; hex3 adds `+abs32`/`~rel8`; hex4 adds
-  `.byte/.word/.long/.quad`; hex5 adds `.ascii` strings and `.zero` padding;
-  hex6 adds `.org` placement and labels in data directives; hex7 adds
-  `label+N`/`label-N` arithmetic; hex8 adds `.equ` symbols; hex9 adds
-  `.include` file composition; hex10 adds lazy forward symbols and `.`; hex11
-  adds `.object`/`.global`/`.extern`, a `SODSOBJ1` object format, and a
-  freestanding linker; hex12 adds a small imperative compiler; hex13 adds
-  comparisons, `if`/`else`, `while`, and blocks; hex14 adds functions with
-  parameters/locals, stack frames, `return`, and call/ret; hex15 adds
-  string/byte-array literals, a writable data section, and `puts`; hex16 adds
-  static pointer types, word arrays, scaled pointer arithmetic, typed
-  loads/stores, and casts; hex17 adds typed function signatures, struct
-  declarations/literals, and field loads/stores; hex18 adds nested inline
-  structs with offsets/sizes, recursive literals, struct arrays, and indexed
-  field access; hex19 adds alloc/free over a zeroed bump heap; hex20 adds
-  lexical block scopes and a first-fit free list with block reuse; hex21 adds
-  block splitting, address-ordered insertion with coalescing, and pointer
-  equality; hex22 adds fnptr types, function values, and indirect calls;
-  hex23 prepends a standard library (strlen/strcmp/strcpy/print_int);
-  hex24 adds printf0-3 (%d/%s/%c/%%), a write builtin, and buffered
-  format-then-write output; hex25 adds include composition and const
-  declarations; hex26 adds global mutable cells; hex27 adds a read builtin
-  and a self-hosted tokenizer written in the language; hex28 adds forward
-  function prototypes and a self-hosted AST parser; hex29 adds / and % plus
-  a self-hosted code generator; hex30 adds functions, parameters, stack
-  frames, locals, and calls to the self-hosted generator; hex31 adds
-  comparisons, if/else, and while to it; hex32 adds strings, data buffers,
-  indexing, and puts; hex33 adds a bump heap, alloc/free, and byte-pointer
-  arithmetic; hex34 adds structs and field access; hex35 adds constants,
-  globals, statement-level calls, and unbounded data fixups; hex36 adds
-  forward declarations, signature pre-scanning, call fixups, and large
-  frames; hex37 adds bytes/strlen/read builtins and is self-hosting, with
-  stage2 and stage3 binaries identical; hex38 adds write and a self-hosted
-  image assembler, giving a self-hosted codegen/assembler pipeline that
-  reproduces itself; hex39 compiles the standard library from injected
-  source and adds a source-to-binary driver that reproduces itself; hex40
-  adds short-circuit logical operators, unary operators, and function
-  pointers; hex41 adds recursive source includes and sixteen-by-eight
-  struct/field tables; hex42 adds typed and nested struct layouts plus
-  for/switch/break control flow; hex43 adds continue, do/while, enums,
-  and unions; hex44 adds bitwise operators and typedef aliases.
-- Tests build each compiler/assembler with the previous binary, compare with
-  the Python reference, assemble the next stage, and run it (`stage1`..
-  `stage26`, plus the self-hosted tokenizer/parser/codegen); an include test
-  composes and runs a stage from multiple files, stage10 checks dot and
-  forward `.equ`, stage11 links objects, and stage12–30 cover recursion,
-  strings, arrays, typed pointers, signatures, structs, nested structs,
-  struct arrays, allocation, scopes, free-list reuse, split/coalesce, pointer
-  equality, function pointers, the standard library, printf-style output,
-  constants, include composition, global state, tokenization, parsing, and
-  forward/global/struct/heap-capable native code generation and a
-  self-hosting fixed point.
-- Python remains the initial hex0 tool, the manifest verifier, and a reference
-  linker (`link_hex11`). The remaining chain is hex53 → … → gcc/Python and
-  dropping the host bridge.
+- `sods bootstrap` manages six pinned tarballs from Guix's
+  `gnu/packages/bootstrap.scm` at commit
+  `9c91d4c7849d4436b08ac07b28ad185cbd53575c`: `bootstrap-binaries` (static
+  userland), `bootstrap-guile`, `bootstrap-linux-headers`,
+  `bootstrap-binutils`, `bootstrap-glibc`, and `bootstrap-gcc`.  Their base32
+  SHA256 hashes are copied verbatim from Guix.
+- `fetch` stores the tarballs as flat fixed outputs; `verify` re-hashes the
+  store copies; `seed` writes `seed.json` and downloads the tarballs into a
+  directory; `unpack` extracts one tarball.  The seed contains no hex sources.
+- `src/sods/pkgs/bootstrap.py` unpacks the seed with the seeded
+  `bash`/`tar`/`xz`.  `bootstrap-binaries` is the only impure extraction step
+  (host `tar`); every later package is a pure build whose `builder` is
+  `bootstrap-binaries`.
+- The glibc tarball's linker scripts contain
+  `/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-glibc-2.18` placeholders; the
+  `bootstrap-glibc` package rewrites them to `$out/lib`.  `bootstrap-gcc`
+  wraps `gcc`/`g++` with `-I$glibc/include -B$glibc/lib`, an rpath, and the
+  glibc dynamic linker.
+- `PackagePlan` supports pure builds: a package with `builder=<package>` runs
+  `<output>/bin/bash`, and `PATH` plus `SODS_INPUTS` (`name=<output>` lines)
+  are derived from its inputs.  A package without a builder and without
+  `impure_host_toolchain` is rejected.
+- The hex0…hex52 ladder was removed after the Guix seed replaced it; the last
+  ladder commit is the `hex-ladder-final` tag.  The next chain is gcc-4.9 →
+  gcc-5 → gcc-7 → gcc-10 → gcc-12 → modern binutils/glibc/make/userland →
+  Python.
 
 ## Importers
 

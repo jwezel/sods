@@ -1,4 +1,4 @@
-'''Errors raised by the bootstrap seed.'''
+'''Errors raised by the Guix bootstrap seed layer.'''
 
 from __future__ import annotations
 
@@ -6,4 +6,4 @@ from sods.core.errors import SodsError
 
 
 class BootstrapError(SodsError):
-  '''A seed manifest, source, or stage0 artifact is invalid.'''
+  '''A bootstrap seed or tarball is invalid.'''

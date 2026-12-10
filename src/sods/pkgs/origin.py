@@ -33,6 +33,8 @@ class Origin:
   directory: bool = False
   commit: str | None = None
   path: Path | None = None
+  urls: tuple[str, ...] = ()
+  executable: bool = False
 
   def __post_init__(self) -> None:
     if not valid_name(self.name):
@@ -43,12 +45,18 @@ class Origin:
       if self.path is None:
         raise OriginError('local origins need a path')
     else:
-      if self.url is None:
+      if not self.urls and self.url is None:
         raise OriginError(f'{self.method} origins need a URL')
     if self.method == 'git-fetch' and not self.recursive:
       raise OriginError('git-fetch origins are recursive')
     if self.directory and not self.recursive:
       raise OriginError('directory sources must be recursive')
+
+  def endpoints(self) -> tuple[str, ...]:
+    '''Return the candidate URLs, in preference order.'''
+    if self.urls:
+      return self.urls if self.url is None else (self.url, *self.urls)
+    return () if self.url is None else (self.url,)
 
   def store_path(self, store_dir: str = DEFAULT_STORE_DIR) -> StorePath:
     '''Return the fixed-output store path for this origin.'''
@@ -70,6 +78,8 @@ def origin(
   directory: bool = False,
   commit: str | None = None,
   path: Path | None = None,
+  urls: tuple[str, ...] = (),
+  executable: bool = False,
 ) -> Origin:
   '''Build an origin from a base32 hash or a ``Hash`` value.'''
   hashed = Hash.from_base32(sha256) if isinstance(sha256, str) else sha256
@@ -82,4 +92,6 @@ def origin(
     directory=directory,
     commit=commit,
     path=path,
+    urls=urls,
+    executable=executable,
   )
