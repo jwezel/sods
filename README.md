@@ -73,6 +73,9 @@ poetry run sods bootstrap stage13 --output /tmp/stage13 --run
 poetry run sods bootstrap hex14-compiler --output /tmp/hex14-compiler
 poetry run sods bootstrap hex14 --source /tmp/functions.sods --output /tmp/functions.hex11
 poetry run sods bootstrap stage14 --output /tmp/stage14 --run
+poetry run sods bootstrap hex15-compiler --output /tmp/hex15-compiler
+poetry run sods bootstrap hex15 --source /tmp/strings.sods --output /tmp/strings.hex11
+poetry run sods bootstrap stage15 --output /tmp/stage15 --run
 
 poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db \
   add ./some-directory
