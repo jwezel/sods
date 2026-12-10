@@ -10,10 +10,71 @@ from __future__ import annotations
 from sods.core.text import Text
 from sods.pkgs.bootstrap import bootstrap_binaries, bootstrap_binutils
 from sods.pkgs.buildsystems import UNPACK_SCRIPT, trivial_build_system
-from sods.pkgs.commencement import gcc_12, gnu_make, bootstrap_sysroot
+from sods.pkgs.commencement import (
+  bootstrap_sysroot,
+  build_utils,
+  gcc_12,
+  gnu_make,
+)
 from sods.pkgs.origin import origin
 from sods.pkgs.package import Package
 from sods.pkgs.phases import Phase, Phases, Shell
+
+binutils_2_42 = Package(
+  name='binutils',
+  version='2.42',
+  source=origin(
+    name='binutils-2.42.tar.xz',
+    url='https://ftp.gnu.org/gnu/binutils/binutils-2.42.tar.xz',
+    sha256='0058hngi16793aja9ih623mfr98dcarmf549nw38nxzwslgx9r7n',
+  ),
+  build_system=trivial_build_system,
+  builder=bootstrap_binaries,
+  inputs=(
+    bootstrap_binaries,
+    bootstrap_binutils,
+    gcc_12,
+    gnu_make,
+    bootstrap_sysroot,
+    build_utils,
+  ),
+  phases=Phases.of(
+    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+    Phase(
+      'configure',
+      (
+        Shell(
+          Text(
+            './configure --prefix="$out" --disable-nls --disable-werror '
+            '--disable-gdb --disable-gdbserver --disable-sim --disable-readline '
+            '--disable-gprofng --disable-doc'
+          )
+        ),
+      ),
+    ),
+    Phase(
+      'build',
+      (Shell(Text('make MAKEINFO=true -j16 all-binutils all-gas all-ld')),),
+    ),
+    Phase(
+      'install',
+      (Shell(Text('make MAKEINFO=true install-binutils install-gas install-ld')),),
+    ),
+    Phase(
+      'check',
+      (
+        Shell(
+          Text(
+            '"$out/bin/as" --version | grep -q "2.42" && '
+            '"$out/bin/ld" --version | grep -q "2.42"'
+          )
+        ),
+      ),
+    ),
+  ),
+  synopsis='GNU binutils 2.42 for the kernel assembler and linker',
+)
+
 
 _LINUX_SOURCE = origin(
   name='linux-6.6.30.tar.xz',
@@ -53,7 +114,9 @@ def _configure_script() -> Text:
   enable = ' '.join(f'--enable {name}' for name in _CONFIG_ENABLE)
   disable = ' '.join(f'--disable {name}' for name in _CONFIG_DISABLE)
   return Text(
-    r'''export PATH="/usr/bin:/usr/local/bin:$PATH"
+    r'''binutils=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^binutils-2.42=//p')
+if [ -z "$binutils" ]; then exit 1; fi
+export PATH="$binutils/bin:/usr/bin:/usr/local/bin:$PATH"
 gcc12=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^gcc-12.5.0=//p')
 sysroot=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^bootstrap-sysroot-0=//p')
 if [ -z "$gcc12" ] || [ -z "$sysroot" ]; then
@@ -69,20 +132,29 @@ fi
 exec $gcc12/bin/x86_64-pc-linux-gnu-gcc-12.5.0 -idirafter $sysroot/usr/include -B$sysroot/usr/lib -L$sysroot/usr/lib -Wl,-rpath,$sysroot/usr/lib -Wl,-dynamic-linker,$sysroot/usr/lib/ld-linux-x86-64.so.2 "\$@"
 EOF
 chmod +x gcc-kernel
+cat > host-gcc <<EOF
+#!/bin/sh
+PATH="/usr/bin:/usr/local/bin:\$PATH" exec /usr/bin/gcc "\$@"
+EOF
+chmod +x host-gcc
 export ARCH=x86_64
-make tinyconfig
+make CC="$PWD/gcc-kernel" HOSTCC="$PWD/host-gcc" tinyconfig
 scripts/config '''
     + enable
     + ' '
     + disable
     + r'''
-make olddefconfig'''
+make CC="$PWD/gcc-kernel" HOSTCC="$PWD/host-gcc" olddefconfig'''
   )
 
 
 def _build_script() -> Text:
-  return Text(r'''export PATH="/usr/bin:/usr/local/bin:$PATH"
-make CC="$PWD/gcc-kernel" HOSTCC=/usr/bin/gcc -j16 bzImage''')
+  return Text(
+    r'''binutils=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^binutils-2.42=//p')
+if [ -z "$binutils" ]; then exit 1; fi
+export PATH="$binutils/bin:/usr/bin:/usr/local/bin:$PATH"
+make CC="$PWD/gcc-kernel" HOSTCC="$PWD/host-gcc" -j16 bzImage'''
+  )
 
 
 def _install_script() -> Text:
@@ -108,6 +180,7 @@ linux_kernel = Package(
   builder=bootstrap_binaries,
   inputs=(
     bootstrap_binaries,
+    binutils_2_42,
     bootstrap_binutils,
     gcc_12,
     gnu_make,
@@ -125,4 +198,4 @@ linux_kernel = Package(
   description='Source-built bzImage for the SODS bootable image.',
 )
 
-__all__ = ['linux_kernel']
+__all__ = ['binutils_2_42', 'linux_kernel']

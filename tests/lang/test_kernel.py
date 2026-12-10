@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from sods.pkgs.commencement import gcc_12
-from sods.pkgs.kernel import linux_kernel
+from sods.pkgs.kernel import binutils_2_42, linux_kernel
 from sods.pkgs.phases import Shell
 
 
@@ -23,9 +23,11 @@ def test_linux_kernel_is_built_with_gcc_12() -> None:
     == '1ilwmgpgvddwkd9nx5999cb6z18scjyq7jklid26k1hg7f35nsmn'
   )
   assert gcc_12 in linux_kernel.inputs
+  assert binutils_2_42 in linux_kernel.inputs
   assert linux_kernel.impure_host_toolchain is True
   scripts = _scripts()
-  assert 'make tinyconfig' in scripts
+  assert 'tinyconfig' in scripts
   assert 'bzImage' in scripts
   assert '/usr/bin/gcc' in scripts
   assert 'x86_64-pc-linux-gnu-gcc-12.5.0' in scripts
+  assert 'binutils-2.42' in scripts

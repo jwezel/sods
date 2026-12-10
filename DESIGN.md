@@ -892,8 +892,9 @@ a `gcroots/system-<hostname>` link, and prints the configuration store path.
 rootfs, a deterministic newc `initrd.cpio.gz`, and a GRUB `sods.iso` from a
 kernel image and a source-built rootfs tree.  The `/init` script is the
 minimal service manager.  `linux` builds a 6.6.30 `bzImage` with gcc-12; the
-kernel Kconfig toolchain and objtool currently come from the host.  A QEMU
-boot test remains gated on `qemu-system-x86_64`.
+kernel Kconfig toolchain and objtool currently come from the host.  The
+assembler and linker are source-built binutils 2.42.  A QEMU boot test
+remains gated on `qemu-system-x86_64`.
 Python config defining `OS = OperatingSystem(...)`, builds the packages, writes
 a `gcroots/system-<hostname>` link, and prints the configuration store path.
 The GC root is replaced atomically, so rebuilding keeps the new configuration
@@ -1059,10 +1060,11 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - Guix bootstrap seed manifest/verifier, the pure bootstrap packages
   (`bootstrap-binaries`, binutils, glibc, and GCC 4.8.2), GNU Make 4.4.1,
   GCC 4.9.4, GCC 5.5.0, GCC 7.5.0, GCC 10.5.0, GCC 12.5.0, Python 3.11,
-  a Linux 6.6 kernel, and the optional authenticated TLS daemon listener
+  a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
+  listener
 
-373 tests pass, 16 network tests pass when selected, 1 QEMU test is skipped,
+374 tests pass, 16 network tests pass when selected, 1 QEMU test is skipped,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, replacing host kernel build
-tools, QEMU boot verification, and C4 measurements.
+Deferred: the remaining M4 package-fidelity gaps, replacing host kernel
+Kconfig tools, QEMU boot verification, and C4 measurements.
