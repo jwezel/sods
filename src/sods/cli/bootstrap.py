@@ -15,9 +15,14 @@ from sods.bootstrap import (
   HEX2_ASSEMBLER_BINARY,
   HEX2_ASSEMBLER_HEX1,
   HEX2_ASSEMBLER_SHA256,
+  HEX3_ASSEMBLER_BINARY,
+  HEX3_ASSEMBLER_HEX2,
+  HEX3_ASSEMBLER_SHA256,
   SEED,
   STAGE2_SHA256,
   STAGE2_SOURCE,
+  STAGE3_SHA256,
+  STAGE3_SOURCE,
   stage0_binary,
   stage1_binary,
   verify_seed,
@@ -72,6 +77,23 @@ def add_bootstrap_parser(
   stage2.add_argument('--output', required=True, metavar='FILE')
   stage2.add_argument('--run', action='store_true')
 
+  hex3_assembler = commands.add_parser(
+    'hex3-assembler', help='build the hex3 assembler with the hex2 assembler'
+  )
+  hex3_assembler.add_argument('--output', required=True, metavar='FILE')
+
+  hex3 = commands.add_parser(
+    'hex3', help='assemble a hex3 source with the hex3 assembler'
+  )
+  hex3.add_argument('--source', required=True, metavar='FILE')
+  hex3.add_argument('--output', required=True, metavar='FILE')
+
+  stage3 = commands.add_parser(
+    'stage3', help='build and optionally run stage3 with hex3'
+  )
+  stage3.add_argument('--output', required=True, metavar='FILE')
+  stage3.add_argument('--run', action='store_true')
+
   hex1 = commands.add_parser(
     'hex1', help='assemble a hex1 source with the seed assembler'
   )
@@ -112,6 +134,12 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _hex2(arguments)
     if arguments.bootstrap_command == 'stage2':
       return _stage2(arguments)
+    if arguments.bootstrap_command == 'hex3-assembler':
+      return _hex3_assembler(arguments)
+    if arguments.bootstrap_command == 'hex3':
+      return _hex3(arguments)
+    if arguments.bootstrap_command == 'stage3':
+      return _stage3(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -271,4 +299,61 @@ def _stage2(arguments: argparse.Namespace) -> int:
       f'status {completed.returncode}, output {completed.stdout!r}'
     )
   print('stage2 output hex2')
+  return 0
+
+
+def _hex3_assembler_binary() -> bytes:
+  binary = _run_tool(HEX2_ASSEMBLER_BINARY, HEX3_ASSEMBLER_HEX2.encode())
+  if binary != HEX3_ASSEMBLER_BINARY:
+    raise SodsError('hex3 assembler built by hex2 does not match the seed')
+  if sha256(binary) != HEX3_ASSEMBLER_SHA256:
+    raise SodsError('hex3 assembler hash mismatch')
+  return binary
+
+
+def _hex3_assembler(arguments: argparse.Namespace) -> int:
+  binary = _hex3_assembler_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex3-assembler {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _hex3(arguments: argparse.Namespace) -> int:
+  assembler = _hex3_assembler_binary()
+  source = Path(arguments.source).read_bytes()
+  output_bytes = _run_tool(assembler, source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  output.chmod(0o755)
+  print(f'hex3 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _stage3(arguments: argparse.Namespace) -> int:
+  assembler = _hex3_assembler_binary()
+  binary = _run_tool(assembler, STAGE3_SOURCE.encode())
+  if sha256(binary) != STAGE3_SHA256:
+    raise SodsError('stage3 built by hex3 does not match the seed')
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'stage3 {output} {sha256(binary).base32()}')
+  if not arguments.run:
+    return 0
+  machine = platform.machine().lower()
+  if sys.platform != 'linux' or machine not in {'x86_64', 'amd64'}:
+    print('stage3: --run skipped; it needs Linux x86-64')
+    return 0
+  completed = subprocess.run([str(output)], capture_output=True, check=False)
+  if completed.returncode != 0 or completed.stdout != b'hex3\n':
+    raise SodsError(
+      'stage3 did not print hex3 and exit 0: '
+      f'status {completed.returncode}, output {completed.stdout!r}'
+    )
+  print('stage3 output hex3')
   return 0

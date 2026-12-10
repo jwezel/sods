@@ -288,17 +288,16 @@ topic; append rather than rewrite.
 
 ## Bootstrap seed
 
-- `sods bootstrap list/seed/verify/stage0/stage1/assembler/hex1/hex2-assembler/
-  hex2/stage2` manages five artifacts: `hex0-exit42`, `hex1-stage1`,
-  `hex1-assembler`, `hex2-assembler`, and `hex2-stage2`.
-- The hex1 and hex2 assemblers are freestanding static x86-64 binaries built
-  from `tools/*_assembler.c`; hex1 is embedded as hex0 and hex2 as hex1, so the
-  seed rebuilds each from the previous stage without gcc. The hex2 language
-  adds `@label` 64-bit absolute addresses (base 0x400000).
-- Tests build the hex2 assembler with the hex1 binary, compare hex2 output with
-  the Python reference, assemble stage2, and run it (`hex2\n`).
+- `sods bootstrap` manages seven artifacts: `hex0-exit42`, `hex1-stage1`,
+  `hex1-assembler`, `hex2-assembler`, `hex2-stage2`, `hex3-assembler`, and
+  `hex3-stage3`.
+- Assemblers are freestanding static x86-64 binaries: hex1 embedded as hex0,
+  hex2 as hex1, hex3 as hex2. The seed rebuilds each from the previous stage
+  without gcc. hex2 adds `@abs64`; hex3 adds `+abs32` and `~rel8`.
+- Tests build each assembler with the previous binary, compare with the Python
+  reference, assemble the next stage, and run it (`stage1`/`stage2`/`stage3`).
 - Python remains the initial hex0 tool and the manifest verifier. The remaining
-  chain is hex3 → … → gcc/Python and dropping the host bridge.
+  chain is hex4 → … → gcc/Python and dropping the host bridge.
 
 ## Importers
 
