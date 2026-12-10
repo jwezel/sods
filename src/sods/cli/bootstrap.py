@@ -12,7 +12,12 @@ from pathlib import Path
 
 from sods.bootstrap import (
   HEX1_ASSEMBLER_BINARY,
+  HEX2_ASSEMBLER_BINARY,
+  HEX2_ASSEMBLER_HEX1,
+  HEX2_ASSEMBLER_SHA256,
   SEED,
+  STAGE2_SHA256,
+  STAGE2_SOURCE,
   stage0_binary,
   stage1_binary,
   verify_seed,
@@ -50,6 +55,23 @@ def add_bootstrap_parser(
   )
   assembler.add_argument('--output', required=True, metavar='FILE')
 
+  hex2_assembler = commands.add_parser(
+    'hex2-assembler', help='build the hex2 assembler with the hex1 assembler'
+  )
+  hex2_assembler.add_argument('--output', required=True, metavar='FILE')
+
+  hex2 = commands.add_parser(
+    'hex2', help='assemble a hex2 source with the hex2 assembler'
+  )
+  hex2.add_argument('--source', required=True, metavar='FILE')
+  hex2.add_argument('--output', required=True, metavar='FILE')
+
+  stage2 = commands.add_parser(
+    'stage2', help='build and optionally run stage2 with hex2'
+  )
+  stage2.add_argument('--output', required=True, metavar='FILE')
+  stage2.add_argument('--run', action='store_true')
+
   hex1 = commands.add_parser(
     'hex1', help='assemble a hex1 source with the seed assembler'
   )
@@ -84,6 +106,12 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _assembler(arguments)
     if arguments.bootstrap_command == 'hex1':
       return _hex1(arguments)
+    if arguments.bootstrap_command == 'hex2-assembler':
+      return _hex2_assembler(arguments)
+    if arguments.bootstrap_command == 'hex2':
+      return _hex2(arguments)
+    if arguments.bootstrap_command == 'stage2':
+      return _stage2(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -170,3 +198,77 @@ def _hex1(arguments: argparse.Namespace) -> int:
   finally:
     if temporary is not None:
       shutil.rmtree(temporary, ignore_errors=True)
+
+
+def _run_tool(binary: bytes, source: bytes) -> bytes:
+  temporary = Path(tempfile.mkdtemp(prefix='sods-bootstrap-'))
+  try:
+    tool = temporary / 'tool'
+    tool.write_bytes(binary)
+    tool.chmod(0o755)
+    completed = subprocess.run(
+      [str(tool)], input=source, capture_output=True, check=False
+    )
+    if completed.returncode != 0:
+      detail = completed.stderr.decode('utf-8', 'replace').strip()
+      raise SodsError(f'bootstrap tool failed: {detail or completed.returncode}')
+    return completed.stdout
+  finally:
+    shutil.rmtree(temporary, ignore_errors=True)
+
+
+def _hex2_assembler_binary() -> bytes:
+  binary = _run_tool(HEX1_ASSEMBLER_BINARY, HEX2_ASSEMBLER_HEX1.encode())
+  if binary != HEX2_ASSEMBLER_BINARY:
+    raise SodsError('hex2 assembler built by hex1 does not match the seed')
+  if sha256(binary) != HEX2_ASSEMBLER_SHA256:
+    raise SodsError('hex2 assembler hash mismatch')
+  return binary
+
+
+def _hex2_assembler(arguments: argparse.Namespace) -> int:
+  binary = _hex2_assembler_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex2-assembler {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _hex2(arguments: argparse.Namespace) -> int:
+  assembler = _hex2_assembler_binary()
+  source = Path(arguments.source).read_bytes()
+  output_bytes = _run_tool(assembler, source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  output.chmod(0o755)
+  print(f'hex2 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _stage2(arguments: argparse.Namespace) -> int:
+  assembler = _hex2_assembler_binary()
+  binary = _run_tool(assembler, STAGE2_SOURCE.encode())
+  if sha256(binary) != STAGE2_SHA256:
+    raise SodsError('stage2 built by hex2 does not match the seed')
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'stage2 {output} {sha256(binary).base32()}')
+  if not arguments.run:
+    return 0
+  machine = platform.machine().lower()
+  if sys.platform != 'linux' or machine not in {'x86_64', 'amd64'}:
+    print('stage2: --run skipped; it needs Linux x86-64')
+    return 0
+  completed = subprocess.run([str(output)], capture_output=True, check=False)
+  if completed.returncode != 0 or completed.stdout != b'hex2\n':
+    raise SodsError(
+      'stage2 did not print hex2 and exit 0: '
+      f'status {completed.returncode}, output {completed.stdout!r}'
+    )
+  print('stage2 output hex2')
+  return 0
