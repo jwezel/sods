@@ -218,7 +218,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] hex45 self-hosted goto/labels and sizeof
 - [x] hex46 self-hosted struct pointers and struct arrays
 - [x] hex47 self-hosted sized integers and casts
-- [ ] hex48 → … → gcc/Python chain, drop the host bridge
+- [x] hex48 self-hosted typed globals and static/extern linkage
+- [ ] hex49 → … → gcc/Python chain, drop the host bridge
 - [x] NAR export/import and `sods copy` daemon-to-store transport
 - [x] remote builders over SSH stdio (`sods builder --stdio`, `CommandStore`)
 - [ ] optional native authenticated TCP/TLS listener
@@ -232,7 +233,7 @@ real GNU hello build, and a signed local cache round-trips through
 **Partial exit:** a local client can use the daemon through the full `Store`
 protocol, peers are authenticated, builds run in the daemon (optionally as
 build users), and an `OperatingSystem` value materialises a configuration store
-object.  The hex48 → gcc/Python chain, a bootable image, and C4 remain.
+object.  The hex49 → gcc/Python chain, a bootable image, and C4 remain.
 
 ---
 
@@ -270,7 +271,7 @@ this environment does not provide:
   freestanding object linker, the hex12–hex30 compilers, self-hosted
   tokenizer/parser/forward-codegen components, and self-hosting assemblers
   exist; the self-hosted generator, assembler, and driver reproduce
-  themselves, and hex48 → … → gcc/Python and dropping the host bridge
+  themselves, and hex49 → … → gcc/Python and dropping the host bridge
   remain.
 - **Bootable image:** needs a kernel, initrd, bootloader, and root/VM testing.
 - **C4 measurements:** need a Guix installation to compare against.
@@ -281,7 +282,7 @@ These are separate infrastructure projects, not local code changes.
 
 ## Immediate next actions
 
-1. Continue from the self-hosting hex47 driver to hex48 → … → gcc/Python,
+1. Continue from the self-hosting hex48 driver to hex49 → … → gcc/Python,
    then remove the host bridge.
 2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 3. Bootable system image: kernel, initrd, bootloader, service manager.
