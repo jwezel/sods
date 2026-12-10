@@ -815,7 +815,7 @@ source and checks both the source-derived and on-disk hashes.  `stage0` and
 `stage1` assemble the built-in sources, verify their hashes, write executables,
 and `--run` executes them.
 
-The seed currently carries thirty-four artifacts:
+The seed currently carries thirty-six artifacts:
 
 - **stage0** (`hex0-exit42`): a 132-byte x86-64 ELF that performs `exit(42)`.
   Its source is plain hex0 (hex pairs, whitespace, `#` comments).
@@ -913,6 +913,14 @@ The seed currently carries thirty-four artifacts:
   typed loads/stores, and ``bytes()``/``words()`` casts.
 - **stage16** (`hex16-stage16`): the compiler's 378-byte image for a word
   array traversed through a scaled pointer, printing `hex16\n`.
+- **hex17 compiler** (`hex17-compiler`): a 20,008-byte freestanding static ELF,
+  written in hex11 (from `tools/hex17_compiler.c`).  It adds typed function
+  signatures (``p: ptr8``, struct parameters, ``-> ptr8``/``-> Struct``
+  returns) with checked calls/returns, plus struct declarations, struct
+  literals, and ``p.field`` loads/stores.
+- **stage17** (`hex17-stage17`): the compiler's 626-byte image combining
+  typed ``ptr8`` parameters, a pointer-returning function, and struct fields
+  to print `hex17\n`.
 
 `assembler` writes the hex1 assembler binary; `hex1 --source` runs it.
 `hex2-assembler`/`hex2` build and run hex2 from hex1; `hex3-assembler`/`hex3`
@@ -923,18 +931,18 @@ from hex6; `hex8-assembler`/`hex8` build and run hex8 from hex7;
 `hex9-assembler`/`hex9` build and run hex9 from hex8; `hex10-assembler`/
 `hex10` build and run hex10 from hex9; `hex11-assembler`/`hex11` build and run
 hex11 from hex10; `linker` builds the object linker and `link --object` links
-objects; `hex12-compiler` through `hex16-compiler` build the successive front
-ends, `hex12`/`hex13`/`hex14`/`hex15`/`hex16` emit images, and `compile` uses
-the latest compiler; `stage2 --run` through `stage16 --run` build and run the
-stages.  Tests check binary-vs-Python agreement at each stage, compose a stage
-from an included file, exercise forward symbols and dot, link multiple
-objects, compile straight-line, control-flow, function/recursion,
-string/array, and typed-pointer programs, and run stage outputs.  This is the
+objects; `hex12-compiler` through `hex17-compiler` build the successive front
+ends, `hex12`–`hex17` emit images, and `compile` uses the latest compiler;
+`stage2 --run` through `stage17 --run` build and run the stages.  Tests check
+binary-vs-Python agreement at each stage, compose a stage from an included
+file, exercise forward symbols and dot, link multiple objects, compile
+straight-line, control-flow, function/recursion, string/array, typed-pointer,
+and struct/signature programs, and run stage outputs.  This is the
 self-hosting chain: hex0 → hex1 → hex2 → hex3 → hex4 → hex5 → hex6 → hex7 →
 hex8 → hex9 → hex10 → hex11, with the binaries assembling the next stage.  The
-hex12–hex16 compilers are higher-level front ends; they are still host-built
+hex12–hex17 compilers are higher-level front ends; they are still host-built
 and their output goes through the hex11 toolchain.  The remaining chain
-(hex17 → … → gcc/Python, dropping the host bridge) is future work.
+(hex18 → … → gcc/Python, dropping the host bridge) is future work.
 
 ---
 
@@ -1104,10 +1112,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods cache keygen` and signed local cache publishing
 - NAR export/import and `sods copy` for daemon-to-store transfer
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
-- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex16 compilers, and self-hosting assemblers
+- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex17 compilers, and self-hosting assemblers
 
-404 tests pass, 14 network tests pass when selected, basedpyright reports 0
+408 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the hex17 → gcc/Python
+Deferred: the remaining M4 package-fidelity gaps, the hex18 → gcc/Python
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.
