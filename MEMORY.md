@@ -288,7 +288,7 @@ topic; append rather than rewrite.
 
 ## Bootstrap seed
 
-- `sods bootstrap` manages ninety-two artifacts: `hex0-exit42`, `hex1-stage1`,
+- `sods bootstrap` manages ninety-five artifacts: `hex0-exit42`, `hex1-stage1`,
   `hex1-assembler`, `hex2-assembler`, `hex2-stage2`, `hex3-assembler`,
   `hex3-stage3`, `hex4-assembler`, `hex4-stage4`, `hex5-assembler`,
   `hex5-stage5`, `hex6-assembler`, `hex6-stage6`, `hex7-assembler`,
@@ -306,8 +306,8 @@ topic; append rather than rewrite.
   `hex29-compiler`, `hex29-codegen`, `hex30-compiler`, `hex30-codegen`,
   `hex31-codegen`, `hex32-codegen`, `hex33-codegen`, `hex34-compiler`,
   `hex34-codegen`, `hex35-codegen`, `hex36-codegen`, `hex37-codegen`,
-  `hex38-codegen`, `hex38-assembler`, `hex39-codegen`, `hex39-driver`, `hex40-compiler`, `hex40-codegen`, `hex40-driver`, `hex41-compiler`, `hex41-codegen`, `hex41-driver`, `hex42-compiler`, `hex42-codegen`, `hex42-driver`, `hex43-compiler`, `hex43-codegen`, `hex43-driver`, `hex44-compiler`, `hex44-codegen`, `hex44-driver`, `hex45-compiler`,
-  `hex45-codegen`, and `hex45-driver`.
+  `hex38-codegen`, `hex38-assembler`, `hex39-codegen`, `hex39-driver`, `hex40-compiler`, `hex40-codegen`, `hex40-driver`, `hex41-compiler`, `hex41-codegen`, `hex41-driver`, `hex42-compiler`, `hex42-codegen`, `hex42-driver`, `hex43-compiler`, `hex43-codegen`, `hex43-driver`, `hex44-compiler`, `hex44-codegen`, `hex44-driver`, `hex45-compiler`, `hex45-codegen`, `hex45-driver`, `hex46-compiler`,
+  `hex46-codegen`, and `hex46-driver`.
 - Assemblers/compilers are freestanding static x86-64 binaries: hex1 embedded
   as hex0, hex2 as hex1, hex3 as hex2, hex4 as hex3, hex5 as hex4, hex6 as
   hex5, hex7 as hex6, hex8 as hex7, hex9 as hex8, hex10 as hex9, hex11 as
@@ -365,7 +365,7 @@ topic; append rather than rewrite.
   forward/global/struct/heap-capable native code generation and a
   self-hosting fixed point.
 - Python remains the initial hex0 tool, the manifest verifier, and a reference
-  linker (`link_hex11`). The remaining chain is hex46 → … → gcc/Python and
+  linker (`link_hex11`). The remaining chain is hex47 → … → gcc/Python and
   dropping the host bridge.
 
 ## Importers
