@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from sods.bootstrap import SEED, stage0_binary, verify_seed, write_seed
+from sods.bootstrap import SEED, stage0_binary, stage1_binary, verify_seed, write_seed
 from sods.core.errors import SodsError
 from sods.core.hashing import sha256
 
@@ -32,13 +32,20 @@ def add_bootstrap_parser(
   stage0.add_argument('--output', required=True, metavar='FILE')
   stage0.add_argument('--run', action='store_true')
 
+  stage1 = commands.add_parser('stage1', help='assemble and optionally run stage1')
+  stage1.add_argument('--output', required=True, metavar='FILE')
+  stage1.add_argument('--run', action='store_true')
+
 
 def run_bootstrap_command(arguments: argparse.Namespace) -> int:
   '''Dispatch ``sods bootstrap``.'''
   try:
     if arguments.bootstrap_command == 'list':
       for artifact in SEED.artifacts:
-        print(f'{artifact.name} {artifact.architecture} ' f'{artifact.sha256.base32()}')
+        print(
+          f'{artifact.name} {artifact.architecture} {artifact.format} '
+          f'{artifact.sha256.base32()}'
+        )
       return 0
     if arguments.bootstrap_command == 'seed':
       for path in write_seed(Path(arguments.output), SEED):
@@ -50,6 +57,8 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return 0
     if arguments.bootstrap_command == 'stage0':
       return _stage0(arguments)
+    if arguments.bootstrap_command == 'stage1':
+      return _stage1(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -74,4 +83,27 @@ def _stage0(arguments: argparse.Namespace) -> int:
   if completed.returncode != 42:
     raise SodsError(f'stage0 exited with {completed.returncode}, expected 42')
   print('stage0 exit 42')
+  return 0
+
+
+def _stage1(arguments: argparse.Namespace) -> int:
+  binary = stage1_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'stage1 {output} {sha256(binary).base32()}')
+  if not arguments.run:
+    return 0
+  machine = platform.machine().lower()
+  if sys.platform != 'linux' or machine not in {'x86_64', 'amd64'}:
+    print('stage1: --run skipped; it needs Linux x86-64')
+    return 0
+  completed = subprocess.run([str(output)], capture_output=True, check=False)
+  if completed.returncode != 0 or completed.stdout != b'stage1\n':
+    raise SodsError(
+      'stage1 did not print stage1 and exit 0: '
+      f'status {completed.returncode}, output {completed.stdout!r}'
+    )
+  print('stage1 output stage1')
   return 0

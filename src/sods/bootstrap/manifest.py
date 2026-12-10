@@ -7,6 +7,7 @@ from pathlib import Path
 
 from sods.bootstrap.errors import BootstrapError
 from sods.bootstrap.hex0 import assemble_hex0
+from sods.bootstrap.hex1 import assemble_hex1
 from sods.core.hashing import Hash, sha256
 from sods.core.values import record
 
@@ -21,6 +22,7 @@ class BootstrapArtifact:
   sha256: Hash
   description: str = ''
   source: str = ''
+  format: str = 'hex0'
 
 
 @record
@@ -41,6 +43,7 @@ class BootstrapSeed:
           'source_file': artifact.source_file,
           'sha256': artifact.sha256.hexdigest,
           'description': artifact.description,
+          'format': artifact.format,
         }
         for artifact in self.artifacts
       ],
@@ -89,6 +92,9 @@ def load_seed(directory: Path) -> BootstrapSeed:
       hashed = Hash.from_hex(str(digest))
     except ValueError as error:
       raise BootstrapError(f'{name}: invalid sha256: {error}') from error
+    format_name = item.get('format', 'hex0')
+    if format_name not in {'hex0', 'hex1'}:
+      raise BootstrapError(f'{name}: unsupported assembler format {format_name!r}')
     source_path = _safe_child(directory, str(source_file))
     try:
       source = source_path.read_text(encoding='utf-8')
@@ -102,9 +108,21 @@ def load_seed(directory: Path) -> BootstrapSeed:
         sha256=hashed,
         description=str(item.get('description', '')),
         source=source,
+        format=str(format_name),
       )
     )
   return BootstrapSeed(1, tuple(artifacts))
+
+
+def assemble_artifact(artifact: BootstrapArtifact) -> bytes:
+  '''Assemble one artifact with its declared language.'''
+  if artifact.format == 'hex0':
+    return assemble_hex0(artifact.source)
+  if artifact.format == 'hex1':
+    return assemble_hex1(artifact.source)
+  raise BootstrapError(
+    f'{artifact.name}: unsupported assembler format {artifact.format!r}'
+  )
 
 
 def write_seed(directory: Path, seed: BootstrapSeed) -> tuple[Path, ...]:
@@ -120,7 +138,7 @@ def write_seed(directory: Path, seed: BootstrapSeed) -> tuple[Path, ...]:
     source_path = _safe_child(directory, artifact.source_file)
     binary_path = _safe_child(directory, artifact.name)
     source_path.write_text(artifact.source, encoding='utf-8')
-    binary = assemble_hex0(artifact.source)
+    binary = assemble_artifact(artifact)
     if sha256(binary) != artifact.sha256:
       raise BootstrapError(f'{artifact.name}: source does not match the seed hash')
     binary_path.write_bytes(binary)
@@ -134,7 +152,7 @@ def verify_seed(directory: Path) -> tuple[BootstrapArtifact, ...]:
   directory = Path(directory)
   seed = load_seed(directory)
   for artifact in seed.artifacts:
-    assembled = assemble_hex0(artifact.source)
+    assembled = assemble_artifact(artifact)
     if sha256(assembled) != artifact.sha256:
       raise BootstrapError(f'{artifact.name}: assembled source hash mismatch')
     binary_path = _safe_child(directory, artifact.name)

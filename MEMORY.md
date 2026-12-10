@@ -288,14 +288,17 @@ topic; append rather than rewrite.
 
 ## Bootstrap seed
 
-- `sods bootstrap list/seed/verify/stage0` manages a stage0 seed. The built-in
-  artifact is `hex0-exit42`: a 132-byte x86-64 ELF that exits with status 42.
-- A pure-Python hex0 assembler (`#` comments, whitespace ignored, hex pairs)
-  turns the source into the binary; no C compiler, shell, or host `/usr` is
-  involved. `seed` writes `seed.json`, source, and binary; `verify` reassembles
-  and checks both hashes.
-- `stage0 --run` executes the ELF directly and checks status 42. The next
-  bootstrap stages (hex0→hex1→…→gcc/Python, dropping the host bridge) remain.
+- `sods bootstrap list/seed/verify/stage0/stage1` manages a two-stage seed. The
+  built-in artifacts are `hex0-exit42` (132-byte ELF, exit 42) and
+  `hex1-stage1` (160-byte ELF, writes `stage1\n`, exit 0).
+- Pure-Python assemblers: hex0 is hex pairs/comments; hex1 adds `:label` and
+  `!label` signed 32-bit relative references, used by a RIP-relative `lea` in
+  stage1. No C compiler, shell, or host `/usr` is involved.
+- `seed` writes `seed.json`, both sources, and both binaries; `verify`
+  reassembles each source and checks source and binary hashes. `stage1 --run`
+  executes the ELF and checks stdout/status.
+- The hex1 assembler is still Python. The remaining chain (self-hosting it,
+  hex2 → … → gcc/Python, dropping the host bridge) is future work.
 
 ## Importers
 
