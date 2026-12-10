@@ -39,6 +39,8 @@ poetry run sods cache keygen --secret /tmp/cache.key
 poetry run sods bootstrap list
 poetry run sods bootstrap stage0 --output /tmp/stage0 --run
 poetry run sods bootstrap stage1 --output /tmp/stage1 --run
+poetry run sods bootstrap assembler --output /tmp/hex1-assembler
+poetry run sods bootstrap hex1 --source /tmp/seed/stage1.hex1 --output /tmp/stage1
 
 poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db \
   add ./some-directory

@@ -815,21 +815,24 @@ source and checks both the source-derived and on-disk hashes.  `stage0` and
 `stage1` assemble the built-in sources, verify their hashes, write executables,
 and `--run` executes them.
 
-The seed currently carries two stages:
+The seed currently carries three artifacts:
 
 - **stage0** (`hex0-exit42`): a 132-byte x86-64 ELF that performs `exit(42)`.
   Its source is plain hex0 (hex pairs, whitespace, `#` comments).
 - **stage1** (`hex1-stage1`): a 160-byte x86-64 ELF that writes `stage1\n` and
   exits 0.  It is written in hex1, adding `:label` definitions and `!label`
-  signed 32-bit relative references, and uses a RIP-relative `lea`; assembling
-  it exercises the stage1 language rather than only hex0 bytes.
+  signed 32-bit relative references, and uses a RIP-relative `lea`.
+- **hex1 assembler** (`hex1-assembler`): a 9,256-byte freestanding static x86-64
+  ELF that reads hex1 on stdin and writes bytes on stdout.  It is built from
+  `tools/hex1_assembler.c` with `-nostdlib -static` (no libc), embedded as hex0
+  so the seed reproduces it without a compiler.
 
-Both artifacts are produced by pure-Python assemblers (`assemble_hex0`,
-`assemble_hex1`), so the first two steps need no C compiler, shell, host `/usr`,
-or sandbox.  The seed manifest records each artifact's name, architecture,
-format (`hex0`/`hex1`), source file, and SHA-256.  The hex1 assembler itself is
-still Python; the remaining chain (self-hosting the assembler, hex2 → … →
-gcc/Python, dropping the host bridge) is future work.
+`assembler` writes the hex1 assembler binary; `hex1 --source FILE --output FILE`
+runs it and writes the assembled bytes.  The test suite checks that the binary
+and the Python assembler agree on labels, relative references, and the complete
+stage1 source, then runs the binary's stage1 output.  This is the self-hosting
+step: the binary, not Python, assembles hex1 sources.  The remaining chain
+(hex2 → … → gcc/Python, dropping the host bridge) is future work.
 
 ---
 
@@ -999,11 +1002,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods cache keygen` and signed local cache publishing
 - NAR export/import and `sods copy` for daemon-to-store transfer
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
-- bootstrap seed manifest/verifier and hex0/hex1 stage0/stage1 artifacts
+- bootstrap seed manifest/verifier, hex0/hex1 stages, and a self-hosting hex1 assembler
 
-350 tests pass, 14 network tests pass when selected, basedpyright reports 0
+352 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the self-hosting hex1 →
-gcc/Python bootstrap chain, broader Guix C4 measurements, and a bootable
-system image.
+Deferred: the remaining M4 package-fidelity gaps, the hex2 → gcc/Python
+bootstrap chain, broader Guix C4 measurements, and a bootable system image.

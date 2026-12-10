@@ -4,11 +4,20 @@ from __future__ import annotations
 
 import argparse
 import platform
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
-from sods.bootstrap import SEED, stage0_binary, stage1_binary, verify_seed, write_seed
+from sods.bootstrap import (
+  HEX1_ASSEMBLER_BINARY,
+  SEED,
+  stage0_binary,
+  stage1_binary,
+  verify_seed,
+  write_seed,
+)
 from sods.core.errors import SodsError
 from sods.core.hashing import sha256
 
@@ -20,9 +29,9 @@ def add_bootstrap_parser(
   bootstrap = subparsers.add_parser('bootstrap', help='stage0 seed tools')
   commands = bootstrap.add_subparsers(dest='bootstrap_command', required=True)
 
-  commands.add_parser('list', help='list the built-in stage0 artifacts')
+  commands.add_parser('list', help='list the built-in seed artifacts')
 
-  seed = commands.add_parser('seed', help='write the seed manifest and stage0')
+  seed = commands.add_parser('seed', help='write the seed manifest and artifacts')
   seed.add_argument('--output', required=True, metavar='DIR')
 
   verify = commands.add_parser('verify', help='verify a seed directory')
@@ -35,6 +44,18 @@ def add_bootstrap_parser(
   stage1 = commands.add_parser('stage1', help='assemble and optionally run stage1')
   stage1.add_argument('--output', required=True, metavar='FILE')
   stage1.add_argument('--run', action='store_true')
+
+  assembler = commands.add_parser(
+    'assembler', help='write the self-hosting hex1 assembler binary'
+  )
+  assembler.add_argument('--output', required=True, metavar='FILE')
+
+  hex1 = commands.add_parser(
+    'hex1', help='assemble a hex1 source with the seed assembler'
+  )
+  hex1.add_argument('--source', required=True, metavar='FILE')
+  hex1.add_argument('--output', required=True, metavar='FILE')
+  hex1.add_argument('--assembler', default=None, metavar='FILE')
 
 
 def run_bootstrap_command(arguments: argparse.Namespace) -> int:
@@ -59,6 +80,10 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _stage0(arguments)
     if arguments.bootstrap_command == 'stage1':
       return _stage1(arguments)
+    if arguments.bootstrap_command == 'assembler':
+      return _assembler(arguments)
+    if arguments.bootstrap_command == 'hex1':
+      return _hex1(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -107,3 +132,41 @@ def _stage1(arguments: argparse.Namespace) -> int:
     )
   print('stage1 output stage1')
   return 0
+
+
+def _assembler(arguments: argparse.Namespace) -> int:
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(HEX1_ASSEMBLER_BINARY)
+  output.chmod(0o755)
+  print(f'hex1-assembler {output} {sha256(HEX1_ASSEMBLER_BINARY).base32()}')
+  return 0
+
+
+def _hex1(arguments: argparse.Namespace) -> int:
+  source = Path(arguments.source).read_bytes()
+  temporary: Path | None = None
+  if arguments.assembler is not None:
+    assembler = Path(arguments.assembler)
+    assembler.parent.mkdir(parents=True, exist_ok=True)
+  else:
+    temporary = Path(tempfile.mkdtemp(prefix='sods-hex1-'))
+    assembler = temporary / 'hex1-assembler'
+  assembler.write_bytes(HEX1_ASSEMBLER_BINARY)
+  assembler.chmod(0o755)
+  try:
+    completed = subprocess.run(
+      [str(assembler)], input=source, capture_output=True, check=False
+    )
+    if completed.returncode != 0:
+      detail = completed.stderr.decode('utf-8', 'replace').strip()
+      raise SodsError(f'hex1 assembler failed: {detail or completed.returncode}')
+    output = Path(arguments.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(completed.stdout)
+    output.chmod(0o755)
+    print(f'hex1 {output} {sha256(completed.stdout).base32()}')
+    return 0
+  finally:
+    if temporary is not None:
+      shutil.rmtree(temporary, ignore_errors=True)

@@ -288,17 +288,20 @@ topic; append rather than rewrite.
 
 ## Bootstrap seed
 
-- `sods bootstrap list/seed/verify/stage0/stage1` manages a two-stage seed. The
-  built-in artifacts are `hex0-exit42` (132-byte ELF, exit 42) and
-  `hex1-stage1` (160-byte ELF, writes `stage1\n`, exit 0).
-- Pure-Python assemblers: hex0 is hex pairs/comments; hex1 adds `:label` and
-  `!label` signed 32-bit relative references, used by a RIP-relative `lea` in
-  stage1. No C compiler, shell, or host `/usr` is involved.
-- `seed` writes `seed.json`, both sources, and both binaries; `verify`
-  reassembles each source and checks source and binary hashes. `stage1 --run`
-  executes the ELF and checks stdout/status.
-- The hex1 assembler is still Python. The remaining chain (self-hosting it,
-  hex2 → … → gcc/Python, dropping the host bridge) is future work.
+- `sods bootstrap list/seed/verify/stage0/stage1/assembler/hex1` manages a
+  three-artifact seed: `hex0-exit42` (132-byte ELF, exit 42), `hex1-stage1`
+  (160-byte ELF, writes `stage1\n`), and `hex1-assembler` (9,256-byte
+  freestanding static ELF).
+- The hex1 assembler is built from `tools/hex1_assembler.c` with
+  `-nostdlib -static` and embedded as hex0; the seed rebuilds it without gcc.
+  It reads hex1 on stdin and writes bytes, supporting labels and `!rel32`.
+- Tests compare the binary with the Python assembler on labels/references and
+  the complete stage1 source, then run the binary's stage1 output.
+  `sods bootstrap assembler` writes the binary; `sods bootstrap hex1 --source`
+  assembles through it.
+- The seed still uses Python for manifest/verification and the initial hex0
+  stage. The remaining chain is hex2 → … → gcc/Python and dropping the host
+  bridge.
 
 ## Importers
 

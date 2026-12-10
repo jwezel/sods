@@ -10,7 +10,10 @@ import pytest
 from sods.bootstrap import (
   EXIT42_HEX0,
   EXIT42_SHA256,
+  HEX1_ASSEMBLER_BINARY,
+  HEX1_ASSEMBLER_SHA256,
   SEED,
+  STAGE1_BINARY,
   STAGE1_SHA256,
   STAGE1_SOURCE,
   BootstrapError,
@@ -61,6 +64,45 @@ def test_stage1_binary_matches_the_manifest() -> None:
   assert sha256(binary) == STAGE1_SHA256
 
 
+def test_hex1_assembler_matches_the_python_assembler(tmp_path: Path) -> None:
+  assert len(HEX1_ASSEMBLER_BINARY) == 9256
+  assert sha256(HEX1_ASSEMBLER_BINARY) == HEX1_ASSEMBLER_SHA256
+  assembler = tmp_path / 'hex1-assembler'
+  assembler.write_bytes(HEX1_ASSEMBLER_BINARY)
+  assembler.chmod(0o755)
+  sources = (
+    'de ad be ef # comment\n',
+    'e8 !target\n:target\n90\n',
+    'eb !end\n90\n:end\n',
+    STAGE1_SOURCE,
+  )
+  for source in sources:
+    completed = subprocess.run(
+      [str(assembler)], input=source.encode(), capture_output=True, check=False
+    )
+    assert completed.returncode == 0
+    assert completed.stderr == b''
+    assert completed.stdout == assemble_hex1(source)
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex1_assembler_builds_a_runnable_stage1(tmp_path: Path) -> None:
+  assembler = tmp_path / 'hex1-assembler'
+  assembler.write_bytes(HEX1_ASSEMBLER_BINARY)
+  assembler.chmod(0o755)
+  completed = subprocess.run(
+    [str(assembler)], input=STAGE1_SOURCE.encode(), capture_output=True, check=False
+  )
+  assert completed.returncode == 0
+  assert completed.stdout == STAGE1_BINARY
+  stage = tmp_path / 'stage1'
+  stage.write_bytes(completed.stdout)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'stage1\n'
+
+
 @pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
 def test_stage1_runs_and_prints(tmp_path: Path) -> None:
   path = tmp_path / 'stage1'
@@ -88,11 +130,14 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
   assert (directory / 'hex0-exit42').exists()
   assert (directory / 'stage1.hex1').exists()
   assert (directory / 'hex1-stage1').exists()
-  assert len(written) == 5
+  assert (directory / 'hex1-assembler.hex0').exists()
+  assert (directory / 'hex1-assembler').exists()
+  assert len(written) == 7
   artifacts = verify_seed(directory)
   assert [artifact.name for artifact in artifacts] == [
     'hex0-exit42',
     'hex1-stage1',
+    'hex1-assembler',
   ]
 
   binary = directory / 'hex0-exit42'
@@ -122,12 +167,13 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   listing = capsys.readouterr().out
   assert 'hex0-exit42' in listing
   assert 'hex1-stage1' in listing
+  assert 'hex1-assembler' in listing
 
   seed_dir = tmp_path / 'seed'
   assert main(['bootstrap', 'seed', '--output', str(seed_dir)]) == 0
   assert (seed_dir / 'seed.json').exists()
   assert main(['bootstrap', 'verify', '--seed', str(seed_dir)]) == 0
-  assert 'verified 2 artifact(s)' in capsys.readouterr().out
+  assert 'verified 3 artifact(s)' in capsys.readouterr().out
 
   output = tmp_path / 'stage0'
   assert main(['bootstrap', 'stage0', '--output', str(output)]) == 0
@@ -137,6 +183,26 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert main(['bootstrap', 'stage1', '--output', str(stage1)]) == 0
   assert stage1.exists()
   assert stage1.stat().st_mode & 0o111
+  assembler = tmp_path / 'hex1-assembler'
+  assert main(['bootstrap', 'assembler', '--output', str(assembler)]) == 0
+  assert assembler.exists()
+  source = tmp_path / 'stage1.hex1'
+  source.write_text(STAGE1_SOURCE, encoding='utf-8')
+  assembled = tmp_path / 'compiled-stage1'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'hex1',
+        '--source',
+        str(source),
+        '--output',
+        str(assembled),
+      ]
+    )
+    == 0
+  )
+  assert assembled.read_bytes() == STAGE1_BINARY
   if X86_64_LINUX:
     assert main(['bootstrap', 'stage0', '--output', str(output), '--run']) == 0
     assert 'stage0 exit 42' in capsys.readouterr().out
