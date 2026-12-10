@@ -815,7 +815,7 @@ source and checks both the source-derived and on-disk hashes.  `stage0` and
 `stage1` assemble the built-in sources, verify their hashes, write executables,
 and `--run` executes them.
 
-The seed currently carries fifty-six artifacts:
+The seed currently carries fifty-eight artifacts:
 
 - **stage0** (`hex0-exit42`): a 132-byte x86-64 ELF that performs `exit(42)`.
   Its source is plain hex0 (hex pairs, whitespace, `#` comments).
@@ -986,6 +986,14 @@ The seed currently carries fifty-six artifacts:
   component, written in the hex27 language (`tools/hex27_tokenizer.sods`) and
   compiled by hex27.  It reads stdin, tokenizes numbers/words/strings/
   operators, and emits one ``num``/``id``/``str``/``op`` token per line.
+- **hex28 compiler** (`hex28-compiler`): a 28,560-byte freestanding static ELF,
+  written in hex11 (from `tools/hex28_compiler.c`).  It adds forward function
+  prototypes (`fn f(...) -> T;`) and raises the function limit to 128, enough
+  to compile larger self-hosted components.
+- **hex28 parser** (`hex28-parser`): the second self-hosted compiler component,
+  written in the language (`tools/hex28_parser.sods`).  It parses functions,
+  blocks, let/set, putchar/puts/return, if/else, while, calls, and precedence
+  expressions, emitting a canonical S-expression AST.
 
 `assembler` writes the hex1 assembler binary; `hex1 --source` runs it.
 `hex2-assembler`/`hex2` build and run hex2 from hex1; `hex3-assembler`/`hex3`
@@ -996,23 +1004,24 @@ from hex6; `hex8-assembler`/`hex8` build and run hex8 from hex7;
 `hex9-assembler`/`hex9` build and run hex9 from hex8; `hex10-assembler`/
 `hex10` build and run hex10 from hex9; `hex11-assembler`/`hex11` build and run
 hex11 from hex10; `linker` builds the object linker and `link --object` links
-objects; `hex12-compiler` through `hex27-compiler` build the successive front
-ends, `hex12`–`hex27` emit images, and `compile` uses the latest compiler;
-`stage2 --run` through `stage26 --run` build and run the stages, and
-`tokenizer` builds the self-hosted hex27 tokenizer.  Tests check
-binary-vs-Python agreement at each stage, compose a stage from an included
-file, exercise forward symbols and dot, link multiple objects, compile
-straight-line, control-flow, function/recursion, string/array, typed-pointer,
-struct/signature, nested-struct/array, allocator, scope, free-list,
-split/coalesce, pointer-equality, function-pointer, standard-library,
-formatted-output, constant, include-composition, global-state, and
-self-hosted-tokenizer programs, and run stage outputs.  This is the
-self-hosting chain: hex0 → hex1 → hex2 → hex3 → hex4 → hex5 → hex6 → hex7 →
-hex8 → hex9 → hex10 → hex11, with the binaries assembling the next stage.  The
-hex12–hex27 compilers are higher-level front ends; they are still host-built
-and their output goes through the hex11 toolchain, while hex27 begins the
-self-hosted front end with a tokenizer.  The remaining chain (hex28 → … →
-gcc/Python, dropping the host bridge) is future work.
+objects; `hex12-compiler` through `hex28-compiler` build the successive front
+ends, `hex12`–`hex28` emit images, and `compile` uses the latest compiler;
+`stage2 --run` through `stage26 --run` build and run the stages, `tokenizer`
+builds the self-hosted hex27 tokenizer, and `parser` builds the self-hosted
+hex28 AST parser.  Tests check binary-vs-Python agreement at each stage,
+compose a stage from an included file, exercise forward symbols and dot, link
+multiple objects, compile straight-line, control-flow, function/recursion,
+string/array, typed-pointer, struct/signature, nested-struct/array, allocator,
+scope, free-list, split/coalesce, pointer-equality, function-pointer,
+standard-library, formatted-output, constant, include-composition,
+global-state, self-hosted-tokenizer, and self-hosted-parser programs, and run
+stage outputs.  This is the self-hosting chain: hex0 → hex1 → hex2 → hex3 →
+hex4 → hex5 → hex6 → hex7 → hex8 → hex9 → hex10 → hex11, with the binaries
+assembling the next stage.  The hex12–hex28 compilers are higher-level front
+ends; they are still host-built and their output goes through the hex11
+toolchain, while hex27–hex28 begin the self-hosted front end with a tokenizer
+and an AST parser.  The remaining chain (hex29 → … → gcc/Python, dropping the
+host bridge) is future work.
 
 ---
 
@@ -1182,10 +1191,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods cache keygen` and signed local cache publishing
 - NAR export/import and `sods copy` for daemon-to-store transfer
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
-- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex27 compilers, and a self-hosted tokenizer
+- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex28 compilers, a self-hosted tokenizer, and an AST parser
 
-447 tests pass, 14 network tests pass when selected, basedpyright reports 0
+450 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the hex28 → gcc/Python
+Deferred: the remaining M4 package-fidelity gaps, the hex29 → gcc/Python
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.

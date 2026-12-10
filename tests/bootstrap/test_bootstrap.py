@@ -98,6 +98,12 @@ from sods.bootstrap import (
   HEX27_TOKENIZER_BINARY,
   HEX27_TOKENIZER_HEX11,
   HEX27_TOKENIZER_SHA256,
+  HEX28_COMPILER_BINARY,
+  HEX28_COMPILER_HEX11,
+  HEX28_COMPILER_SHA256,
+  HEX28_PARSER_BINARY,
+  HEX28_PARSER_HEX11,
+  HEX28_PARSER_SHA256,
   SEED,
   STAGE1_BINARY,
   STAGE1_SHA256,
@@ -329,6 +335,189 @@ def _tokens(source: str) -> str:
         index += 1
   output.append('eof')
   return '\n'.join(output) + '\n'
+
+
+class _RefParser:
+  def __init__(self, source: str) -> None:
+    self.tokens: list[tuple[str, str]] = []
+    index = 0
+    while index < len(source):
+      character = source[index]
+      if character in ' \t\r\n':
+        index += 1
+      elif character.isdigit():
+        end = index
+        while end < len(source) and source[end].isdigit():
+          end += 1
+        self.tokens.append(('num', source[index:end]))
+        index = end
+      elif character.isalpha() or character == '_':
+        end = index
+        while end < len(source) and (source[end].isalnum() or source[end] == '_'):
+          end += 1
+        self.tokens.append(('id', source[index:end]))
+        index = end
+      else:
+        pair = source[index : index + 2]
+        if pair in {'==', '!=', '<=', '>=', '->'}:
+          self.tokens.append(('op', pair))
+          index += 2
+        else:
+          self.tokens.append(('op', character))
+          index += 1
+    self.tokens.append(('eof', ''))
+    self.index = 0
+
+  def text(self) -> str:
+    return self.tokens[self.index][1]
+
+  def kind(self) -> str:
+    return self.tokens[self.index][0]
+
+  def advance(self) -> tuple[str, str]:
+    token = self.tokens[self.index]
+    self.index += 1
+    return token
+
+  def expect(self, text: str) -> None:
+    assert self.text() == text, (self.text(), text)
+    self.advance()
+
+  def program(self) -> str:
+    items: list[str] = []
+    while self.kind() != 'eof':
+      items.append(self.item())
+    return '(program' + ''.join(' ' + item for item in items) + ')'
+
+  def item(self) -> str:
+    if self.text() == 'fn':
+      return self.function()
+    return self.statement()
+
+  def function(self) -> str:
+    self.expect('fn')
+    name = self.advance()[1]
+    self.expect('(')
+    params: list[str] = []
+    if self.text() != ')':
+      while True:
+        param_name = self.advance()[1]
+        param_type = 'int'
+        if self.text() == ':':
+          self.advance()
+          param_type = self.advance()[1]
+        params.append(f'(param {param_name} {param_type})')
+        if self.text() == ',':
+          self.advance()
+          continue
+        break
+    self.expect(')')
+    result = 'int'
+    if self.text() == '->':
+      self.advance()
+      result = self.advance()[1]
+    body = self.block()
+    tail = ''.join(' ' + param for param in params)
+    return f'(fn {name} (params{tail}) (ret {result}) {body})'
+
+  def block(self) -> str:
+    self.expect('{')
+    statements: list[str] = []
+    while self.text() != '}':
+      statements.append(self.statement())
+    self.advance()
+    return '(block' + ''.join(' ' + statement for statement in statements) + ')'
+
+  def statement(self) -> str:
+    if self.text() == 'let':
+      self.advance()
+      name = self.advance()[1]
+      self.expect('=')
+      value = self.expression()
+      self.expect(';')
+      return f'(let {name} {value})'
+    if self.text() in {'putchar', 'puts', 'return'}:
+      head = self.advance()[1]
+      value = self.expression()
+      self.expect(';')
+      return f'({head} {value})'
+    if self.text() == 'if':
+      self.advance()
+      self.expect('(')
+      condition = self.expression()
+      self.expect(')')
+      then = self.block()
+      if self.text() == 'else':
+        self.advance()
+        other = self.block()
+        return f'(if {condition} {then} {other})'
+      return f'(if {condition} {then})'
+    if self.text() == 'while':
+      self.advance()
+      self.expect('(')
+      condition = self.expression()
+      self.expect(')')
+      body = self.block()
+      return f'(while {condition} {body})'
+    if self.text() == '{':
+      return self.block()
+    name = self.advance()[1]
+    self.expect('=')
+    value = self.expression()
+    self.expect(';')
+    return f'(set {name} {value})'
+
+  def expression(self) -> str:
+    left = self.additive()
+    if self.text() in {'==', '!=', '<', '<=', '>', '>='}:
+      operator = self.advance()[1]
+      right = self.additive()
+      return f'(cmp {operator} {left} {right})'
+    return left
+
+  def additive(self) -> str:
+    left = self.term()
+    while self.text() in {'+', '-'}:
+      operator = self.advance()[1]
+      right = self.term()
+      left = f'(bin {operator} {left} {right})'
+    return left
+
+  def term(self) -> str:
+    left = self.factor()
+    while self.text() == '*':
+      operator = self.advance()[1]
+      right = self.factor()
+      left = f'(bin {operator} {left} {right})'
+    return left
+
+  def factor(self) -> str:
+    if self.kind() == 'num':
+      return f'(num {self.advance()[1]})'
+    if self.kind() == 'id':
+      name = self.advance()[1]
+      if self.text() == '(':
+        self.advance()
+        arguments: list[str] = []
+        if self.text() != ')':
+          while True:
+            arguments.append(self.expression())
+            if self.text() == ',':
+              self.advance()
+              continue
+            break
+        self.expect(')')
+        tail = ''.join(' ' + argument for argument in arguments)
+        return f'(call {name}{tail})'
+      return f'(id {name})'
+    self.expect('(')
+    inner = self.expression()
+    self.expect(')')
+    return inner
+
+
+def _ast(source: str) -> str:
+  return _RefParser(source).program()
 
 
 def test_assemble_hex0() -> None:
@@ -2041,6 +2230,63 @@ def test_hex27_tokenizer_seed_runs(tmp_path: Path) -> None:
   assert completed.stdout == b'id let\nid x\nop =\nnum 42\nop ;\neof\n'
 
 
+def test_hex11_builds_the_hex28_compiler() -> None:
+  compiler = _run_binary(HEX11_ASSEMBLER_BINARY, HEX28_COMPILER_HEX11.encode())
+  assert compiler == HEX28_COMPILER_BINARY
+  assert sha256(compiler) == HEX28_COMPILER_SHA256
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex28_rebuilds_the_self_hosted_parser(tmp_path: Path) -> None:
+  root = Path(__file__).resolve().parents[2]
+  source = (root / 'tools' / 'hex28_parser.sods').read_bytes()
+  hex_source = _run_binary(HEX28_COMPILER_BINARY, source)
+  assert hex_source == HEX28_PARSER_HEX11.encode()
+  binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+  assert binary == HEX28_PARSER_BINARY
+  path = tmp_path / 'parser'
+  path.write_bytes(binary)
+  path.chmod(0o755)
+  fixtures = (
+    'let x = 1 + 2 * 3;\n',
+    'putchar f(1, 2);\n',
+    'fn add(a, b) -> int { return a + b; }\n',
+    'if (a < b) { x = 1; } else { x = 2; }\n',
+    'while (x < 10) { x = x + 1; }\n',
+    'fn f(p: ptr8) -> int { return p; }\n',
+    'fn f() -> int { return 0; }\nputchar f();\n',
+  )
+  for index, fixture in enumerate(fixtures):
+    completed = subprocess.run(
+      [str(path)], input=fixture.encode(), capture_output=True, check=False
+    )
+    assert completed.returncode == 0
+    assert completed.stdout.decode() == _ast(fixture), f'fixture {index}'
+  expected = '(program (let x (bin + (num 1) (bin * (num 2) (num 3)))))'
+  completed = subprocess.run(
+    [str(path)], input=b'let x = 1 + 2 * 3;\n', capture_output=True, check=False
+  )
+  assert completed.stdout.decode() == expected
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex28_parser_seed_runs(tmp_path: Path) -> None:
+  path = tmp_path / 'parser'
+  path.write_bytes(HEX28_PARSER_BINARY)
+  path.chmod(0o755)
+  completed = subprocess.run(
+    [str(path)],
+    input=b'fn add(a, b) -> int { return a + b; }\n',
+    capture_output=True,
+    check=False,
+  )
+  assert completed.returncode == 0
+  assert completed.stdout.decode() == (
+    '(program (fn add (params (param a int) (param b int)) (ret int) '
+    '(block (return (bin + (id a) (id b))))))'
+  )
+
+
 @pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
 def test_stage1_runs_and_prints(tmp_path: Path) -> None:
   path = tmp_path / 'stage1'
@@ -2176,7 +2422,11 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
   assert (directory / 'hex27-compiler').exists()
   assert (directory / 'hex27-tokenizer.hex11').exists()
   assert (directory / 'hex27-tokenizer').exists()
-  assert len(written) == 113
+  assert (directory / 'hex28-compiler.hex11').exists()
+  assert (directory / 'hex28-compiler').exists()
+  assert (directory / 'hex28-parser.hex11').exists()
+  assert (directory / 'hex28-parser').exists()
+  assert len(written) == 117
   artifacts = verify_seed(directory)
   assert [artifact.name for artifact in artifacts] == [
     'hex0-exit42',
@@ -2235,6 +2485,8 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
     'hex26-stage26',
     'hex27-compiler',
     'hex27-tokenizer',
+    'hex28-compiler',
+    'hex28-parser',
   ]
 
   binary = directory / 'hex0-exit42'
@@ -2318,12 +2570,14 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert 'hex26-stage26' in listing
   assert 'hex27-compiler' in listing
   assert 'hex27-tokenizer' in listing
+  assert 'hex28-compiler' in listing
+  assert 'hex28-parser' in listing
 
   seed_dir = tmp_path / 'seed'
   assert main(['bootstrap', 'seed', '--output', str(seed_dir)]) == 0
   assert (seed_dir / 'seed.json').exists()
   assert main(['bootstrap', 'verify', '--seed', str(seed_dir)]) == 0
-  assert 'verified 56 artifact(s)' in capsys.readouterr().out
+  assert 'verified 58 artifact(s)' in capsys.readouterr().out
 
   output = tmp_path / 'stage0'
   assert main(['bootstrap', 'stage0', '--output', str(output)]) == 0
@@ -3099,6 +3353,12 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   tokenizer = tmp_path / 'hex27-tokenizer'
   assert main(['bootstrap', 'tokenizer', '--output', str(tokenizer)]) == 0
   assert tokenizer.read_bytes() == HEX27_TOKENIZER_BINARY
+  hex28_compiler = tmp_path / 'hex28-compiler'
+  assert main(['bootstrap', 'hex28-compiler', '--output', str(hex28_compiler)]) == 0
+  assert hex28_compiler.read_bytes() == HEX28_COMPILER_BINARY
+  parser = tmp_path / 'hex28-parser'
+  assert main(['bootstrap', 'parser', '--output', str(parser)]) == 0
+  assert parser.read_bytes() == HEX28_PARSER_BINARY
   if X86_64_LINUX:
     assert main(['bootstrap', 'stage0', '--output', str(output), '--run']) == 0
     assert 'stage0 exit 42' in capsys.readouterr().out
