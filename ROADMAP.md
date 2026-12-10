@@ -190,8 +190,8 @@ object.  The bootstrap seed, remote builders, and a bootable image remain.
 
 - **Content-addressed derivations** (floating CA). Deferred: the hash-modulo
   and realisation model must be right first. The `Output` sum already has room.
-- **Derivation JSON.** The canonical text is the contract; a JSON view can be
-  added for tooling without changing hashes.
+- **Derivation JSON.** Implemented as `sods drv show --json`; the canonical
+  text remains the hash contract.
 - **Remote builders.** The daemon can now build; a remote builder adds a
   transport for derivations and NARs rather than just paths.
 - **Binary cache signing key management.** Implemented as `sods cache keygen`
@@ -206,6 +206,23 @@ object.  The bootstrap seed, remote builders, and a bootable image remain.
   flag.
 - **Performance.** Package-set evaluation speed is not a bottleneck yet; profile
   before optimising.
+
+---
+
+## Remaining blockers
+
+The repository is green and the local, multi-user, importer, profile, substitute,
+and daemon milestones are implemented.  The remaining M6 items need resources
+this environment does not provide:
+
+- **Bootstrap seed:** needs a static-binary/hex0→gcc bootstrap chain and a
+  toolchain that does not depend on the host bridge.
+- **Remote builders:** need a second host and a NAR/derivation transport; the
+  daemon protocol is same-host today.
+- **Bootable image:** needs a kernel, initrd, bootloader, and root/VM testing.
+- **C4 measurements:** need a Guix installation to compare against.
+
+These are separate infrastructure projects, not local code changes.
 
 ---
 
