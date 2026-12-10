@@ -572,7 +572,9 @@ dependencies first, exports from the daemon, and imports into the local store.
 The source and target must use the same store directory, since store paths
 embed it.  This is the NAR/derivation transport half of remote builders; a
 network transport (SSH or an authenticated TCP listener) is still required to
-reach a daemon on another host.
+reach a daemon on another host.  Over an SSH-forwarded socket the workflow is
+`sods build --daemon-socket SOCKET ...` followed by `sods copy --from-socket
+SOCKET OUTPUT` for each output.
 
 ---
 
@@ -961,7 +963,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods cache keygen` and signed local cache publishing
 - NAR export/import and `sods copy` for daemon-to-store transfer
 
-337 tests pass, 14 network tests pass when selected, basedpyright reports 0
+338 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
 Deferred: the remaining M4 package-fidelity gaps, the bootstrap seed, remote

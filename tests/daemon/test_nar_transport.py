@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import pytest
 
 from sods.cli.main import main
 from sods.core.errors import SodsError
+from sods.core.hashing import sha256
 from sods.core.storepath import StorePath
 from sods.daemon.client import DaemonStore
 from sods.daemon.copy import copy_paths
@@ -107,6 +108,51 @@ def test_copy_paths_imports_dependencies_first(tmp_path: Path) -> None:
     assert target.is_valid_path(dependency)
     assert target.is_valid_path(dependent)
     assert target.verify() == ()
+
+
+def test_copy_paths_uses_the_daemon_transport(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+) -> None:
+  _, client, _ = daemon
+  dependency = client.add_text_to_store('dependency', b'dependency')
+  dependent = client.add_text_to_store(
+    'dependent', f'dep={dependency}', references=[dependency]
+  )
+
+  class FakeTarget:
+    store_dir = client.store_dir
+
+    def __init__(self) -> None:
+      self.valid: set[StorePath] = set()
+      self.imported: list[StorePath] = []
+
+    def is_valid_path(self, path: StorePath) -> bool:
+      return path in self.valid
+
+    def import_nar(
+      self,
+      path: StorePath,
+      nar: bytes,
+      references: Iterable[StorePath],
+      *,
+      deriver: StorePath | None = None,
+    ) -> PathInfo:
+      self.valid.add(path)
+      self.imported.append(path)
+      return PathInfo(
+        path=path,
+        nar_hash=sha256(nar),
+        nar_size=len(nar),
+        deriver=deriver,
+        references=frozenset(references),
+        registration_time=0,
+        ultimate=True,
+      )
+
+  target = FakeTarget()
+  copied = copy_paths(client, target, [dependent])
+  assert copied == (dependency, dependent)
+  assert target.imported == [dependency, dependent]
 
 
 def test_copy_paths_rejects_a_store_mismatch(tmp_path: Path) -> None:
