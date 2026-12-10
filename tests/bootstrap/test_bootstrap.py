@@ -80,6 +80,9 @@ from sods.bootstrap import (
   HEX22_COMPILER_BINARY,
   HEX22_COMPILER_HEX11,
   HEX22_COMPILER_SHA256,
+  HEX23_COMPILER_BINARY,
+  HEX23_COMPILER_HEX11,
+  HEX23_COMPILER_SHA256,
   SEED,
   STAGE1_BINARY,
   STAGE1_SHA256,
@@ -158,6 +161,10 @@ from sods.bootstrap import (
   STAGE22_PROGRAM_SOURCE,
   STAGE22_SHA256,
   STAGE22_SOURCE,
+  STAGE23_BINARY,
+  STAGE23_PROGRAM_SOURCE,
+  STAGE23_SHA256,
+  STAGE23_SOURCE,
   BootstrapError,
   assemble_hex0,
   assemble_hex1,
@@ -1603,6 +1610,84 @@ def test_hex22_stage22_runs(tmp_path: Path) -> None:
   assert run.stdout == b'hex22\n'
 
 
+def test_hex11_builds_the_hex23_compiler() -> None:
+  compiler = _run_binary(HEX11_ASSEMBLER_BINARY, HEX23_COMPILER_HEX11.encode())
+  assert compiler == HEX23_COMPILER_BINARY
+  assert sha256(compiler) == HEX23_COMPILER_SHA256
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex23_compiler_matches_stage23(tmp_path: Path) -> None:
+  hex_source = _run_binary(HEX23_COMPILER_BINARY, STAGE23_PROGRAM_SOURCE.encode())
+  assert hex_source == STAGE23_SOURCE.encode()
+  binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+  assert binary == STAGE23_BINARY
+  stage = tmp_path / 'stage23'
+  stage.write_bytes(binary)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex23\n'
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex23_standard_library(tmp_path: Path) -> None:
+  programs = (
+    (
+      b'putchar 48 + strlen("hello");\nputchar 10;\n',
+      b'5\n',
+    ),
+    (
+      b'if (strcmp("abc", "abc") == 0) { putchar 89; } else { putchar 78; }\n'
+      b'if (strcmp("abc", "abd") < 0) { putchar 89; } else { putchar 78; }\n'
+      b'putchar 10;\nlet b = alloc(8);\nstrcpy(b, "hi");\nputs b;\n'
+      b'putchar 10;\n',
+      b'YY\nhi\n',
+    ),
+    (
+      b'print_int(0);\nputchar 32;\nprint_int(7);\nputchar 32;\n'
+      b'print_int(42);\nputchar 32;\nprint_int(123);\nputchar 32;\n'
+      b'print_int(0 - 45);\nputchar 10;\n',
+      b'0 7 42 123 -45\n',
+    ),
+    (
+      b'print_int(1000);\nputchar 32;\nprint_int(0 - 7);\nputchar 10;\n',
+      b'1000 -7\n',
+    ),
+  )
+  for index, (program, expected) in enumerate(programs):
+    hex_source = _run_binary(HEX23_COMPILER_BINARY, program)
+    binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+    stage = tmp_path / f'stdlib-{index}'
+    stage.write_bytes(binary)
+    stage.chmod(0o755)
+    run = subprocess.run([str(stage)], capture_output=True, check=False)
+    assert run.returncode == 0
+    assert run.stdout == expected
+  with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / 'compiler'
+    path.write_bytes(HEX23_COMPILER_BINARY)
+    path.chmod(0o755)
+    bad = subprocess.run(
+      [str(path)],
+      input=b'fn strlen(s: ptr8) -> int { return 0; }\n',
+      capture_output=True,
+      check=False,
+    )
+    assert bad.returncode != 0
+    assert b'duplicate function' in bad.stderr
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex23_stage23_runs(tmp_path: Path) -> None:
+  stage = tmp_path / 'stage23'
+  stage.write_bytes(STAGE23_BINARY)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex23\n'
+
+
 @pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
 def test_stage1_runs_and_prints(tmp_path: Path) -> None:
   path = tmp_path / 'stage1'
@@ -1718,7 +1803,11 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
   assert (directory / 'hex22-compiler').exists()
   assert (directory / 'stage22.hex11').exists()
   assert (directory / 'hex22-stage22').exists()
-  assert len(written) == 93
+  assert (directory / 'hex23-compiler.hex11').exists()
+  assert (directory / 'hex23-compiler').exists()
+  assert (directory / 'stage23.hex11').exists()
+  assert (directory / 'hex23-stage23').exists()
+  assert len(written) == 97
   artifacts = verify_seed(directory)
   assert [artifact.name for artifact in artifacts] == [
     'hex0-exit42',
@@ -1767,6 +1856,8 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
     'hex21-stage21',
     'hex22-compiler',
     'hex22-stage22',
+    'hex23-compiler',
+    'hex23-stage23',
   ]
 
   binary = directory / 'hex0-exit42'
@@ -1840,12 +1931,14 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert 'hex21-stage21' in listing
   assert 'hex22-compiler' in listing
   assert 'hex22-stage22' in listing
+  assert 'hex23-compiler' in listing
+  assert 'hex23-stage23' in listing
 
   seed_dir = tmp_path / 'seed'
   assert main(['bootstrap', 'seed', '--output', str(seed_dir)]) == 0
   assert (seed_dir / 'seed.json').exists()
   assert main(['bootstrap', 'verify', '--seed', str(seed_dir)]) == 0
-  assert 'verified 46 artifact(s)' in capsys.readouterr().out
+  assert 'verified 48 artifact(s)' in capsys.readouterr().out
 
   output = tmp_path / 'stage0'
   assert main(['bootstrap', 'stage0', '--output', str(output)]) == 0
@@ -2474,6 +2567,41 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     == 0
   )
   assert 'stage22 output hex22' in capsys.readouterr().out
+
+  hex23_compiler = tmp_path / 'hex23-compiler'
+  assert main(['bootstrap', 'hex23-compiler', '--output', str(hex23_compiler)]) == 0
+  assert hex23_compiler.read_bytes() == HEX23_COMPILER_BINARY
+  stage23_program = tmp_path / 'stage23.sods'
+  stage23_program.write_text(STAGE23_PROGRAM_SOURCE, encoding='utf-8')
+  stage23_source = tmp_path / 'stage23.hex11'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'hex23',
+        '--source',
+        str(stage23_program),
+        '--output',
+        str(stage23_source),
+      ]
+    )
+    == 0
+  )
+  assert stage23_source.read_text(encoding='utf-8') == STAGE23_SOURCE
+  stage23 = tmp_path / 'stage23'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'stage23',
+        '--output',
+        str(stage23),
+        '--run',
+      ]
+    )
+    == 0
+  )
+  assert 'stage23 output hex23' in capsys.readouterr().out
   if X86_64_LINUX:
     assert main(['bootstrap', 'stage0', '--output', str(output), '--run']) == 0
     assert 'stage0 exit 42' in capsys.readouterr().out

@@ -815,7 +815,7 @@ source and checks both the source-derived and on-disk hashes.  `stage0` and
 `stage1` assemble the built-in sources, verify their hashes, write executables,
 and `--run` executes them.
 
-The seed currently carries forty-six artifacts:
+The seed currently carries forty-eight artifacts:
 
 - **stage0** (`hex0-exit42`): a 132-byte x86-64 ELF that performs `exit(42)`.
   Its source is plain hex0 (hex pairs, whitespace, `#` comments).
@@ -953,6 +953,13 @@ The seed currently carries forty-six artifacts:
   and function pointers in structs.
 - **stage22** (`hex22-stage22`): the compiler's 926-byte image dispatching
   through a function-pointer parameter to print `hex22\n`.
+- **hex23 compiler** (`hex23-compiler`): a 25,912-byte freestanding static ELF,
+  written in hex11 (from `tools/hex23_compiler.c`).  It prepends a built-in
+  standard library written in the language itself: ``strlen``, ``strcmp``,
+  ``strcpy``, ``div10``/``mod10``, and ``print_int`` (decimal, including
+  negatives).  Duplicate function names are rejected.
+- **stage23** (`hex23-stage23`): the compiler's 2,585-byte image using
+  ``strcpy``/``strcmp``/``strlen``/``print_int`` to print `hex23\n`.
 
 `assembler` writes the hex1 assembler binary; `hex1 --source` runs it.
 `hex2-assembler`/`hex2` build and run hex2 from hex1; `hex3-assembler`/`hex3`
@@ -963,20 +970,20 @@ from hex6; `hex8-assembler`/`hex8` build and run hex8 from hex7;
 `hex9-assembler`/`hex9` build and run hex9 from hex8; `hex10-assembler`/
 `hex10` build and run hex10 from hex9; `hex11-assembler`/`hex11` build and run
 hex11 from hex10; `linker` builds the object linker and `link --object` links
-objects; `hex12-compiler` through `hex22-compiler` build the successive front
-ends, `hex12`–`hex22` emit images, and `compile` uses the latest compiler;
-`stage2 --run` through `stage22 --run` build and run the stages.  Tests check
+objects; `hex12-compiler` through `hex23-compiler` build the successive front
+ends, `hex12`–`hex23` emit images, and `compile` uses the latest compiler;
+`stage2 --run` through `stage23 --run` build and run the stages.  Tests check
 binary-vs-Python agreement at each stage, compose a stage from an included
 file, exercise forward symbols and dot, link multiple objects, compile
 straight-line, control-flow, function/recursion, string/array, typed-pointer,
 struct/signature, nested-struct/array, allocator, scope, free-list,
-split/coalesce, pointer-equality, and function-pointer programs, and run
-stage outputs.  This is the self-hosting chain: hex0 → hex1 → hex2 → hex3 →
-hex4 → hex5 → hex6 → hex7 → hex8 → hex9 → hex10 → hex11, with the binaries
-assembling the next stage.  The hex12–hex22 compilers are higher-level front
-ends; they are still host-built and their output goes through the hex11
-toolchain.  The remaining chain (hex23 → … → gcc/Python, dropping the host
-bridge) is future work.
+split/coalesce, pointer-equality, function-pointer, and standard-library
+programs, and run stage outputs.  This is the self-hosting chain: hex0 → hex1
+→ hex2 → hex3 → hex4 → hex5 → hex6 → hex7 → hex8 → hex9 → hex10 → hex11, with
+the binaries assembling the next stage.  The hex12–hex23 compilers are
+higher-level front ends; they are still host-built and their output goes
+through the hex11 toolchain.  The remaining chain (hex24 → … → gcc/Python,
+dropping the host bridge) is future work.
 
 ---
 
@@ -1146,10 +1153,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods cache keygen` and signed local cache publishing
 - NAR export/import and `sods copy` for daemon-to-store transfer
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
-- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex22 compilers, and self-hosting assemblers
+- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex23 compilers, and self-hosting assemblers
 
-428 tests pass, 14 network tests pass when selected, basedpyright reports 0
+432 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the hex23 → gcc/Python
+Deferred: the remaining M4 package-fidelity gaps, the hex24 → gcc/Python
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.
