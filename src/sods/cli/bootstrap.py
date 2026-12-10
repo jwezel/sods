@@ -18,11 +18,16 @@ from sods.bootstrap import (
   HEX3_ASSEMBLER_BINARY,
   HEX3_ASSEMBLER_HEX2,
   HEX3_ASSEMBLER_SHA256,
+  HEX4_ASSEMBLER_BINARY,
+  HEX4_ASSEMBLER_HEX3,
+  HEX4_ASSEMBLER_SHA256,
   SEED,
   STAGE2_SHA256,
   STAGE2_SOURCE,
   STAGE3_SHA256,
   STAGE3_SOURCE,
+  STAGE4_SHA256,
+  STAGE4_SOURCE,
   stage0_binary,
   stage1_binary,
   verify_seed,
@@ -94,6 +99,23 @@ def add_bootstrap_parser(
   stage3.add_argument('--output', required=True, metavar='FILE')
   stage3.add_argument('--run', action='store_true')
 
+  hex4_assembler = commands.add_parser(
+    'hex4-assembler', help='build the hex4 assembler with the hex3 assembler'
+  )
+  hex4_assembler.add_argument('--output', required=True, metavar='FILE')
+
+  hex4 = commands.add_parser(
+    'hex4', help='assemble a hex4 source with the hex4 assembler'
+  )
+  hex4.add_argument('--source', required=True, metavar='FILE')
+  hex4.add_argument('--output', required=True, metavar='FILE')
+
+  stage4 = commands.add_parser(
+    'stage4', help='build and optionally run stage4 with hex4'
+  )
+  stage4.add_argument('--output', required=True, metavar='FILE')
+  stage4.add_argument('--run', action='store_true')
+
   hex1 = commands.add_parser(
     'hex1', help='assemble a hex1 source with the seed assembler'
   )
@@ -140,6 +162,12 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _hex3(arguments)
     if arguments.bootstrap_command == 'stage3':
       return _stage3(arguments)
+    if arguments.bootstrap_command == 'hex4-assembler':
+      return _hex4_assembler(arguments)
+    if arguments.bootstrap_command == 'hex4':
+      return _hex4(arguments)
+    if arguments.bootstrap_command == 'stage4':
+      return _stage4(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -356,4 +384,61 @@ def _stage3(arguments: argparse.Namespace) -> int:
       f'status {completed.returncode}, output {completed.stdout!r}'
     )
   print('stage3 output hex3')
+  return 0
+
+
+def _hex4_assembler_binary() -> bytes:
+  binary = _run_tool(HEX3_ASSEMBLER_BINARY, HEX4_ASSEMBLER_HEX3.encode())
+  if binary != HEX4_ASSEMBLER_BINARY:
+    raise SodsError('hex4 assembler built by hex3 does not match the seed')
+  if sha256(binary) != HEX4_ASSEMBLER_SHA256:
+    raise SodsError('hex4 assembler hash mismatch')
+  return binary
+
+
+def _hex4_assembler(arguments: argparse.Namespace) -> int:
+  binary = _hex4_assembler_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex4-assembler {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _hex4(arguments: argparse.Namespace) -> int:
+  assembler = _hex4_assembler_binary()
+  source = Path(arguments.source).read_bytes()
+  output_bytes = _run_tool(assembler, source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  output.chmod(0o755)
+  print(f'hex4 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _stage4(arguments: argparse.Namespace) -> int:
+  assembler = _hex4_assembler_binary()
+  binary = _run_tool(assembler, STAGE4_SOURCE.encode())
+  if sha256(binary) != STAGE4_SHA256:
+    raise SodsError('stage4 built by hex4 does not match the seed')
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'stage4 {output} {sha256(binary).base32()}')
+  if not arguments.run:
+    return 0
+  machine = platform.machine().lower()
+  if sys.platform != 'linux' or machine not in {'x86_64', 'amd64'}:
+    print('stage4: --run skipped; it needs Linux x86-64')
+    return 0
+  completed = subprocess.run([str(output)], capture_output=True, check=False)
+  if completed.returncode != 0 or completed.stdout != b'hex4\n':
+    raise SodsError(
+      'stage4 did not print hex4 and exit 0: '
+      f'status {completed.returncode}, output {completed.stdout!r}'
+    )
+  print('stage4 output hex4')
   return 0
