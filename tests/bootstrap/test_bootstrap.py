@@ -92,6 +92,12 @@ from sods.bootstrap import (
   HEX26_COMPILER_BINARY,
   HEX26_COMPILER_HEX11,
   HEX26_COMPILER_SHA256,
+  HEX27_COMPILER_BINARY,
+  HEX27_COMPILER_HEX11,
+  HEX27_COMPILER_SHA256,
+  HEX27_TOKENIZER_BINARY,
+  HEX27_TOKENIZER_HEX11,
+  HEX27_TOKENIZER_SHA256,
   SEED,
   STAGE1_BINARY,
   STAGE1_SHA256,
@@ -264,6 +270,65 @@ b8 3c 00 00 00
   first = '.object\n.extern message\n' + _hex_text(header) + '\n' + code
   second = '.object\n.global message\n:message\n.ascii "hex11\\n"\n'
   return first, second
+
+
+def _tokens(source: str) -> str:
+  output: list[str] = []
+  index = 0
+  while index < len(source):
+    character = source[index]
+    if character in ' \t\r\n':
+      index += 1
+    elif character.isdigit():
+      end = index
+      while end < len(source) and source[end].isdigit():
+        end += 1
+      output.append('num ' + source[index:end])
+      index = end
+    elif character.isalpha() or character == '_':
+      end = index
+      while end < len(source) and (source[end].isalnum() or source[end] == '_'):
+        end += 1
+      output.append('id ' + source[index:end])
+      index = end
+    elif character == '"':
+      index += 1
+      data = bytearray()
+      while index < len(source) and source[index] != '"':
+        current = source[index]
+        if current == '\\':
+          index += 1
+          if index >= len(source):
+            break
+          escape = source[index]
+          if escape == 'n':
+            data.append(10)
+          elif escape == 't':
+            data.append(9)
+          elif escape == '0':
+            data.append(0)
+          elif escape == '\\':
+            data.append(92)
+          elif escape == '"':
+            data.append(34)
+          else:
+            data.extend(escape.encode())
+          index += 1
+        else:
+          data.extend(current.encode())
+          index += 1
+      index += 1
+      output.append('str ' + ''.join(f'{byte:02x}' for byte in data))
+    else:
+      pair = source[index : index + 2]
+      if pair in {'==', '!=', '<=', '>=', '->'}:
+        output.append('op ' + pair)
+        index += 2
+      else:
+        output.append('op ' + character)
+        index += 1
+  output.append('eof')
+  return '\n'.join(output) + '\n'
 
 
 def test_assemble_hex0() -> None:
@@ -1931,6 +1996,51 @@ def test_hex26_stage26_runs(tmp_path: Path) -> None:
   assert run.stdout == b'hex26\n'
 
 
+def test_hex11_builds_the_hex27_compiler() -> None:
+  compiler = _run_binary(HEX11_ASSEMBLER_BINARY, HEX27_COMPILER_HEX11.encode())
+  assert compiler == HEX27_COMPILER_BINARY
+  assert sha256(compiler) == HEX27_COMPILER_SHA256
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex27_rebuilds_the_self_hosted_tokenizer(tmp_path: Path) -> None:
+  root = Path(__file__).resolve().parents[2]
+  source = (root / 'tools' / 'hex27_tokenizer.sods').read_bytes()
+  hex_source = _run_binary(HEX27_COMPILER_BINARY, source)
+  assert hex_source == HEX27_TOKENIZER_HEX11.encode()
+  binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+  assert binary == HEX27_TOKENIZER_BINARY
+  path = tmp_path / 'tokenizer'
+  path.write_bytes(binary)
+  path.chmod(0o755)
+  fixtures = (
+    'let x = 42;\n',
+    'if (a <= b) { x = x + 1; }\n',
+    'fn f(a: ptr8) -> int { return a[0]; }\n',
+    'let s = "hi\\n";\n',
+    'a != b -> c;\n',
+    'x = 0x10;\n',
+  )
+  for index, fixture in enumerate(fixtures):
+    completed = subprocess.run(
+      [str(path)], input=fixture.encode(), capture_output=True, check=False
+    )
+    assert completed.returncode == 0
+    assert completed.stdout.decode() == _tokens(fixture), f'fixture {index}'
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex27_tokenizer_seed_runs(tmp_path: Path) -> None:
+  path = tmp_path / 'tokenizer'
+  path.write_bytes(HEX27_TOKENIZER_BINARY)
+  path.chmod(0o755)
+  completed = subprocess.run(
+    [str(path)], input=b'let x = 42;\n', capture_output=True, check=False
+  )
+  assert completed.returncode == 0
+  assert completed.stdout == b'id let\nid x\nop =\nnum 42\nop ;\neof\n'
+
+
 @pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
 def test_stage1_runs_and_prints(tmp_path: Path) -> None:
   path = tmp_path / 'stage1'
@@ -2062,7 +2172,11 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
   assert (directory / 'hex26-compiler').exists()
   assert (directory / 'stage26.hex11').exists()
   assert (directory / 'hex26-stage26').exists()
-  assert len(written) == 109
+  assert (directory / 'hex27-compiler.hex11').exists()
+  assert (directory / 'hex27-compiler').exists()
+  assert (directory / 'hex27-tokenizer.hex11').exists()
+  assert (directory / 'hex27-tokenizer').exists()
+  assert len(written) == 113
   artifacts = verify_seed(directory)
   assert [artifact.name for artifact in artifacts] == [
     'hex0-exit42',
@@ -2119,6 +2233,8 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
     'hex25-stage25',
     'hex26-compiler',
     'hex26-stage26',
+    'hex27-compiler',
+    'hex27-tokenizer',
   ]
 
   binary = directory / 'hex0-exit42'
@@ -2200,12 +2316,14 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert 'hex25-stage25' in listing
   assert 'hex26-compiler' in listing
   assert 'hex26-stage26' in listing
+  assert 'hex27-compiler' in listing
+  assert 'hex27-tokenizer' in listing
 
   seed_dir = tmp_path / 'seed'
   assert main(['bootstrap', 'seed', '--output', str(seed_dir)]) == 0
   assert (seed_dir / 'seed.json').exists()
   assert main(['bootstrap', 'verify', '--seed', str(seed_dir)]) == 0
-  assert 'verified 54 artifact(s)' in capsys.readouterr().out
+  assert 'verified 56 artifact(s)' in capsys.readouterr().out
 
   output = tmp_path / 'stage0'
   assert main(['bootstrap', 'stage0', '--output', str(output)]) == 0
@@ -2974,6 +3092,13 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     == 0
   )
   assert 'stage26 output hex26' in capsys.readouterr().out
+
+  hex27_compiler = tmp_path / 'hex27-compiler'
+  assert main(['bootstrap', 'hex27-compiler', '--output', str(hex27_compiler)]) == 0
+  assert hex27_compiler.read_bytes() == HEX27_COMPILER_BINARY
+  tokenizer = tmp_path / 'hex27-tokenizer'
+  assert main(['bootstrap', 'tokenizer', '--output', str(tokenizer)]) == 0
+  assert tokenizer.read_bytes() == HEX27_TOKENIZER_BINARY
   if X86_64_LINUX:
     assert main(['bootstrap', 'stage0', '--output', str(output), '--run']) == 0
     assert 'stage0 exit 42' in capsys.readouterr().out

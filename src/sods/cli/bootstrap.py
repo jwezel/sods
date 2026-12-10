@@ -90,6 +90,12 @@ from sods.bootstrap import (
   HEX26_COMPILER_BINARY,
   HEX26_COMPILER_HEX11,
   HEX26_COMPILER_SHA256,
+  HEX27_COMPILER_BINARY,
+  HEX27_COMPILER_HEX11,
+  HEX27_COMPILER_SHA256,
+  HEX27_TOKENIZER_BINARY,
+  HEX27_TOKENIZER_HEX11,
+  HEX27_TOKENIZER_SHA256,
   SEED,
   STAGE2_SHA256,
   STAGE2_SOURCE,
@@ -618,6 +624,22 @@ def add_bootstrap_parser(
   stage26.add_argument('--output', required=True, metavar='FILE')
   stage26.add_argument('--run', action='store_true')
 
+  hex27_compiler = commands.add_parser(
+    'hex27-compiler', help='build the hex27 compiler with the hex11 assembler'
+  )
+  hex27_compiler.add_argument('--output', required=True, metavar='FILE')
+
+  hex27 = commands.add_parser(
+    'hex27', help='compile a hex27 language source to hex11 text'
+  )
+  hex27.add_argument('--source', required=True, metavar='FILE')
+  hex27.add_argument('--output', required=True, metavar='FILE')
+
+  tokenizer = commands.add_parser(
+    'tokenizer', help='build the self-hosted hex27 tokenizer'
+  )
+  tokenizer.add_argument('--output', required=True, metavar='FILE')
+
   hex1 = commands.add_parser(
     'hex1', help='assemble a hex1 source with the seed assembler'
   )
@@ -808,6 +830,12 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _hex26(arguments)
     if arguments.bootstrap_command == 'stage26':
       return _stage26(arguments)
+    if arguments.bootstrap_command == 'hex27-compiler':
+      return _hex27_compiler(arguments)
+    if arguments.bootstrap_command == 'hex27':
+      return _hex27(arguments)
+    if arguments.bootstrap_command == 'tokenizer':
+      return _tokenizer(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -1545,7 +1573,7 @@ def _hex12(arguments: argparse.Namespace) -> int:
 
 
 def _compile(arguments: argparse.Namespace) -> int:
-  compiler = _hex26_compiler_binary()
+  compiler = _hex27_compiler_binary()
   assembler = _hex11_assembler_binary()
   source = Path(arguments.source).read_bytes()
   hex_source = _run_tool(compiler, source)
@@ -2365,4 +2393,48 @@ def _stage26(arguments: argparse.Namespace) -> int:
       f'status {completed.returncode}, output {completed.stdout!r}'
     )
   print('stage26 output hex26')
+  return 0
+
+
+def _hex27_compiler_binary() -> bytes:
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX27_COMPILER_HEX11.encode())
+  if binary != HEX27_COMPILER_BINARY:
+    raise SodsError('hex27 compiler built by hex11 does not match the seed')
+  if sha256(binary) != HEX27_COMPILER_SHA256:
+    raise SodsError('hex27 compiler hash mismatch')
+  return binary
+
+
+def _hex27_compiler(arguments: argparse.Namespace) -> int:
+  binary = _hex27_compiler_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex27-compiler {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _hex27(arguments: argparse.Namespace) -> int:
+  compiler = _hex27_compiler_binary()
+  source = Path(arguments.source).read_bytes()
+  output_bytes = _run_tool(compiler, source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  print(f'hex27 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _tokenizer(arguments: argparse.Namespace) -> int:
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX27_TOKENIZER_HEX11.encode())
+  if binary != HEX27_TOKENIZER_BINARY:
+    raise SodsError('hex27 tokenizer built by hex11 does not match the seed')
+  if sha256(binary) != HEX27_TOKENIZER_SHA256:
+    raise SodsError('hex27 tokenizer hash mismatch')
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'tokenizer {output} {sha256(binary).base32()}')
   return 0
