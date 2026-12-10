@@ -15,7 +15,7 @@ from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan, ensure_origin
 from sods.pkgs.bootstrap import BOOTSTRAP_PACKAGES
-from sods.pkgs.commencement import gcc_4_9, gcc_5, gnu_make
+from sods.pkgs.commencement import gcc_4_9, gcc_5, gcc_7, gnu_make
 from sods.store.store import LocalStore
 
 pytestmark = pytest.mark.network
@@ -129,3 +129,24 @@ def test_seed_builds_gcc_and_compiles_hello(tmp_path: Path) -> None:
       [str(gcc5), '--version'], capture_output=True, check=False
     )
     assert b'5.5.0' in version55.stdout
+
+    gcc7_result = engine.build(plan.derivation(gcc_7))
+    gcc7 = Path(gcc7_result.outputs['out'].path) / 'bin' / 'gcc'
+    source75 = tmp_path / 'hello75.c'
+    source75.write_text(
+      '#include <stdio.h>\n' 'int main(void) { puts("gcc75"); return 0; }\n'
+    )
+    binary75 = tmp_path / 'hello75'
+    compiled75 = subprocess.run(
+      [str(gcc7), str(source75), '-o', str(binary75)],
+      capture_output=True,
+      check=False,
+    )
+    assert compiled75.returncode == 0, compiled75.stderr.decode('utf-8', 'replace')
+    run75 = subprocess.run([str(binary75)], capture_output=True, check=False)
+    assert run75.returncode == 0
+    assert run75.stdout == b'gcc75\n'
+    version75 = subprocess.run(
+      [str(gcc7), '--version'], capture_output=True, check=False
+    )
+    assert b'7.5.0' in version75.stdout

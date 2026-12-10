@@ -178,7 +178,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] GNU Make 4.4.1 built from source with the bootstrap GCC/binutils
 - [x] gcc-4.9 built from source with the bootstrap toolchain
 - [x] gcc-5 built from source with gcc-4.9
-- [ ] gcc-7 → gcc-10 → gcc-12 → Python chain
+- [x] gcc-7 built from source with gcc-5
+- [ ] gcc-10 → gcc-12 → Python chain
 - [ ] replace the one impure seed extraction with a fully seeded `tar`/`xz`
 - [x] NAR export/import and `sods copy` daemon-to-store transport
 - [x] remote builders over SSH stdio (`sods builder --stdio`, `CommandStore`)
@@ -193,8 +194,8 @@ real GNU hello build, and a signed local cache round-trips through
 **Partial exit:** a local client can use the daemon through the full `Store`
 protocol, peers are authenticated, builds run in the daemon (optionally as
 build users), and an `OperatingSystem` value materialises a configuration store
-object.  GNU Make, gcc-4.9, and gcc-5 are built from source; the gcc-7 →
-Python chain, a bootable image, and C4 remain.
+object.  GNU Make, gcc-4.9, gcc-5, and gcc-7 are built from source; the
+gcc-10 → Python chain, a bootable image, and C4 remain.
 
 ---
 
@@ -229,8 +230,8 @@ and daemon milestones are implemented.  The remaining M6 items need resources
 this environment does not provide:
 
 - **Bootstrap chain:** the Guix bootstrap tarballs, the pure seed packages,
-  GNU Make, gcc-4.9, and gcc-5 exist; the gcc-7 → … → Python chain and
-  replacing the one impure seed extraction remain.
+  GNU Make, gcc-4.9, gcc-5, and gcc-7 exist; the gcc-10 → … → Python chain
+  and replacing the one impure seed extraction remain.
 - **Bootable image:** needs a kernel, initrd, bootloader, and root/VM testing.
 - **C4 measurements:** need a Guix installation to compare against.
 
@@ -240,7 +241,7 @@ These are separate infrastructure projects, not local code changes.
 
 ## Immediate next actions
 
-1. Build gcc-7 with gcc-5 and the source-built GNU Make, then continue the
+1. Build gcc-10 with gcc-7 and the source-built GNU Make, then continue the
    upgrade chain to Python and remove the host bridge.
 2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 3. Bootable system image: kernel, initrd, bootloader, service manager.

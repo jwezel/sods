@@ -183,19 +183,42 @@ _GCC_PREREQUISITES = (
 )
 
 
-def _gcc_phases(version: str = '4.9.4', gcc5: bool = False) -> Phases:
+def _gcc_phases(
+  version: str = '4.9.4',
+  gcc5: bool = False,
+  cxx_source: str = 'bootstrap-gcc',
+  languages: str = 'c',
+) -> Phases:
   configure_prefix = ''
   if gcc5:
-    configure_prefix = r'''gcc49=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^gcc=//p')
-bootstrap_gcc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^bootstrap-gcc=//p')
-if [ -z "$gcc49" ] || [ -z "$bootstrap_gcc" ]; then
-  echo "gcc needs gcc-4.9 and the bootstrap g++" >&2
-  exit 1
-fi
-CC="$gcc49/bin/gcc" CXX="$bootstrap_gcc/bin/g++" \
-'''
-  build = 'make -j16 all-gcc all-target-libgcc' if gcc5 else 'make -j16'
-  install = 'make install-gcc install-target-libgcc' if gcc5 else 'make install'
+    if cxx_source not in {'gcc', 'bootstrap-gcc'}:
+      raise ValueError(f'unknown C++ source: {cxx_source}')
+    configure_prefix = (
+      'gcc_cc=$(printf \'%s\\n\' "$SODS_INPUTS" | '
+      "sed -n 's/^gcc=//p')\n"
+      f'gcc_cxx=$(printf \'%s\\n\' "$SODS_INPUTS" | '
+      f"sed -n 's/^{cxx_source}=//p')\n"
+      'if [ -z "$gcc_cc" ] || [ -z "$gcc_cxx" ]; then\n'
+      '  echo "gcc needs a C and C++ compiler" >&2\n'
+      '  exit 1\n'
+      'fi\n'
+      'export CC="$gcc_cc/bin/gcc"\n'
+      'export CXX="$gcc_cxx/bin/g++"\n'
+    )
+  if gcc5:
+    targets = ['all-gcc', 'all-target-libgcc']
+    if 'c++' in languages:
+      targets.append('all-target-libstdc++-v3')
+    build = 'make -j16 ' + ' '.join(targets)
+    install = 'make ' + ' '.join(
+      target.replace('all-', 'install-') for target in targets
+    )
+  else:
+    build = 'make -j16'
+    install = 'make install'
+  post_configure = ''
+  if gcc5 and cxx_source == 'gcc':
+    post_configure = "\nsed -i 's/-static-libstdc++ -static-libgcc//g' Makefile"
   check = (
     'mkdir -p "$NIX_BUILD_TOP/check"\n'
     'cd "$NIX_BUILD_TOP/check"\n'
@@ -205,6 +228,12 @@ CC="$gcc49/bin/gcc" CXX="$bootstrap_gcc/bin/g++" \
     f'test "$(./hello)" = {version}\n'
     f'"$out/bin/gcc" --version | grep -q "{version}"'
   )
+  if 'c++' in languages:
+    check += (
+      '\nprintf \'#include <cstdio>\\nint main(){ std::puts("gcc5cxx"); return 0; }\\n\' > hello.cc\n'
+      '"$out/bin/g++" hello.cc -o hello-cxx\n'
+      'test "$(LD_LIBRARY_PATH="$out/lib64" ./hello-cxx)" = gcc5cxx'
+    )
   return Phases.of(
     Phase('unpack', (Shell(UNPACK_SCRIPT),)),
     Phase(
@@ -237,10 +266,12 @@ fi
 export LIBRARY_PATH="$sysroot/usr/lib"
 export C_INCLUDE_PATH="$sysroot/usr/include"
 CXXFLAGS='-g -fpermissive' \
-CFLAGS_FOR_TARGET="-g -O2 -B$sysroot/usr/lib -L$sysroot/usr/lib" \
-CXXFLAGS_FOR_TARGET="-g -O2 -fpermissive -B$sysroot/usr/lib -L$sysroot/usr/lib" \
+CFLAGS_FOR_TARGET="-g -O2 -B$sysroot/usr/lib -L$sysroot/usr/lib -Wl,-rpath,$sysroot/usr/lib -Wl,-dynamic-linker,$sysroot/usr/lib/ld-linux-x86-64.so.2" \
+CXXFLAGS_FOR_TARGET="-g -O2 -fpermissive -B$sysroot/usr/lib -L$sysroot/usr/lib -Wl,-rpath,$sysroot/usr/lib -Wl,-dynamic-linker,$sysroot/usr/lib/ld-linux-x86-64.so.2" \
 ./configure --prefix="$out" \
-  --enable-languages=c \
+  --enable-languages='''
+            + languages
+            + r''' \
   --disable-bootstrap \
   --disable-multilib \
   --disable-nls \
@@ -253,6 +284,7 @@ CXXFLAGS_FOR_TARGET="-g -O2 -fpermissive -B$sysroot/usr/lib -L$sysroot/usr/lib" 
   --disable-lto \
   --enable-checking=release \
   --with-native-system-header-dir="$sysroot/usr/include"'''
+            + post_configure
           )
         ),
       ),
@@ -272,9 +304,13 @@ for program in gcc g++; do
     {
       printf '#!%s\n' "$bash_path"
       printf 'exec %s' "$out/bin/.$program-real"
+      printf ' -B%s/lib64 -L%s/lib64' "$out" "$out"
       printf ' -I%s/usr/include -B%s/usr/lib -L%s/usr/lib' "$sysroot" "$sysroot" "$sysroot"
       printf ' -Wl,-rpath,%s/usr/lib' "$sysroot"
       printf ' -Wl,-dynamic-linker,%s/usr/lib/ld-linux-x86-64.so.2' "$sysroot"
+      if [ "$program" = g++ ]; then
+        printf ' -Wl,-rpath,%s/lib64' "$out"
+      fi
       printf ' "$@"\n'
     } > "$out/bin/$program"
     chmod +x "$out/bin/$program"
@@ -336,9 +372,57 @@ gcc_5 = Package(
     build_utils,
     gnu_make,
   ),
-  phases=_gcc_phases('5.5.0', gcc5=True),
+  phases=_gcc_phases('5.5.0', gcc5=True, cxx_source='bootstrap-gcc', languages='c,c++'),
   synopsis='GCC 5.5 built with gcc-4.9',
   description='Second compiler in the gcc → Python chain.',
+)
+
+
+_GCC7_SOURCE = origin(
+  name='gcc-7.5.0.tar.xz',
+  url='https://ftp.gnu.org/gnu/gcc/gcc-7.5.0/gcc-7.5.0.tar.xz',
+  sha256='0qg6kqc5l72hpnj4vr6l0p69qav0rh4anlkk3y55540zy3klc6dq',
+)
+
+_GCC7_PREREQUISITES = (
+  origin(
+    name='gmp',
+    url='https://gcc.gnu.org/pub/gcc/infrastructure/gmp-6.1.0.tar.bz2',
+    sha256='1s3kddydvngqrpc6i1vbz39raya2jdcl042wi0ksbszgjjllk129',
+  ),
+  origin(
+    name='mpfr',
+    url='https://gcc.gnu.org/pub/gcc/infrastructure/mpfr-3.1.4.tar.bz2',
+    sha256='0xbpgwwwqqnnx9jilxygs690qknhpv21hdhzb3nhf95drn03l46k',
+  ),
+  origin(
+    name='mpc',
+    url='https://gcc.gnu.org/pub/gcc/infrastructure/mpc-1.0.3.tar.gz',
+    sha256='1hzci2zrrd7v3g1jk35qindq05hbl0bhjcyyisq9z209xb3fqzb1',
+  ),
+)
+
+
+gcc_7 = Package(
+  name='gcc',
+  version='7.5.0',
+  source=_GCC7_SOURCE,
+  sources=_GCC7_PREREQUISITES,
+  build_system=trivial_build_system,
+  builder=bootstrap_binaries,
+  inputs=(
+    bootstrap_binaries,
+    bootstrap_binutils,
+    gcc_5,
+    bootstrap_sysroot,
+    bootstrap_glibc,
+    bootstrap_linux_headers,
+    build_utils,
+    gnu_make,
+  ),
+  phases=_gcc_phases('7.5.0', gcc5=True, cxx_source='gcc', languages='c'),
+  synopsis='GCC 7.5 built with gcc-5',
+  description='Third compiler in the gcc → Python chain.',
 )
 
 
@@ -347,5 +431,6 @@ __all__ = [
   'build_utils',
   'gcc_4_9',
   'gcc_5',
+  'gcc_7',
   'gnu_make',
 ]

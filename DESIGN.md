@@ -845,6 +845,13 @@ GCC 5.5.0 is built with gcc-4.9 as the C compiler and the bootstrap g++
 4.8.2 for the C++ host generators.  Its `libcc1` would need a C++ compiler
 whose exception specifications match the bootstrap glibc headers, so the
 build uses `make all-gcc all-target-libgcc` and installs only those targets.
+gcc-5 is also built with C++ so it provides g++ 5.5 and libstdc++.
+
+GCC 7.5.0 is built with gcc-5 and g++ 5.5.  g++ 5 accepts the glibc 2.18
+headers that g++ 4.8 rejects with exception-specifier conflicts.  The gcc-5
+static `libstdc++.a` is incomplete in this bootstrap, so gcc-7 strips
+`-static-libstdc++` from the generated Makefile and links the host tools
+against the shared libstdc++.
 
 The former hex0…hex52 ladder has been removed; it is preserved at the
 `hex-ladder-final` tag.
@@ -1019,10 +1026,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
 - Guix bootstrap seed manifest/verifier, the pure bootstrap packages
   (`bootstrap-binaries`, binutils, glibc, and GCC 4.8.2), GNU Make 4.4.1,
-  GCC 4.9.4, and GCC 5.5.0
+  GCC 4.9.4, GCC 5.5.0, and GCC 7.5.0
 
-357 tests pass, 16 network tests pass when selected, basedpyright reports 0
+358 tests pass, 16 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the gcc-7 → … → Python
+Deferred: the remaining M4 package-fidelity gaps, the gcc-10 → … → Python
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.

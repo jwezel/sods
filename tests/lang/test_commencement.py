@@ -8,6 +8,7 @@ from sods.pkgs.commencement import (
   build_utils,
   gcc_4_9,
   gcc_5,
+  gcc_7,
   gnu_make,
 )
 from sods.pkgs.package import Package
@@ -98,7 +99,25 @@ def test_gcc_5_is_built_with_gcc_4_9() -> None:
   assert gcc_4_9 in gcc_5.inputs
   assert gnu_make in gcc_5.inputs
   scripts = _scripts(gcc_5)
-  assert 'all-gcc all-target-libgcc' in scripts
-  assert 'install-gcc install-target-libgcc' in scripts
+  assert 'all-gcc all-target-libgcc all-target-libstdc++-v3' in scripts
+  assert 'install-gcc install-target-libgcc install-target-libstdc++-v3' in scripts
   assert 'bootstrap-gcc' in scripts
   assert '5.5.0' in scripts
+
+
+def test_gcc_7_is_built_with_gcc_5() -> None:
+  assert gcc_7.builder is bootstrap_binaries
+  assert gcc_7.impure_host_toolchain is False
+  assert gcc_7.source is not None
+  assert (
+    gcc_7.source.sha256.base32()
+    == '0qg6kqc5l72hpnj4vr6l0p69qav0rh4anlkk3y55540zy3klc6dq'
+  )
+  assert [source.name for source in gcc_7.sources] == ['gmp', 'mpfr', 'mpc']
+  assert gcc_5 in gcc_7.inputs
+  assert gnu_make in gcc_7.inputs
+  scripts = _scripts(gcc_7)
+  assert 'all-gcc all-target-libgcc' in scripts
+  assert 'install-gcc install-target-libgcc' in scripts
+  assert 'static-libstdc++' in scripts
+  assert '7.5.0' in scripts

@@ -331,9 +331,15 @@ topic; append rather than rewrite.
   host generators).  `libcc1` fails on an exception-specifier mismatch between
   ansidecl and the bootstrap glibc headers; build only `all-gcc` and
   `all-target-libgcc`, and install only `install-gcc install-target-libgcc`.
+  Building C++ too provides g++ 5.5 and libstdc++ for the next stage.
+- GCC 7.5.0 needs a C++11 host compiler.  g++ 4.8 rejects glibc 2.18's
+  exception specifications in `system.h`; g++ 5.5 accepts them.  The gcc-5
+  static `libstdc++.a` is incomplete (only compatibility objects), so gcc-7
+  strips `-static-libstdc++` from the generated Makefile and links the host
+  tools dynamically against gcc-5's shared libstdc++.
 - The hex0…hex52 ladder was removed after the Guix seed replaced it; the last
-  ladder commit is the `hex-ladder-final` tag.  The next chain is gcc-7 →
-  gcc-10 → gcc-12 → modern binutils/glibc/make/userland → Python.
+  ladder commit is the `hex-ladder-final` tag.  The next chain is gcc-10 →
+  gcc-12 → modern binutils/glibc/make/userland → Python.
 
 ## Importers
 
