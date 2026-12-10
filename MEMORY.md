@@ -261,12 +261,16 @@ topic; append rather than rewrite.
 - `delete-generations` removes explicit generation numbers or all but the
   current plus the N most recent with `--keep N`; it refuses to delete the
   current generation and leaves the store objects to GC.
+- `sods shell` runs the current profile's shell (or `--command CMD`) with the
+  generation's `bin`/`share`/`lib` prepended to the host search paths; it does
+  not hide the host toolchain. `sods repl` starts a Python REPL with `sods`
+  and `PACKAGES` in scope, or runs `--command CODE`.
 - Substitutes require a trusted public key by default. `Substituter` refuses an
   unsigned narinfo unless `allow_unsigned=True`; the CLI exposes
   `--allow-unsigned` for local caches. Tests cover unsigned rejection and the
   explicit opt-in.
-- Deferred: `sods shell`/`repl`, recursive substitute dependencies, and
-  `--substitute-urls` in `install`.
+- Deferred: recursive substitute dependencies and `--substitute-urls` in
+  `install`.
 
 ## Importers
 

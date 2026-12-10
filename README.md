@@ -51,6 +51,8 @@ poetry run sods list-generations
 poetry run sods roll-back
 poetry run sods delete-generations --keep 2
 poetry run sods gc
+poetry run sods shell
+poetry run sods repl
 
 poetry run sods daemon          # leave running in one shell
 poetry run sods build --daemon-socket ~/.local/var/sods/daemon-socket/socket hello

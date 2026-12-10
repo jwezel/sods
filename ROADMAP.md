@@ -144,7 +144,7 @@ manager UX and `sods verify` move to M5.
 - [x] profile generations, atomic switch, rollback
 - [x] manifests and transactions
 - [x] `install`, `remove`, `upgrade`, `list-generations`, `roll-back`
-- [ ] `sods shell` (deferred)
+- [x] `sods shell` and `sods repl`
 - [x] GC roots from profiles and `result` links
 - [x] `sods gc`, `sods size`, `sods graph`
 - [x] narinfo parsing, ed25519 signatures, local binary cache
@@ -212,5 +212,5 @@ object.  The bootstrap seed, remote builders, and a bootable image remain.
 1. Bootstrap seed and remove the host-toolchain bridge.
 2. Remote builders and a NAR transport for substitutes/builds.
 3. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
-4. `sods shell`/`repl`, recursive substitute dependencies, generation deletion.
+4. Recursive substitute dependencies and `--substitute-urls` in `install`.
 5. Bootable system image: kernel, initrd, bootloader, service manager.

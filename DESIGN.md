@@ -759,8 +759,14 @@ paths.
 ### Commands
 
 Implemented: `install`, `remove`, `upgrade`, `list-generations`, `roll-back`,
-`delete-generations`, `gc`, `size`, `graph`, `describe`, and `substitute`.
-`sods shell` and `sods repl` are deferred.
+`delete-generations`, `gc`, `size`, `graph`, `describe`, `substitute`,
+`shell`, and `repl`.
+
+`sods shell` starts the current profile's shell (or `--command CMD`) with the
+profile's `bin`, `share`, library, and data paths first; `sods repl` runs a
+Python REPL with `sods` and the package set in scope, or `--command CODE`.  The
+environment prepends the profile to the host search paths rather than hiding
+the host toolchain.
 
 ### Declarative system (M6)
 
@@ -923,11 +929,11 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `--daemon`/`--daemon-socket` on build, store, manager, and system commands
 - `OperatingSystem` value, service records, and `sods system build CONFIG.py`
 - `sods import pypi`, `crates`, `git`, and `hackage` with local-index tests
+- `sods shell` and `sods repl` with profile search paths
 
-323 tests pass, 14 network tests pass when selected, basedpyright reports 0
+327 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: `sods shell`/`repl`, recursive substitute dependencies,
-`--substitute-urls` in `install`, the remaining M4 package-fidelity gaps, the
-bootstrap seed, remote builders, broader Guix C4 measurements, and a bootable
-system image.
+Deferred: recursive substitute dependencies, `--substitute-urls` in `install`,
+the remaining M4 package-fidelity gaps, the bootstrap seed, remote builders,
+broader Guix C4 measurements, and a bootable system image.
