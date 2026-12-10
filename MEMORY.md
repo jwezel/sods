@@ -317,6 +317,12 @@ topic; append rather than rewrite.
   `--disable-dependency-tracking` when no make exists yet; `./build.sh`
   bootstraps the binary and `./make install` installs it.  `--without-guile`
   keeps Guile out of the build entirely.
+- GCC 4.9 prototype findings: its build generators are compiled as C++ by the
+  bootstrap g++, so `CXXFLAGS=-fpermissive` is needed for
+  `genautomata.c`/obstack conversions.  Target `libgcc` then picks up host
+  headers and fails in `md-unwind-support.h`; configure the target with a
+  sysroot/native-header directory that merges the bootstrap glibc include and
+  Linux-libre headers instead of the host `/usr/include`.
 - The hex0…hex52 ladder was removed after the Guix seed replaced it; the last
   ladder commit is the `hex-ladder-final` tag.  The next chain is gcc-4.9 →
   gcc-5 → gcc-7 → gcc-10 → gcc-12 → modern binutils/glibc/make/userland →

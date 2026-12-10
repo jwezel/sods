@@ -238,7 +238,9 @@ These are separate infrastructure projects, not local code changes.
 
 ## Immediate next actions
 
-1. Build gcc-4.9 with the source-built GNU Make, then continue the upgrade
-   chain to Python and remove the host bridge.
+1. Build gcc-4.9 with the source-built GNU Make, using a merged bootstrap
+   glibc/Linux-header sysroot and `CXXFLAGS=-fpermissive` for its C++ build
+   generators; then continue the upgrade chain to Python and remove the host
+   bridge.
 2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 3. Bootable system image: kernel, initrd, bootloader, service manager.
