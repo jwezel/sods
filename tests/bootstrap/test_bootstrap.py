@@ -131,6 +131,9 @@ from sods.bootstrap import (
   HEX34_COMPILER_BINARY,
   HEX34_COMPILER_HEX11,
   HEX34_COMPILER_SHA256,
+  HEX35_CODEGEN_BINARY,
+  HEX35_CODEGEN_HEX11,
+  HEX35_CODEGEN_SHA256,
   SEED,
   STAGE1_BINARY,
   STAGE1_SHA256,
@@ -2779,6 +2782,122 @@ def test_hex34_codegen_seed_runs(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex35_rebuilds_the_global_codegen(tmp_path: Path) -> None:
+  root = Path(__file__).resolve().parents[2]
+  source = (root / 'tools' / 'hex35_codegen.sods').read_bytes()
+  hex_source = _run_binary(HEX34_COMPILER_BINARY, source)
+  assert hex_source == HEX35_CODEGEN_HEX11.encode()
+  binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+  assert binary == HEX35_CODEGEN_BINARY
+  codegen = tmp_path / 'codegen'
+  codegen.write_bytes(binary)
+  codegen.chmod(0o755)
+  fixtures = (
+    (
+      b'global g = 0;\n' b'putchar 65;\ng = 66;\nputchar g;\n',
+      b'AB',
+    ),
+    (b'global n = 65;\nputchar n;\n', b'A'),
+    (b'const K = 65;\nputchar K;\n', b'A'),
+    (
+      b'const K = 2;\nlet p = alloc(K * 4);\np[0] = 65;\np[1] = 10;\n' b'puts p;\n',
+      b'A\n',
+    ),
+    (b'const K = 65;\nglobal g = K;\nputchar g;\n', b'A'),
+    (
+      b'global a = 1;\nglobal b = 2;\nputchar 64 + a + b;\n',
+      b'C',
+    ),
+    (
+      b'const K = 3;\nglobal g = 0;\n'
+      b'fn add() -> int { g = g + K; return g; }\n'
+      b'add();\nadd();\nputchar 64 + g;\n',
+      b'F',
+    ),
+    (
+      b'global count = 0;\n'
+      b'fn bump() -> int { count = count + 1; return count; }\n'
+      b'bump();\nbump();\nputchar 64 + count;\n',
+      b'B',
+    ),
+    (
+      b'global g = 0;\nlet p = alloc(8);\np[0] = 65;\n' b'g = p[0] + 1;\nputchar g;\n',
+      b'B',
+    ),
+    (
+      b'struct Pair { a: int; b: int; }\n'
+      b'let p = Pair { a: 65, b: 66 };\np.a = 90;\n'
+      b'putchar p.a;\nputchar p.b;\n',
+      b'ZB',
+    ),
+  )
+  for index, (fixture, expected) in enumerate(fixtures):
+    generated = subprocess.run(
+      [str(codegen)], input=fixture, capture_output=True, check=False
+    )
+    assert generated.returncode == 0, f'codegen {index}'
+    generated_binary = _run_binary(HEX11_ASSEMBLER_BINARY, generated.stdout)
+    native_hex = _run_binary(HEX34_COMPILER_BINARY, fixture)
+    native_binary = _run_binary(HEX11_ASSEMBLER_BINARY, native_hex)
+    for label, payload in (
+      ('codegen', generated_binary),
+      ('compiler', native_binary),
+    ):
+      path = tmp_path / f'global-{index}-{label}'
+      path.write_bytes(payload)
+      path.chmod(0o755)
+      completed = subprocess.run([str(path)], capture_output=True, check=False)
+      assert completed.stdout == expected, f'{label} {index}'
+      assert completed.returncode == 0, f'{label} {index}'
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex35_codegen_handles_many_globals(tmp_path: Path) -> None:
+  path = tmp_path / 'codegen'
+  path.write_bytes(HEX35_CODEGEN_BINARY)
+  path.chmod(0o755)
+  lines = [f'global g{i} = {i};' for i in range(20)]
+  for _ in range(5):
+    for j in range(20):
+      lines.append(f'g{j} = g{j} + 1;')
+  lines.append('putchar 64 + g19;')
+  source = ('\n'.join(lines) + '\n').encode()
+  completed = subprocess.run(
+    [str(path)], input=source, capture_output=True, check=False
+  )
+  assert completed.returncode == 0
+  binary = _run_binary(HEX11_ASSEMBLER_BINARY, completed.stdout)
+  stage = tmp_path / 'generated'
+  stage.write_bytes(binary)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'X'
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex35_codegen_seed_runs(tmp_path: Path) -> None:
+  path = tmp_path / 'codegen'
+  path.write_bytes(HEX35_CODEGEN_BINARY)
+  path.chmod(0o755)
+  completed = subprocess.run(
+    [str(path)],
+    input=b'global g = 0;\nfn bump() -> int { g = g + 1; return g; }\n'
+    b'bump();\nbump();\nputchar 64 + g;\n',
+    capture_output=True,
+    check=False,
+  )
+  assert completed.returncode == 0
+  binary = _run_binary(HEX11_ASSEMBLER_BINARY, completed.stdout)
+  stage = tmp_path / 'generated'
+  stage.write_bytes(binary)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'B'
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
 def test_stage1_runs_and_prints(tmp_path: Path) -> None:
   path = tmp_path / 'stage1'
   path.write_bytes(stage1_binary())
@@ -2935,7 +3054,9 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
   assert (directory / 'hex34-compiler').exists()
   assert (directory / 'hex34-codegen.hex11').exists()
   assert (directory / 'hex34-codegen').exists()
-  assert len(written) == 135
+  assert (directory / 'hex35-codegen.hex11').exists()
+  assert (directory / 'hex35-codegen').exists()
+  assert len(written) == 137
   artifacts = verify_seed(directory)
   assert [artifact.name for artifact in artifacts] == [
     'hex0-exit42',
@@ -3005,6 +3126,7 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
     'hex33-codegen',
     'hex34-compiler',
     'hex34-codegen',
+    'hex35-codegen',
   ]
 
   binary = directory / 'hex0-exit42'
@@ -3099,12 +3221,13 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert 'hex33-codegen' in listing
   assert 'hex34-compiler' in listing
   assert 'hex34-codegen' in listing
+  assert 'hex35-codegen' in listing
 
   seed_dir = tmp_path / 'seed'
   assert main(['bootstrap', 'seed', '--output', str(seed_dir)]) == 0
   assert (seed_dir / 'seed.json').exists()
   assert main(['bootstrap', 'verify', '--seed', str(seed_dir)]) == 0
-  assert 'verified 67 artifact(s)' in capsys.readouterr().out
+  assert 'verified 68 artifact(s)' in capsys.readouterr().out
 
   output = tmp_path / 'stage0'
   assert main(['bootstrap', 'stage0', '--output', str(output)]) == 0
@@ -3891,7 +4014,7 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert hex29_compiler.read_bytes() == HEX29_COMPILER_BINARY
   codegen = tmp_path / 'hex30-codegen'
   assert main(['bootstrap', 'codegen', '--output', str(codegen)]) == 0
-  assert codegen.read_bytes() == HEX34_CODEGEN_BINARY
+  assert codegen.read_bytes() == HEX35_CODEGEN_BINARY
   hex30_compiler = tmp_path / 'hex30-compiler'
   assert main(['bootstrap', 'hex30-compiler', '--output', str(hex30_compiler)]) == 0
   assert hex30_compiler.read_bytes() == HEX30_COMPILER_BINARY
