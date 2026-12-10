@@ -288,21 +288,23 @@ topic; append rather than rewrite.
 
 ## Bootstrap seed
 
-- `sods bootstrap` manages fifteen artifacts: `hex0-exit42`, `hex1-stage1`,
+- `sods bootstrap` manages seventeen artifacts: `hex0-exit42`, `hex1-stage1`,
   `hex1-assembler`, `hex2-assembler`, `hex2-stage2`, `hex3-assembler`,
   `hex3-stage3`, `hex4-assembler`, `hex4-stage4`, `hex5-assembler`,
-  `hex5-stage5`, `hex6-assembler`, `hex6-stage6`, `hex7-assembler`, and
-  `hex7-stage7`.
+  `hex5-stage5`, `hex6-assembler`, `hex6-stage6`, `hex7-assembler`,
+  `hex7-stage7`, `hex8-assembler`, and `hex8-stage8`.
 - Assemblers are freestanding static x86-64 binaries: hex1 embedded as hex0,
   hex2 as hex1, hex3 as hex2, hex4 as hex3, hex5 as hex4, hex6 as hex5, hex7 as
-  hex6. The seed rebuilds each from the previous stage without gcc. hex2 adds
-  `@abs64`; hex3 adds `+abs32`/`~rel8`; hex4 adds `.byte/.word/.long/.quad`;
-  hex5 adds `.ascii` strings and `.zero` padding; hex6 adds `.org` placement
-  and labels in data directives; hex7 adds `label+N`/`label-N` arithmetic.
+  hex6, hex8 as hex7. The seed rebuilds each from the previous stage without
+  gcc. hex2 adds `@abs64`; hex3 adds `+abs32`/`~rel8`; hex4 adds
+  `.byte/.word/.long/.quad`; hex5 adds `.ascii` strings and `.zero` padding;
+  hex6 adds `.org` placement and labels in data directives; hex7 adds
+  `label+N`/`label-N` arithmetic; hex8 adds `.equ` symbols and expressions over
+  them.
 - Tests build each assembler with the previous binary, compare with the Python
-  reference, assemble the next stage, and run it (`stage1`..`stage7`).
+  reference, assemble the next stage, and run it (`stage1`..`stage8`).
 - Python remains the initial hex0 tool and the manifest verifier. The remaining
-  chain is hex8 → … → gcc/Python and dropping the host bridge.
+  chain is hex9 → … → gcc/Python and dropping the host bridge.
 
 ## Importers
 

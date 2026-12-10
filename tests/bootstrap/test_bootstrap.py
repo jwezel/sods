@@ -31,6 +31,9 @@ from sods.bootstrap import (
   HEX7_ASSEMBLER_BINARY,
   HEX7_ASSEMBLER_HEX6,
   HEX7_ASSEMBLER_SHA256,
+  HEX8_ASSEMBLER_BINARY,
+  HEX8_ASSEMBLER_HEX7,
+  HEX8_ASSEMBLER_SHA256,
   SEED,
   STAGE1_BINARY,
   STAGE1_SHA256,
@@ -53,6 +56,9 @@ from sods.bootstrap import (
   STAGE7_BINARY,
   STAGE7_SHA256,
   STAGE7_SOURCE,
+  STAGE8_BINARY,
+  STAGE8_SHA256,
+  STAGE8_SOURCE,
   BootstrapError,
   assemble_hex0,
   assemble_hex1,
@@ -62,6 +68,7 @@ from sods.bootstrap import (
   assemble_hex5,
   assemble_hex6,
   assemble_hex7,
+  assemble_hex8,
   stage0_binary,
   stage1_binary,
   verify_seed,
@@ -411,6 +418,48 @@ def test_hex7_builds_a_runnable_stage7(tmp_path: Path) -> None:
   assert run.stdout == b'hex7\n'
 
 
+def test_hex7_builds_the_hex8_assembler() -> None:
+  assembler = _run_binary(HEX7_ASSEMBLER_BINARY, HEX8_ASSEMBLER_HEX7.encode())
+  assert assembler == HEX8_ASSEMBLER_BINARY
+  assert sha256(assembler) == HEX8_ASSEMBLER_SHA256
+
+
+def test_hex8_assembler_matches_the_python_assembler(tmp_path: Path) -> None:
+  assembler = tmp_path / 'hex8-assembler'
+  assembler.write_bytes(HEX8_ASSEMBLER_BINARY)
+  assembler.chmod(0o755)
+  sources = (
+    '.equ off, 4\n.equ ptr, t+2\n.org 0x400004\n.long ptr\n:t\n.byte off\n',
+    '.equ off 4\n.equ val off+1\n.long val\n',
+    STAGE8_SOURCE,
+  )
+  for source in sources:
+    completed = subprocess.run(
+      [str(assembler)], input=source.encode(), capture_output=True, check=False
+    )
+    assert completed.returncode == 0
+    assert completed.stderr == b''
+    assert completed.stdout == assemble_hex8(source)
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex8_builds_a_runnable_stage8(tmp_path: Path) -> None:
+  assembler = tmp_path / 'hex8-assembler'
+  assembler.write_bytes(HEX8_ASSEMBLER_BINARY)
+  assembler.chmod(0o755)
+  completed = subprocess.run(
+    [str(assembler)], input=STAGE8_SOURCE.encode(), capture_output=True, check=False
+  )
+  assert completed.returncode == 0
+  assert completed.stdout == STAGE8_BINARY
+  stage = tmp_path / 'stage8'
+  stage.write_bytes(completed.stdout)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex8\n'
+
+
 @pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
 def test_stage1_runs_and_prints(tmp_path: Path) -> None:
   path = tmp_path / 'stage1'
@@ -464,7 +513,11 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
   assert (directory / 'hex7-assembler').exists()
   assert (directory / 'stage7.hex7').exists()
   assert (directory / 'hex7-stage7').exists()
-  assert len(written) == 31
+  assert (directory / 'hex8-assembler.hex7').exists()
+  assert (directory / 'hex8-assembler').exists()
+  assert (directory / 'stage8.hex8').exists()
+  assert (directory / 'hex8-stage8').exists()
+  assert len(written) == 35
   artifacts = verify_seed(directory)
   assert [artifact.name for artifact in artifacts] == [
     'hex0-exit42',
@@ -482,6 +535,8 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
     'hex6-stage6',
     'hex7-assembler',
     'hex7-stage7',
+    'hex8-assembler',
+    'hex8-stage8',
   ]
 
   binary = directory / 'hex0-exit42'
@@ -524,12 +579,14 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert 'hex6-stage6' in listing
   assert 'hex7-assembler' in listing
   assert 'hex7-stage7' in listing
+  assert 'hex8-assembler' in listing
+  assert 'hex8-stage8' in listing
 
   seed_dir = tmp_path / 'seed'
   assert main(['bootstrap', 'seed', '--output', str(seed_dir)]) == 0
   assert (seed_dir / 'seed.json').exists()
   assert main(['bootstrap', 'verify', '--seed', str(seed_dir)]) == 0
-  assert 'verified 15 artifact(s)' in capsys.readouterr().out
+  assert 'verified 17 artifact(s)' in capsys.readouterr().out
 
   output = tmp_path / 'stage0'
   assert main(['bootstrap', 'stage0', '--output', str(output)]) == 0
@@ -685,6 +742,27 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     == 0
   )
   assert stage7.read_bytes() == STAGE7_BINARY
+
+  hex8_assembler = tmp_path / 'hex8-assembler'
+  assert main(['bootstrap', 'hex8-assembler', '--output', str(hex8_assembler)]) == 0
+  assert hex8_assembler.read_bytes() == HEX8_ASSEMBLER_BINARY
+  stage8_source = tmp_path / 'stage8.hex8'
+  stage8_source.write_text(STAGE8_SOURCE, encoding='utf-8')
+  stage8 = tmp_path / 'stage8'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'hex8',
+        '--source',
+        str(stage8_source),
+        '--output',
+        str(stage8),
+      ]
+    )
+    == 0
+  )
+  assert stage8.read_bytes() == STAGE8_BINARY
   if X86_64_LINUX:
     assert main(['bootstrap', 'stage0', '--output', str(output), '--run']) == 0
     assert 'stage0 exit 42' in capsys.readouterr().out
@@ -702,3 +780,5 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     assert 'stage6 output hex6' in capsys.readouterr().out
     assert main(['bootstrap', 'stage7', '--output', str(stage7), '--run']) == 0
     assert 'stage7 output hex7' in capsys.readouterr().out
+    assert main(['bootstrap', 'stage8', '--output', str(stage8), '--run']) == 0
+    assert 'stage8 output hex8' in capsys.readouterr().out
