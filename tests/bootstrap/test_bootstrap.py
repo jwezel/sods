@@ -65,6 +65,9 @@ from sods.bootstrap import (
   HEX17_COMPILER_BINARY,
   HEX17_COMPILER_HEX11,
   HEX17_COMPILER_SHA256,
+  HEX18_COMPILER_BINARY,
+  HEX18_COMPILER_HEX11,
+  HEX18_COMPILER_SHA256,
   SEED,
   STAGE1_BINARY,
   STAGE1_SHA256,
@@ -123,6 +126,10 @@ from sods.bootstrap import (
   STAGE17_PROGRAM_SOURCE,
   STAGE17_SHA256,
   STAGE17_SOURCE,
+  STAGE18_BINARY,
+  STAGE18_PROGRAM_SOURCE,
+  STAGE18_SHA256,
+  STAGE18_SOURCE,
   BootstrapError,
   assemble_hex0,
   assemble_hex1,
@@ -1137,6 +1144,104 @@ def test_hex17_stage17_runs(tmp_path: Path) -> None:
   assert run.stdout == b'hex17\n'
 
 
+def test_hex11_builds_the_hex18_compiler() -> None:
+  compiler = _run_binary(HEX11_ASSEMBLER_BINARY, HEX18_COMPILER_HEX11.encode())
+  assert compiler == HEX18_COMPILER_BINARY
+  assert sha256(compiler) == HEX18_COMPILER_SHA256
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex18_compiler_matches_stage18(tmp_path: Path) -> None:
+  hex_source = _run_binary(HEX18_COMPILER_BINARY, STAGE18_PROGRAM_SOURCE.encode())
+  assert hex_source == STAGE18_SOURCE.encode()
+  binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+  assert binary == STAGE18_BINARY
+  stage = tmp_path / 'stage18'
+  stage.write_bytes(binary)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex18\n'
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex18_nested_structs_and_arrays(tmp_path: Path) -> None:
+  programs = (
+    (
+      b'struct Inner { a: int; b: int; }\n'
+      b'struct Outer { inner: Inner; n: int; }\n'
+      b'let o = Outer { inner: Inner { a: 65, b: 66 }, n: 67 };\n'
+      b'putchar o.inner.a;\nputchar o.inner.b;\nputchar o.n;\nputchar 10;\n',
+      b'ABC\n',
+    ),
+    (
+      b'struct Pair { a: int; b: int; }\n'
+      b'let ps = [Pair { a: 65, b: 66 }, Pair { a: 67, b: 68 }];\n'
+      b'putchar ps[1].a;\nlet q = ps + 1;\nq.b = 90;\n'
+      b'putchar q.b;\nputchar q.a;\nputchar 10;\n',
+      b'CZC\n',
+    ),
+    (
+      b'struct Inner { a: int; b: int; }\n'
+      b'struct Outer { inner: Inner; n: int; }\n'
+      b'fn inner(p: Outer) -> Inner { return p.inner; }\n'
+      b'let o = Outer { inner: Inner { a: 65, b: 66 }, n: 67 };\n'
+      b'let i = inner(o);\nputchar i.b;\nputchar 10;\n',
+      b'B\n',
+    ),
+  )
+  for index, (program, expected) in enumerate(programs):
+    hex_source = _run_binary(HEX18_COMPILER_BINARY, program)
+    binary = _run_binary(HEX11_ASSEMBLER_BINARY, hex_source)
+    stage = tmp_path / f'nested-{index}'
+    stage.write_bytes(binary)
+    stage.chmod(0o755)
+    run = subprocess.run([str(stage)], capture_output=True, check=False)
+    assert run.returncode == 0
+    assert run.stdout == expected
+  errors = (
+    (
+      b'struct A { a: int; }\nstruct B { b: int; }\n'
+      b'let x = [A { a: 1 }, B { b: 2 }];\n',
+      b'mixed struct array',
+    ),
+    (
+      b'struct I { a: int; }\nstruct O { i: I; }\n'
+      b'let o = O { i: I { a: 1 } };\no.i = I { a: 2 };\n',
+      b'cannot assign an inline struct field',
+    ),
+    (
+      b'struct I { a: int; }\nstruct J { b: int; }\nstruct O { i: I; }\n'
+      b'let o = O { i: J { b: 1 } };\n',
+      b'nested struct type mismatch',
+    ),
+    (
+      b'struct I { a: int; }\nstruct O { i: I; }\n' b'let o = O { i: I { b: 1 } };\n',
+      b'unknown field',
+    ),
+  )
+  with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / 'compiler'
+    path.write_bytes(HEX18_COMPILER_BINARY)
+    path.chmod(0o755)
+    for program, message in errors:
+      failed = subprocess.run(
+        [str(path)], input=program, capture_output=True, check=False
+      )
+      assert failed.returncode != 0
+      assert message in failed.stderr
+
+
+@pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
+def test_hex18_stage18_runs(tmp_path: Path) -> None:
+  stage = tmp_path / 'stage18'
+  stage.write_bytes(STAGE18_BINARY)
+  stage.chmod(0o755)
+  run = subprocess.run([str(stage)], capture_output=True, check=False)
+  assert run.returncode == 0
+  assert run.stdout == b'hex18\n'
+
+
 @pytest.mark.skipif(not X86_64_LINUX, reason='needs Linux x86-64')
 def test_stage1_runs_and_prints(tmp_path: Path) -> None:
   path = tmp_path / 'stage1'
@@ -1232,7 +1337,11 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
   assert (directory / 'hex17-compiler').exists()
   assert (directory / 'stage17.hex11').exists()
   assert (directory / 'hex17-stage17').exists()
-  assert len(written) == 73
+  assert (directory / 'hex18-compiler.hex11').exists()
+  assert (directory / 'hex18-compiler').exists()
+  assert (directory / 'stage18.hex11').exists()
+  assert (directory / 'hex18-stage18').exists()
+  assert len(written) == 77
   artifacts = verify_seed(directory)
   assert [artifact.name for artifact in artifacts] == [
     'hex0-exit42',
@@ -1271,6 +1380,8 @@ def test_seed_round_trip_and_tampering(tmp_path: Path) -> None:
     'hex16-stage16',
     'hex17-compiler',
     'hex17-stage17',
+    'hex18-compiler',
+    'hex18-stage18',
   ]
 
   binary = directory / 'hex0-exit42'
@@ -1334,12 +1445,14 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
   assert 'hex16-stage16' in listing
   assert 'hex17-compiler' in listing
   assert 'hex17-stage17' in listing
+  assert 'hex18-compiler' in listing
+  assert 'hex18-stage18' in listing
 
   seed_dir = tmp_path / 'seed'
   assert main(['bootstrap', 'seed', '--output', str(seed_dir)]) == 0
   assert (seed_dir / 'seed.json').exists()
   assert main(['bootstrap', 'verify', '--seed', str(seed_dir)]) == 0
-  assert 'verified 36 artifact(s)' in capsys.readouterr().out
+  assert 'verified 38 artifact(s)' in capsys.readouterr().out
 
   output = tmp_path / 'stage0'
   assert main(['bootstrap', 'stage0', '--output', str(output)]) == 0
@@ -1793,6 +1906,41 @@ def test_bootstrap_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     == 0
   )
   assert 'stage17 output hex17' in capsys.readouterr().out
+
+  hex18_compiler = tmp_path / 'hex18-compiler'
+  assert main(['bootstrap', 'hex18-compiler', '--output', str(hex18_compiler)]) == 0
+  assert hex18_compiler.read_bytes() == HEX18_COMPILER_BINARY
+  stage18_program = tmp_path / 'stage18.sods'
+  stage18_program.write_text(STAGE18_PROGRAM_SOURCE, encoding='utf-8')
+  stage18_source = tmp_path / 'stage18.hex11'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'hex18',
+        '--source',
+        str(stage18_program),
+        '--output',
+        str(stage18_source),
+      ]
+    )
+    == 0
+  )
+  assert stage18_source.read_text(encoding='utf-8') == STAGE18_SOURCE
+  stage18 = tmp_path / 'stage18'
+  assert (
+    main(
+      [
+        'bootstrap',
+        'stage18',
+        '--output',
+        str(stage18),
+        '--run',
+      ]
+    )
+    == 0
+  )
+  assert 'stage18 output hex18' in capsys.readouterr().out
   if X86_64_LINUX:
     assert main(['bootstrap', 'stage0', '--output', str(output), '--run']) == 0
     assert 'stage0 exit 42' in capsys.readouterr().out
