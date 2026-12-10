@@ -212,7 +212,13 @@ topic; append rather than rewrite.
 - `sods system image` writes a deterministic newc cpio initramfs, a rootfs
   tree, and a GRUB ISO.  It accepts a kernel image and a rootfs tree (the
   static bootstrap userland works); `/init` prints `SODS_BOOT_OK` and starts a
-  shell.  A source-built kernel and QEMU boot check are future work.
+  shell.
+- `linux` builds 6.6.30 with tinyconfig plus initramfs, devtmpfs, serial, and
+  scripts/binfmt options.  It compiles with gcc-12 via a wrapper around the
+  real `x86_64-pc-linux-gnu-gcc-12.5.0`; `-idirafter` keeps the sysroot's UAPI
+  headers behind the kernel's own.  Kconfig/bison/flex/bc/findutils/libelf and
+  the assembler/linker still come from the host; QEMU boot checking is gated on
+  `qemu-system-x86_64`.
 - `sods c4 compare` builds a package with Guix, runs
   `guix archive --export --no-recursion`, and compares the NAR hash with the
   SODS path's `dump_path` hash.  The harness is tested with a fake Guix

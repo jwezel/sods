@@ -15,6 +15,7 @@ from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan, ensure_origin
 from sods.pkgs.bootstrap import BOOTSTRAP_PACKAGES
+from sods.pkgs.kernel import linux_kernel
 from sods.pkgs.commencement import (
   gcc_4_9,
   gcc_5,
@@ -210,3 +211,8 @@ def test_seed_builds_gcc_and_compiles_hello(tmp_path: Path) -> None:
     )
     assert ran.returncode == 0, ran.stderr.decode('utf-8', 'replace')
     assert ran.stdout == b'python works 4\n'
+
+    kernel_result = engine.build(plan.derivation(linux_kernel))
+    kernel = Path(kernel_result.outputs['out'].path) / 'boot' / 'vmlinuz'
+    assert kernel.is_file()
+    assert kernel.stat().st_size > 500000

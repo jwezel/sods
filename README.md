@@ -45,7 +45,8 @@ poetry run sods bootstrap unpack --store-dir /tmp/sods-store --db /tmp/sods.db \
   --name bootstrap-binaries --output /tmp/binaries
 
 # Assemble a bootable image (kernel image and rootfs tree are inputs):
-# poetry run sods system image --kernel /boot/vmlinuz --rootfs /tmp/binaries --output /tmp/image
+# poetry run sods system image --kernel /sods/store/...-linux-6.6.30/boot/vmlinuz \
+#   --rootfs /tmp/binaries --output /tmp/image
 
 # C4 is available when Guix is installed:
 # poetry run sods c4 compare --package hello --path /sods/store/...
