@@ -815,7 +815,7 @@ source and checks both the source-derived and on-disk hashes.  `stage0` and
 `stage1` assemble the built-in sources, verify their hashes, write executables,
 and `--run` executes them.
 
-The seed currently carries sixty-five artifacts:
+The seed currently carries sixty-seven artifacts:
 
 - **stage0** (`hex0-exit42`): a 132-byte x86-64 ELF that performs `exit(42)`.
   Its source is plain hex0 (hex pairs, whitespace, `#` comments).
@@ -1018,6 +1018,11 @@ The seed currently carries sixty-five artifacts:
 - **hex33 code generator** (`hex33-codegen`): the self-hosted generator adds
   a 1 MiB zeroed bump heap (`alloc`) extending `p_memsz` beyond the image,
   bounds-checked allocation, `free` (a no-op), and byte-pointer arithmetic.
+- **hex34 compiler** (`hex34-compiler`): a 32,704-byte static ELF, written in
+  hex11, with an increased global limit for the struct-capable generator.
+- **hex34 code generator** (`hex34-codegen`): the self-hosted generator adds
+  struct declarations, numeric struct literals in the data section, `.field`
+  loads/stores, and struct pointers through locals, parameters, and returns.
 
 `assembler` writes the hex1 assembler binary; `hex1 --source` runs it.
 `hex2-assembler`/`hex2` build and run hex2 from hex1; `hex3-assembler`/`hex3`
@@ -1028,11 +1033,11 @@ from hex6; `hex8-assembler`/`hex8` build and run hex8 from hex7;
 `hex9-assembler`/`hex9` build and run hex9 from hex8; `hex10-assembler`/
 `hex10` build and run hex10 from hex9; `hex11-assembler`/`hex11` build and run
 hex11 from hex10; `linker` builds the object linker and `link --object` links
-objects; `hex12-compiler` through `hex30-compiler` build the successive front
-ends, `hex12`–`hex30` emit images, and `compile` uses the latest compiler;
+objects; `hex12-compiler` through `hex34-compiler` build the successive front
+ends, `hex12`–`hex34` emit images, and `compile` uses the latest compiler;
 `stage2 --run` through `stage26 --run` build and run the stages, `tokenizer`
 builds the self-hosted hex27 tokenizer, `parser` builds the self-hosted hex28
-AST parser, and `codegen` builds the self-hosted hex33 code generator.  Tests
+AST parser, and `codegen` builds the self-hosted hex34 code generator.  Tests
 check binary-vs-Python agreement at each stage, compose a stage from an
 included file, exercise forward symbols and dot, link multiple objects,
 compile straight-line, control-flow, function/recursion, string/array,
@@ -1040,14 +1045,15 @@ typed-pointer, struct/signature, nested-struct/array, allocator, scope,
 free-list, split/coalesce, pointer-equality, function-pointer,
 standard-library, formatted-output, constant, include-composition,
 global-state, self-hosted-tokenizer, self-hosted-parser, and
-self-hosted-heap/pointer-codegen programs, and run stage outputs.  This is the
+self-hosted-struct/heap-codegen programs, and run stage outputs.  This is the
 self-hosting chain: hex0 → hex1 → hex2 → hex3 → hex4 → hex5 → hex6 → hex7 →
 hex8 → hex9 → hex10 → hex11, with the binaries assembling the next stage.  The
-hex12–hex30 compilers are higher-level front ends; they are still host-built
-and their output goes through the hex11 toolchain, while hex27–hex33 begin the
+hex12–hex34 compilers are higher-level front ends; they are still host-built
+and their output goes through the hex11 toolchain, while hex27–hex34 begin the
 self-hosted front end with a tokenizer, an AST parser, and a code generator
-with functions, control flow, strings, data, and a heap.  The remaining chain
-(hex34 → … → gcc/Python, dropping the host bridge) is future work.
+with functions, control flow, strings, data, a heap, and structs.  The
+remaining chain (hex35 → … → gcc/Python, dropping the host bridge) is future
+work.
 
 ---
 
@@ -1217,10 +1223,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods cache keygen` and signed local cache publishing
 - NAR export/import and `sods copy` for daemon-to-store transfer
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
-- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex30 compilers, a self-hosted tokenizer, AST parser, and heap/pointer code generator
+- bootstrap seed manifest/verifier, hex0–hex11 stages, linker, hex12–hex34 compilers, a self-hosted tokenizer, AST parser, and struct/heap code generator
 
-462 tests pass, 14 network tests pass when selected, basedpyright reports 0
+465 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the hex34 → gcc/Python
+Deferred: the remaining M4 package-fidelity gaps, the hex35 → gcc/Python
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.
