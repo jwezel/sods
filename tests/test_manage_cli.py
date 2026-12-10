@@ -7,7 +7,11 @@ import pytest
 
 from sods.cli.main import main
 from sods.core.storepath import StorePath
+from sods.core.text import Text
 from sods.core.values import Map
+from sods.lang.plan import PackagePlan
+from sods.pkgs.buildsystems import trivial_build_system
+from sods.pkgs.package import Package
 from sods.profile.manifest import Manifest, ManifestEntry
 from sods.profile.profile import ProfileManager, create_generation
 from sods.store.nar import remove_path
@@ -217,3 +221,61 @@ def test_substitute_command(tmp_path: Path) -> None:
   )
   with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
     assert target.is_valid_path(StorePath.parse(str(path), target.store_dir))
+
+
+def test_install_uses_a_substitute(
+  tmp_path: Path,
+  monkeypatch: pytest.MonkeyPatch,
+  capsys: pytest.CaptureFixture[str],
+) -> None:
+  package = Package(
+    'daemon-trivial',
+    '1.0',
+    build_system=trivial_build_system,
+    env=Map.of(SODS_TRIVIAL_TEXT=Text('cached')),
+    impure_host_toolchain=True,
+  )
+  monkeypatch.setattr('sods.cli.manage.package_by_name', lambda name: package)
+  store_dir = tmp_path / 'store'
+  with LocalStore(str(store_dir), tmp_path / 'seed.sqlite') as seed:
+    plan = PackagePlan(seed)
+    derivation = plan.derivation(package)
+    output = plan.graph.output_paths(derivation)['out']
+    root = Path(output.path)
+    root.mkdir()
+    (root / 'text').write_text('cached', encoding='utf-8')
+    (root / 'marker').write_text('from-cache', encoding='utf-8')
+    seed.register_paths([(output, frozenset())])
+    LocalBinaryCache(tmp_path / 'cache').add(seed, output)
+  remove_path(store_dir)
+
+  assert (
+    main(
+      [
+        'install',
+        '--store-dir',
+        str(store_dir),
+        '--db',
+        str(tmp_path / 'target.sqlite'),
+        '--state-dir',
+        str(tmp_path / 'state'),
+        '--profile',
+        'demo',
+        '--substitute-url',
+        (tmp_path / 'cache').as_uri(),
+        '--allow-unsigned',
+        'daemon-trivial',
+      ]
+    )
+    == 0
+  )
+  assert 'generation 1' in capsys.readouterr().out
+  with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+    manager = ProfileManager(
+      'demo', state_dir=tmp_path / 'state', store_dir=target.store_dir
+    )
+    current = manager.current()
+    assert current is not None
+    profile = Path(current[2].path)
+    assert (profile / 'marker').read_text() == 'from-cache'
+    assert target.is_valid_path(output)

@@ -90,15 +90,20 @@ class Substituter:
     self.keys = keys or {}
     self.allow_unsigned = allow_unsigned
 
-  def fetch(self, path: StorePath) -> PathInfo:
-    '''Fetch and register ``path`` from the first cache that has it.'''
+  def fetch(
+    self, path: StorePath, *, _seen: frozenset[StorePath] = frozenset()
+  ) -> PathInfo:
+    '''Fetch and register ``path``, recursively fetching its references.'''
     existing = self.store.query_path_info(path)
     if existing is not None:
       return existing
+    if path in _seen:
+      raise SubstituteError(f'cyclic substitute references at {path}')
+    seen = _seen | {path}
     errors: list[str] = []
     for base in self.base_urls:
       try:
-        return self._fetch_from(base, path)
+        return self._fetch_from(base, path, seen)
       except SignatureError:
         raise
       except (OSError, StoreError, SubstituteError) as error:
@@ -106,7 +111,9 @@ class Substituter:
         continue
     raise SubstituteError(f'no substitute for {path}: ' + '; '.join(errors))
 
-  def _fetch_from(self, base: str, path: StorePath) -> PathInfo:
+  def _fetch_from(
+    self, base: str, path: StorePath, seen: frozenset[StorePath]
+  ) -> PathInfo:
     base = base.rstrip('/') + '/'
     narinfo_url = urllib.parse.urljoin(base, f'{path.hash_part}.narinfo')
     try:
@@ -123,6 +130,10 @@ class Substituter:
       raise SignatureError(
         f'{path}: no trusted public keys; pass --allow-unsigned for local caches'
       )
+
+    for reference in narinfo.references:
+      if reference != path:
+        self.fetch(reference, _seen=seen)
 
     nar_url = urllib.parse.urljoin(base, narinfo.url)
     try:

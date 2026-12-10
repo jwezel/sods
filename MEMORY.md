@@ -267,10 +267,12 @@ topic; append rather than rewrite.
   and `PACKAGES` in scope, or runs `--command CODE`.
 - Substitutes require a trusted public key by default. `Substituter` refuses an
   unsigned narinfo unless `allow_unsigned=True`; the CLI exposes
-  `--allow-unsigned` for local caches. Tests cover unsigned rejection and the
-  explicit opt-in.
-- Deferred: recursive substitute dependencies and `--substitute-urls` in
-  `install`.
+  `--allow-unsigned` for local caches. References are fetched recursively; a
+  cycle is rejected, and signature failures are never swallowed.
+- `install`/`upgrade` accept `--substitute-url`/`--substitute-urls`, keys, and
+  `--allow-unsigned`; missing outputs are substituted before building, and a
+  signature failure aborts while a missing substitute falls back to a build.
+  Substitution with `--daemon` is rejected.
 
 ## Importers
 

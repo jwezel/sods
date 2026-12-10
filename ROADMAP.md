@@ -149,11 +149,11 @@ manager UX and `sods verify` move to M5.
 - [x] `sods gc`, `sods size`, `sods graph`
 - [x] narinfo parsing, ed25519 signatures, local binary cache
 - [x] `sods substitute`
-- [ ] `--substitute-urls` integration into `install`
+- [x] `--substitute-urls` integration into `install`
 - [x] `sods describe`
-- [ ] `sods repl` (deferred)
-- [ ] recursive substitute dependency fetching
-- [ ] generation deletion policy
+- [x] `sods repl`
+- [x] recursive substitute dependency fetching
+- [x] generation deletion policy (`delete-generations`)
 
 **Exit met:** install → upgrade → rollback → gc works through the CLI with a
 real GNU hello build, and a signed local cache round-trips through
@@ -212,5 +212,4 @@ object.  The bootstrap seed, remote builders, and a bootable image remain.
 1. Bootstrap seed and remove the host-toolchain bridge.
 2. Remote builders and a NAR transport for substitutes/builds.
 3. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
-4. Recursive substitute dependencies and `--substitute-urls` in `install`.
-5. Bootable system image: kernel, initrd, bootloader, service manager.
+4. Bootable system image: kernel, initrd, bootloader, service manager.

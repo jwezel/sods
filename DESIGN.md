@@ -746,10 +746,16 @@ not local secrets.
 `LocalBinaryCache` writes uncompressed NARs and signed narinfo files.
 `Substituter` fetches a narinfo, verifies the store path and signature,
 downloads the NAR, checks file and NAR hashes, restores it, and registers it.
-A trusted key is required by default; `--allow-unsigned` is an explicit opt-in
-for local caches. Signature failures are not swallowed by the multi-cache
-fallback. Recursive dependency substitution and `--substitute-urls` integration
-into `install` are not implemented yet.
+References are fetched recursively before the dependent path is restored; a
+cycle is rejected.  A trusted key is required by default; `--allow-unsigned`
+is an explicit opt-in for local caches. Signature failures are not swallowed by
+the multi-cache fallback.
+
+`sods install` and `upgrade` accept `--substitute-url`/`--substitute-urls`,
+`--public-key`, and `--allow-unsigned`: each missing output is substituted
+before building, so a cache hit skips the build.  A signature failure aborts;
+a missing substitute falls back to building.  Substitution with `--daemon` is
+rejected because it would write into the store from the client.
 
 `gc_roots` uses the profile manager's own state directory for `gcroots/`, not
 the process default. `sods gc --all` removes generation links and the profile
@@ -930,10 +936,10 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `OperatingSystem` value, service records, and `sods system build CONFIG.py`
 - `sods import pypi`, `crates`, `git`, and `hackage` with local-index tests
 - `sods shell` and `sods repl` with profile search paths
+- recursive substitute references and `install --substitute-url`
 
-327 tests pass, 14 network tests pass when selected, basedpyright reports 0
+329 tests pass, 14 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: recursive substitute dependencies, `--substitute-urls` in `install`,
-the remaining M4 package-fidelity gaps, the bootstrap seed, remote builders,
-broader Guix C4 measurements, and a bootable system image.
+Deferred: the remaining M4 package-fidelity gaps, the bootstrap seed, remote
+builders, broader Guix C4 measurements, and a bootable system image.

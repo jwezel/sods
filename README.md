@@ -47,6 +47,7 @@ poetry run sods build hello
 poetry run sods build --check hello
 
 poetry run sods install hello
+poetry run sods install --substitute-url file:///tmp/cache --allow-unsigned hello
 poetry run sods list-generations
 poetry run sods roll-back
 poetry run sods delete-generations --keep 2

@@ -11,6 +11,7 @@ from sods.core.errors import SodsError
 from sods.core.storepath import StorePath
 from sods.core.values import Map
 from sods.daemon.client import DaemonStore
+from sods.drv.derivation import Derivation
 from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan
@@ -21,6 +22,7 @@ from sods.profile.profile import ProfileManager, create_generation
 from sods.store.layout import default_db_path, default_store_dir
 from sods.store.store import Store
 from sods.subst.cache import Substituter
+from sods.subst.errors import SignatureError, SubstituteError
 from sods.subst.narinfo import public_keys
 
 
@@ -38,12 +40,26 @@ def _add_store_options(parser: argparse.ArgumentParser) -> None:
   )
 
 
+def _add_substitute_options(parser: argparse.ArgumentParser) -> None:
+  parser.add_argument(
+    '--substitute-url',
+    '--substitute-urls',
+    action='append',
+    default=[],
+    dest='substitute_url',
+    metavar='URL',
+  )
+  parser.add_argument('--public-key', action='append', default=[])
+  parser.add_argument('--allow-unsigned', action='store_true')
+
+
 def add_manage_parsers(
   subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
   '''Register the package-manager commands.'''
   install = subparsers.add_parser('install', help='install packages into a profile')
   _add_store_options(install)
+  _add_substitute_options(install)
   install.add_argument('names', nargs='+', metavar='PACKAGE')
 
   remove = subparsers.add_parser('remove', help='remove packages from a profile')
@@ -52,6 +68,7 @@ def add_manage_parsers(
 
   upgrade = subparsers.add_parser('upgrade', help='upgrade the current profile')
   _add_store_options(upgrade)
+  _add_substitute_options(upgrade)
 
   list_generations = subparsers.add_parser(
     'list-generations', help='list profile generations'
@@ -136,15 +153,49 @@ def _entry(package, outputs: Map[str, StorePath]) -> ManifestEntry:
   )
 
 
+def _substituter(store: Store, arguments: argparse.Namespace) -> Substituter | None:
+  if not arguments.substitute_url:
+    return None
+  if isinstance(store, DaemonStore):
+    raise SodsError('--substitute-url is not supported with --daemon yet')
+  return Substituter(
+    store,
+    tuple(arguments.substitute_url),
+    keys=public_keys(arguments.public_key),
+    allow_unsigned=arguments.allow_unsigned,
+  )
+
+
+def _try_substitute(
+  store: Store,
+  plan: PackagePlan,
+  derivation: Derivation,
+  substituter: Substituter | None,
+) -> None:
+  if substituter is None:
+    return
+  for path in plan.graph.output_paths(derivation).values():
+    if store.is_valid_path(path):
+      continue
+    try:
+      substituter.fetch(path)
+    except SignatureError:
+      raise
+    except SubstituteError:
+      continue
+
+
 def _install(arguments: argparse.Namespace) -> int:
   with open_store(arguments) as store:
     manager = _manager(arguments, store)
     manifest = manager.current_manifest()
     plan = PackagePlan(store, system=arguments.system)
     engine = _engine(store, plan, arguments)
+    substituter = _substituter(store, arguments)
     for name in arguments.names:
       package = package_by_name(name)
       derivation = plan.derivation(package)
+      _try_substitute(store, plan, derivation, substituter)
       build_derivation(store, plan.graph, derivation, engine)
       manifest = manifest.add(_entry(package, plan.graph.output_paths(derivation)))
     generation = create_generation(manager, store, manifest)
@@ -169,9 +220,11 @@ def _upgrade(arguments: argparse.Namespace) -> int:
     manifest = manager.current_manifest()
     plan = PackagePlan(store, system=arguments.system)
     engine = _engine(store, plan, arguments)
+    substituter = _substituter(store, arguments)
     for entry in manifest.entries:
       package = package_by_name(entry.name)
       derivation = plan.derivation(package)
+      _try_substitute(store, plan, derivation, substituter)
       build_derivation(store, plan.graph, derivation, engine)
       manifest = manifest.add(_entry(package, plan.graph.output_paths(derivation)))
     generation = create_generation(manager, store, manifest)

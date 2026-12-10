@@ -40,6 +40,27 @@ def test_cache_round_trip_with_references(tmp_path: Path) -> None:
     assert target.verify() == ()
 
 
+def test_references_are_fetched_recursively(tmp_path: Path) -> None:
+  store_dir = tmp_path / 'store'
+  cache_root = tmp_path / 'cache'
+  with LocalStore(str(store_dir), tmp_path / 'seed.sqlite') as store:
+    dependency = store.add_text_to_store('dependency', b'dependency')
+    dependent = store.add_text_to_store(
+      'dependent', f'dep={dependency}', references=[dependency]
+    )
+    cache = LocalBinaryCache(cache_root)
+    cache.add(store, dependency)
+    cache.add(store, dependent)
+  remove_path(store_dir)
+
+  with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+    substituter = Substituter(target, (cache_root.as_uri(),), allow_unsigned=True)
+    fetched = substituter.fetch(dependent)
+    assert target.is_valid_path(dependency)
+    assert fetched.references == frozenset({dependency})
+    assert target.verify() == ()
+
+
 def test_unsigned_cache_is_rejected_when_keys_are_required(tmp_path: Path) -> None:
   store_dir = tmp_path / 'store'
   cache_root = tmp_path / 'cache'
