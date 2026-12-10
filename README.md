@@ -120,6 +120,9 @@ poetry run sods bootstrap hex29 --source /tmp/codegen.sods --output /tmp/codegen
 poetry run sods bootstrap codegen --output /tmp/codegen
 poetry run sods bootstrap hex38-assembler --output /tmp/hex38-assembler
 poetry run sods bootstrap hex39-driver --output /tmp/hex39-driver
+poetry run sods bootstrap hex40-compiler --output /tmp/hex40-compiler
+poetry run sods bootstrap hex40 --source /tmp/operators.sods --output /tmp/operators.hex11
+poetry run sods bootstrap hex40-driver --output /tmp/hex40-driver
 poetry run sods bootstrap hex30-compiler --output /tmp/hex30-compiler
 poetry run sods bootstrap hex30 --source /tmp/functions.sods --output /tmp/functions.hex11
 

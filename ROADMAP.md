@@ -210,7 +210,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] hex37 self-hosted bytes/strlen/read builtins and fixed point
 - [x] hex38 self-hosted write builtin and image assembler
 - [x] hex39 self-hosted standard library and source-to-binary driver
-- [ ] hex40 → … → gcc/Python chain, drop the host bridge
+- [x] hex40 self-hosted logical/unary operators and function pointers
+- [ ] hex41 → … → gcc/Python chain, drop the host bridge
 - [x] NAR export/import and `sods copy` daemon-to-store transport
 - [x] remote builders over SSH stdio (`sods builder --stdio`, `CommandStore`)
 - [ ] optional native authenticated TCP/TLS listener
@@ -224,7 +225,7 @@ real GNU hello build, and a signed local cache round-trips through
 **Partial exit:** a local client can use the daemon through the full `Store`
 protocol, peers are authenticated, builds run in the daemon (optionally as
 build users), and an `OperatingSystem` value materialises a configuration store
-object.  The hex40 → gcc/Python chain, a bootable image, and C4 remain.
+object.  The hex41 → gcc/Python chain, a bootable image, and C4 remain.
 
 ---
 
@@ -262,7 +263,7 @@ this environment does not provide:
   freestanding object linker, the hex12–hex30 compilers, self-hosted
   tokenizer/parser/forward-codegen components, and self-hosting assemblers
   exist; the self-hosted generator, assembler, and driver reproduce
-  themselves, and hex40 → … → gcc/Python and dropping the host bridge
+  themselves, and hex41 → … → gcc/Python and dropping the host bridge
   remain.
 - **Bootable image:** needs a kernel, initrd, bootloader, and root/VM testing.
 - **C4 measurements:** need a Guix installation to compare against.
@@ -273,7 +274,7 @@ These are separate infrastructure projects, not local code changes.
 
 ## Immediate next actions
 
-1. Continue from the self-hosting hex39 driver to hex40 → … → gcc/Python,
+1. Continue from the self-hosting hex40 driver to hex41 → … → gcc/Python,
    then remove the host bridge.
 2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 3. Bootable system image: kernel, initrd, bootloader, service manager.
