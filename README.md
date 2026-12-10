@@ -36,6 +36,8 @@ poetry run sods import pypi attrs
 poetry run sods import crates serde
 poetry run sods import hackage aeson
 poetry run sods cache keygen --secret /tmp/cache.key
+poetry run sods bootstrap list
+poetry run sods bootstrap stage0 --output /tmp/stage0 --run
 
 poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db \
   add ./some-directory

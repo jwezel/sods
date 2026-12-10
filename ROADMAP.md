@@ -170,7 +170,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] client authentication; build users and group; multi-user permissions
 - [x] `DaemonStore`
 - [x] `--daemon`/`--daemon-socket` on build, store, package-manager, and system commands
-- [ ] bootstrap seed: static binaries, hex0 → … → gcc, drop the host bridge
+- [x] bootstrap seed manifest/verifier and hex0 stage0 `exit(42)` artifact
+- [ ] bootstrap chain: static binaries, hex0 → … → gcc, drop the host bridge
 - [x] NAR export/import and `sods copy` daemon-to-store transport
 - [x] remote builders over SSH stdio (`sods builder --stdio`, `CommandStore`)
 - [ ] optional native authenticated TCP/TLS listener
@@ -184,7 +185,7 @@ real GNU hello build, and a signed local cache round-trips through
 **Partial exit:** a local client can use the daemon through the full `Store`
 protocol, peers are authenticated, builds run in the daemon (optionally as
 build users), and an `OperatingSystem` value materialises a configuration store
-object.  The bootstrap seed, a bootable image, and C4 remain.
+object.  The full bootstrap chain, a bootable image, and C4 remain.
 
 ---
 
@@ -218,8 +219,9 @@ The repository is green and the local, multi-user, importer, profile, substitute
 and daemon milestones are implemented.  The remaining M6 items need resources
 this environment does not provide:
 
-- **Bootstrap seed:** needs a static-binary/hex0→gcc bootstrap chain and a
-  toolchain that does not depend on the host bridge.
+- **Bootstrap chain:** the seed manifest, verifier, and hex0 stage0 artifact
+  exist; the static-binary chain from hex0 to gcc/Python (and dropping the host
+  bridge) remains.
 - **Bootable image:** needs a kernel, initrd, bootloader, and root/VM testing.
 - **C4 measurements:** need a Guix installation to compare against.
 
@@ -229,6 +231,7 @@ These are separate infrastructure projects, not local code changes.
 
 ## Immediate next actions
 
-1. Bootstrap seed and remove the host-toolchain bridge.
+1. Continue the bootstrap chain from the hex0 stage0 to gcc/Python and remove
+   the host bridge.
 2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 3. Bootable system image: kernel, initrd, bootloader, service manager.

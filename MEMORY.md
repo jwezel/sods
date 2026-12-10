@@ -286,6 +286,17 @@ topic; append rather than rewrite.
   signature failure aborts while a missing substitute falls back to a build.
   Substitution with `--daemon` is rejected.
 
+## Bootstrap seed
+
+- `sods bootstrap list/seed/verify/stage0` manages a stage0 seed. The built-in
+  artifact is `hex0-exit42`: a 132-byte x86-64 ELF that exits with status 42.
+- A pure-Python hex0 assembler (`#` comments, whitespace ignored, hex pairs)
+  turns the source into the binary; no C compiler, shell, or host `/usr` is
+  involved. `seed` writes `seed.json`, source, and binary; `verify` reassembles
+  and checks both hashes.
+- `stage0 --run` executes the ELF directly and checks status 42. The next
+  bootstrap stages (hex0→hex1→…→gcc/Python, dropping the host bridge) remain.
+
 ## Importers
 
 - `sods import pypi PROJECT [--version V] [--name NAME] [--json]` fetches

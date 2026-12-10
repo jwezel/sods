@@ -1,0 +1,77 @@
+'''``sods bootstrap``: stage0 seed manifest, verifier, and first step.'''
+
+from __future__ import annotations
+
+import argparse
+import platform
+import subprocess
+import sys
+from pathlib import Path
+
+from sods.bootstrap import SEED, stage0_binary, verify_seed, write_seed
+from sods.core.errors import SodsError
+from sods.core.hashing import sha256
+
+
+def add_bootstrap_parser(
+  subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+  '''Register the ``bootstrap`` command.'''
+  bootstrap = subparsers.add_parser('bootstrap', help='stage0 seed tools')
+  commands = bootstrap.add_subparsers(dest='bootstrap_command', required=True)
+
+  commands.add_parser('list', help='list the built-in stage0 artifacts')
+
+  seed = commands.add_parser('seed', help='write the seed manifest and stage0')
+  seed.add_argument('--output', required=True, metavar='DIR')
+
+  verify = commands.add_parser('verify', help='verify a seed directory')
+  verify.add_argument('--seed', required=True, metavar='DIR')
+
+  stage0 = commands.add_parser('stage0', help='assemble and optionally run stage0')
+  stage0.add_argument('--output', required=True, metavar='FILE')
+  stage0.add_argument('--run', action='store_true')
+
+
+def run_bootstrap_command(arguments: argparse.Namespace) -> int:
+  '''Dispatch ``sods bootstrap``.'''
+  try:
+    if arguments.bootstrap_command == 'list':
+      for artifact in SEED.artifacts:
+        print(f'{artifact.name} {artifact.architecture} ' f'{artifact.sha256.base32()}')
+      return 0
+    if arguments.bootstrap_command == 'seed':
+      for path in write_seed(Path(arguments.output), SEED):
+        print(path)
+      return 0
+    if arguments.bootstrap_command == 'verify':
+      artifacts = verify_seed(Path(arguments.seed))
+      print(f'verified {len(artifacts)} artifact(s)')
+      return 0
+    if arguments.bootstrap_command == 'stage0':
+      return _stage0(arguments)
+  except (OSError, SodsError, ValueError) as error:
+    print(f'sods: {error}', file=sys.stderr)
+    return 1
+  print('sods: unknown bootstrap command', file=sys.stderr)
+  return 2
+
+
+def _stage0(arguments: argparse.Namespace) -> int:
+  binary = stage0_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'stage0 {output} {sha256(binary).base32()}')
+  if not arguments.run:
+    return 0
+  machine = platform.machine().lower()
+  if sys.platform != 'linux' or machine not in {'x86_64', 'amd64'}:
+    print('stage0: --run skipped; it needs Linux x86-64')
+    return 0
+  completed = subprocess.run([str(output)], check=False)
+  if completed.returncode != 42:
+    raise SodsError(f'stage0 exited with {completed.returncode}, expected 42')
+  print('stage0 exit 42')
+  return 0
