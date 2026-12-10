@@ -176,7 +176,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] bootstrap GCC compiles and runs a C hello under bubblewrap
 - [x] removed the hex0…hex52 ladder (preserved at the `hex-ladder-final` tag)
 - [x] GNU Make 4.4.1 built from source with the bootstrap GCC/binutils
-- [ ] gcc-4.9 → gcc-5 → gcc-7 → gcc-10 → gcc-12 → Python chain
+- [x] gcc-4.9 built from source with the bootstrap toolchain
+- [ ] gcc-5 → gcc-7 → gcc-10 → gcc-12 → Python chain
 - [ ] replace the one impure seed extraction with a fully seeded `tar`/`xz`
 - [x] NAR export/import and `sods copy` daemon-to-store transport
 - [x] remote builders over SSH stdio (`sods builder --stdio`, `CommandStore`)
@@ -191,8 +192,8 @@ real GNU hello build, and a signed local cache round-trips through
 **Partial exit:** a local client can use the daemon through the full `Store`
 protocol, peers are authenticated, builds run in the daemon (optionally as
 build users), and an `OperatingSystem` value materialises a configuration store
-object.  GNU Make is built from source; the gcc-4.9 → Python chain, a
-bootable image, and C4 remain.
+object.  GNU Make and gcc-4.9 are built from source; the gcc-5 → Python
+chain, a bootable image, and C4 remain.
 
 ---
 
@@ -227,8 +228,8 @@ and daemon milestones are implemented.  The remaining M6 items need resources
 this environment does not provide:
 
 - **Bootstrap chain:** the Guix bootstrap tarballs, the pure seed packages,
-  and a bootstrap GCC that compiles C exist; gcc-4.9 → … → Python and
-  replacing the one impure seed extraction remain.
+  GNU Make, and gcc-4.9 exist; the gcc-5 → … → Python chain and replacing
+  the one impure seed extraction remain.
 - **Bootable image:** needs a kernel, initrd, bootloader, and root/VM testing.
 - **C4 measurements:** need a Guix installation to compare against.
 
@@ -238,9 +239,7 @@ These are separate infrastructure projects, not local code changes.
 
 ## Immediate next actions
 
-1. Build gcc-4.9 with the source-built GNU Make, using a merged bootstrap
-   glibc/Linux-header sysroot and `CXXFLAGS=-fpermissive` for its C++ build
-   generators; then continue the upgrade chain to Python and remove the host
-   bridge.
+1. Build gcc-5 with gcc-4.9 and the source-built GNU Make, then continue the
+   upgrade chain to Python and remove the host bridge.
 2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 3. Bootable system image: kernel, initrd, bootloader, service manager.

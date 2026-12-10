@@ -27,6 +27,7 @@ class Package:
   name: str
   version: str = '0'
   source: Origin | None = None
+  sources: tuple[Origin, ...] = ()
   build_system: BuildSystem = trivial_build_system
   builder: Package | None = None
   phases: Phases | None = None

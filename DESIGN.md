@@ -833,6 +833,14 @@ sandbox provides `/bin/sh` and `/bin/bash` as symlinks to the seeded bash
 `--without-guile --disable-nls --disable-dependency-tracking`, bootstrapped by
 `./build.sh`, and installed with `./make install`.
 
+GCC 4.9.4 is the first compiler built from source.  It uses a merged
+`bootstrap-sysroot` package (glibc headers plus Linux-libre headers, and the
+glibc libraries), `CXXFLAGS=-fpermissive` for its C++ build generators, and
+`CFLAGS_FOR_TARGET` with `-B`/`-L` for the target sysroot.  The bootstrap
+binutils 2.23.2 cannot use `--sysroot`, so the target is configured with an
+absolute native header directory instead.  A small `sods-build-utils`
+package supplies the `cmp` that GCC install scripts expect.
+
 The former hex0…hex52 ladder has been removed; it is preserved at the
 `hex-ladder-final` tag.
 
@@ -1005,10 +1013,11 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - NAR export/import and `sods copy` for daemon-to-store transfer
 - `sods builder --stdio`, `CommandStore`, and SSH remote build+copy
 - Guix bootstrap seed manifest/verifier, the pure bootstrap packages
-  (`bootstrap-binaries`, binutils, glibc, and GCC 4.8.2), and GNU Make 4.4.1
+  (`bootstrap-binaries`, binutils, glibc, and GCC 4.8.2), GNU Make 4.4.1,
+  and GCC 4.9.4
 
-353 tests pass, 16 network tests pass when selected, basedpyright reports 0
+356 tests pass, 16 network tests pass when selected, basedpyright reports 0
 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, the gcc-4.9 → … → Python
+Deferred: the remaining M4 package-fidelity gaps, the gcc-5 → … → Python
 bootstrap chain, broader Guix C4 measurements, and a bootable system image.

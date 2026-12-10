@@ -232,6 +232,13 @@ class PackagePlan:
         if package.source is not None
         else None
       )
+      extra_sources: dict[str, StorePath] = {}
+      for extra in package.sources:
+        if extra.name in extra_sources:
+          raise PackageError(
+            f'{package.store_name}: duplicate extra source {extra.name!r}'
+          )
+        extra_sources[extra.name] = ensure_origin(self.store, extra)
       phases = package.effective_phases
       script = build_script(phases)
       configure_flags = package.build_system.configure_flags + package.configure_flags
@@ -255,6 +262,11 @@ class PackagePlan:
         )
       if source is not None:
         environment['src'] = Text(str(source), frozenset({source}))
+      if extra_sources:
+        environment['SODS_SOURCES'] = Text(
+          '\n'.join(f'{name}={path.path}' for name, path in extra_sources.items()),
+          frozenset(extra_sources.values()),
+        )
       environment['SODS_SOURCE_KIND'] = Text(
         'directory'
         if package.source is not None and package.source.directory
@@ -271,7 +283,9 @@ class PackagePlan:
         env=Map(environment.items()),
         outputs=tuple(Output(name) for name in package.outputs),
         input_drvs=Map(input_drvs.items()),
-        input_srcs=frozenset({source}) if source is not None else frozenset(),
+        input_srcs=frozenset(
+          ({source} if source is not None else set()) | set(extra_sources.values())
+        ),
         impure_host_toolchain=package.impure_host_toolchain,
         substitutable=not package.impure_host_toolchain,
       )

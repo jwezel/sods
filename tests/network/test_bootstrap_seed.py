@@ -15,7 +15,7 @@ from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan, ensure_origin
 from sods.pkgs.bootstrap import BOOTSTRAP_PACKAGES
-from sods.pkgs.commencement import gnu_make
+from sods.pkgs.commencement import gcc_4_9, gnu_make
 from sods.store.store import LocalStore
 
 pytestmark = pytest.mark.network
@@ -87,3 +87,24 @@ def test_seed_builds_gcc_and_compiles_hello(tmp_path: Path) -> None:
     built = subprocess.run([str(make)], cwd=project, capture_output=True, check=False)
     assert built.returncode == 0
     assert built.stdout == b'make-works\n'
+
+    gcc_result = engine.build(plan.derivation(gcc_4_9))
+    gcc = Path(gcc_result.outputs['out'].path) / 'bin' / 'gcc'
+    source49 = tmp_path / 'hello49.c'
+    source49.write_text(
+      '#include <stdio.h>\n' 'int main(void) { puts("gcc49"); return 0; }\n'
+    )
+    binary49 = tmp_path / 'hello49'
+    compiled49 = subprocess.run(
+      [str(gcc), str(source49), '-o', str(binary49)],
+      capture_output=True,
+      check=False,
+    )
+    assert compiled49.returncode == 0, compiled49.stderr.decode('utf-8', 'replace')
+    run49 = subprocess.run([str(binary49)], capture_output=True, check=False)
+    assert run49.returncode == 0
+    assert run49.stdout == b'gcc49\n'
+    version49 = subprocess.run(
+      [str(gcc), '--version'], capture_output=True, check=False
+    )
+    assert b'4.9.4' in version49.stdout

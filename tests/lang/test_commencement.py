@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from sods.pkgs.bootstrap import bootstrap_binaries
-from sods.pkgs.commencement import gnu_make
+from sods.pkgs.commencement import (
+  bootstrap_sysroot,
+  build_utils,
+  gcc_4_9,
+  gnu_make,
+)
 from sods.pkgs.package import Package
 from sods.pkgs.phases import Shell
 
@@ -38,3 +43,43 @@ def test_gnu_make_is_a_pure_bootstrap_build() -> None:
   assert '--disable-dependency-tracking' in scripts
   assert './build.sh' in scripts
   assert './make install' in scripts
+
+
+def test_gcc_4_9_uses_the_merged_sysroot() -> None:
+  assert gcc_4_9.builder is bootstrap_binaries
+  assert gcc_4_9.impure_host_toolchain is False
+  assert gcc_4_9.source is not None
+  assert (
+    gcc_4_9.source.sha256.base32()
+    == '14l06m7nvcvb0igkbip58x59w3nq6315k6jcz3wr9ch1rn9d44bc'
+  )
+  assert [source.name for source in gcc_4_9.sources] == ['gmp', 'mpfr', 'mpc']
+  assert bootstrap_sysroot in gcc_4_9.inputs
+  assert build_utils in gcc_4_9.inputs
+  assert gnu_make in gcc_4_9.inputs
+  scripts = _scripts(gcc_4_9)
+  assert '--with-native-system-header-dir="$sysroot/usr/include"' in scripts
+  assert '-fpermissive' in scripts
+  assert 'CFLAGS_FOR_TARGET' in scripts
+  assert 'make -j16' in scripts
+  assert 'hello.c' in scripts
+
+
+def test_bootstrap_sysroot_merges_glibc_and_linux_headers() -> None:
+  assert bootstrap_sysroot.builder is bootstrap_binaries
+  assert {package.name for package in bootstrap_sysroot.inputs} == {
+    'bootstrap-binaries',
+    'bootstrap-glibc',
+    'bootstrap-linux-headers',
+  }
+  scripts = _scripts(bootstrap_sysroot)
+  assert '"$glibc/include/."' in scripts
+  assert '"$headers/include/."' in scripts
+  assert '"$glibc/lib/."' in scripts
+
+
+def test_build_utils_provides_cmp() -> None:
+  assert build_utils.builder is bootstrap_binaries
+  scripts = _scripts(build_utils)
+  assert 'bin/cmp' in scripts
+  assert 'sha256sum' in scripts
