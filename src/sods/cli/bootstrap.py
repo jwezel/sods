@@ -168,6 +168,15 @@ from sods.bootstrap import (
   HEX41_DRIVER_BINARY,
   HEX41_DRIVER_HEX11,
   HEX41_DRIVER_SHA256,
+  HEX42_COMPILER_BINARY,
+  HEX42_COMPILER_HEX11,
+  HEX42_COMPILER_SHA256,
+  HEX42_CODEGEN_BINARY,
+  HEX42_CODEGEN_HEX11,
+  HEX42_CODEGEN_SHA256,
+  HEX42_DRIVER_BINARY,
+  HEX42_DRIVER_HEX11,
+  HEX42_DRIVER_SHA256,
   SEED,
   STAGE2_SHA256,
   STAGE2_SOURCE,
@@ -738,7 +747,7 @@ def add_bootstrap_parser(
   hex29.add_argument('--output', required=True, metavar='FILE')
 
   codegen = commands.add_parser(
-    'codegen', help='build the self-hosted hex41 code generator'
+    'codegen', help='build the self-hosted hex42 code generator'
   )
   codegen.add_argument('--output', required=True, metavar='FILE')
 
@@ -792,6 +801,17 @@ def add_bootstrap_parser(
   hex41.add_argument('--source', required=True, metavar='FILE')
   hex41.add_argument('--output', required=True, metavar='FILE')
 
+  hex42_compiler = commands.add_parser(
+    'hex42-compiler', help='build the hex42 compiler with the hex11 assembler'
+  )
+  hex42_compiler.add_argument('--output', required=True, metavar='FILE')
+
+  hex42 = commands.add_parser(
+    'hex42', help='compile a hex42 language source to hex11 text'
+  )
+  hex42.add_argument('--source', required=True, metavar='FILE')
+  hex42.add_argument('--output', required=True, metavar='FILE')
+
   hex39_driver = commands.add_parser(
     'hex39-driver',
     help='build the self-hosted hex39 source-to-binary driver',
@@ -809,6 +829,12 @@ def add_bootstrap_parser(
     help='build the self-hosted hex41 source-to-binary driver',
   )
   hex41_driver.add_argument('--output', required=True, metavar='FILE')
+
+  hex42_driver = commands.add_parser(
+    'hex42-driver',
+    help='build the self-hosted hex42 source-to-binary driver',
+  )
+  hex42_driver.add_argument('--output', required=True, metavar='FILE')
 
   hex1 = commands.add_parser(
     'hex1', help='assemble a hex1 source with the seed assembler'
@@ -1042,6 +1068,12 @@ def run_bootstrap_command(arguments: argparse.Namespace) -> int:
       return _hex41(arguments)
     if arguments.bootstrap_command == 'hex41-driver':
       return _hex41_driver(arguments)
+    if arguments.bootstrap_command == 'hex42-compiler':
+      return _hex42_compiler(arguments)
+    if arguments.bootstrap_command == 'hex42':
+      return _hex42(arguments)
+    if arguments.bootstrap_command == 'hex42-driver':
+      return _hex42_driver(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -1779,7 +1811,7 @@ def _hex12(arguments: argparse.Namespace) -> int:
 
 
 def _compile(arguments: argparse.Namespace) -> int:
-  compiler = _hex41_compiler_binary()
+  compiler = _hex42_compiler_binary()
   assembler = _hex11_assembler_binary()
   source = Path(arguments.source).read_bytes()
   hex_source = _run_tool(compiler, source)
@@ -2741,6 +2773,55 @@ def _hex34_compiler(arguments: argparse.Namespace) -> int:
   return 0
 
 
+def _hex42_compiler_binary() -> bytes:
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX42_COMPILER_HEX11.encode())
+  if binary != HEX42_COMPILER_BINARY:
+    raise SodsError('hex42 compiler built by hex11 does not match the seed')
+  if sha256(binary) != HEX42_COMPILER_SHA256:
+    raise SodsError('hex42 compiler hash mismatch')
+  return binary
+
+
+def _hex42_compiler(arguments: argparse.Namespace) -> int:
+  binary = _hex42_compiler_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex42-compiler {output} {sha256(binary).base32()}')
+  return 0
+
+
+def _hex42(arguments: argparse.Namespace) -> int:
+  compiler = _hex42_compiler_binary()
+  source = Path(arguments.source).read_bytes()
+  output_bytes = _run_tool(compiler, source)
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(output_bytes)
+  print(f'hex42 {output} {sha256(output_bytes).base32()}')
+  return 0
+
+
+def _hex42_driver_binary() -> bytes:
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX42_DRIVER_HEX11.encode())
+  if binary != HEX42_DRIVER_BINARY:
+    raise SodsError('hex42 driver built by hex11 does not match the seed')
+  if sha256(binary) != HEX42_DRIVER_SHA256:
+    raise SodsError('hex42 driver hash mismatch')
+  return binary
+
+
+def _hex42_driver(arguments: argparse.Namespace) -> int:
+  binary = _hex42_driver_binary()
+  output = Path(arguments.output)
+  output.parent.mkdir(parents=True, exist_ok=True)
+  output.write_bytes(binary)
+  output.chmod(0o755)
+  print(f'hex42-driver {output} {sha256(binary).base32()}')
+  return 0
+
+
 def _hex41_compiler_binary() -> bytes:
   binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX41_COMPILER_HEX11.encode())
   if binary != HEX41_COMPILER_BINARY:
@@ -2761,7 +2842,7 @@ def _hex41_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex41(arguments: argparse.Namespace) -> int:
-  compiler = _hex41_compiler_binary()
+  compiler = _hex42_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -2810,7 +2891,7 @@ def _hex40_compiler(arguments: argparse.Namespace) -> int:
 
 
 def _hex40(arguments: argparse.Namespace) -> int:
-  compiler = _hex41_compiler_binary()
+  compiler = _hex42_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -2878,7 +2959,7 @@ def _hex38_assembler(arguments: argparse.Namespace) -> int:
 
 
 def _hex34(arguments: argparse.Namespace) -> int:
-  compiler = _hex41_compiler_binary()
+  compiler = _hex42_compiler_binary()
   source = Path(arguments.source).read_bytes()
   output_bytes = _run_tool(compiler, source)
   output = Path(arguments.output)
@@ -2889,11 +2970,11 @@ def _hex34(arguments: argparse.Namespace) -> int:
 
 
 def _codegen(arguments: argparse.Namespace) -> int:
-  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX41_CODEGEN_HEX11.encode())
-  if binary != HEX41_CODEGEN_BINARY:
-    raise SodsError('hex41 codegen built by hex11 does not match the seed')
-  if sha256(binary) != HEX41_CODEGEN_SHA256:
-    raise SodsError('hex41 codegen hash mismatch')
+  binary = _run_tool(HEX11_ASSEMBLER_BINARY, HEX42_CODEGEN_HEX11.encode())
+  if binary != HEX42_CODEGEN_BINARY:
+    raise SodsError('hex42 codegen built by hex11 does not match the seed')
+  if sha256(binary) != HEX42_CODEGEN_SHA256:
+    raise SodsError('hex42 codegen hash mismatch')
   output = Path(arguments.output)
   output.parent.mkdir(parents=True, exist_ok=True)
   output.write_bytes(binary)
