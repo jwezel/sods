@@ -288,7 +288,7 @@ topic; append rather than rewrite.
 
 ## Bootstrap seed
 
-- `sods bootstrap` manages fifty artifacts: `hex0-exit42`, `hex1-stage1`,
+- `sods bootstrap` manages fifty-two artifacts: `hex0-exit42`, `hex1-stage1`,
   `hex1-assembler`, `hex2-assembler`, `hex2-stage2`, `hex3-assembler`,
   `hex3-stage3`, `hex4-assembler`, `hex4-stage4`, `hex5-assembler`,
   `hex5-stage5`, `hex6-assembler`, `hex6-stage6`, `hex7-assembler`,
@@ -300,7 +300,8 @@ topic; append rather than rewrite.
   `hex17-compiler`, `hex17-stage17`, `hex18-compiler`, `hex18-stage18`,
   `hex19-compiler`, `hex19-stage19`, `hex20-compiler`, `hex20-stage20`,
   `hex21-compiler`, `hex21-stage21`, `hex22-compiler`, `hex22-stage22`,
-  `hex23-compiler`, `hex23-stage23`, `hex24-compiler`, and `hex24-stage24`.
+  `hex23-compiler`, `hex23-stage23`, `hex24-compiler`, `hex24-stage24`,
+  `hex25-compiler`, and `hex25-stage25`.
 - Assemblers/compilers are freestanding static x86-64 binaries: hex1 embedded
   as hex0, hex2 as hex1, hex3 as hex2, hex4 as hex3, hex5 as hex4, hex6 as
   hex5, hex7 as hex6, hex8 as hex7, hex9 as hex8, hex10 as hex9, hex11 as
@@ -325,17 +326,19 @@ topic; append rather than rewrite.
   equality; hex22 adds fnptr types, function values, and indirect calls;
   hex23 prepends a standard library (strlen/strcmp/strcpy/print_int);
   hex24 adds printf0-3 (%d/%s/%c/%%), a write builtin, and buffered
-  format-then-write output.
+  format-then-write output; hex25 adds include composition and const
+  declarations.
 - Tests build each compiler/assembler with the previous binary, compare with
   the Python reference, assemble the next stage, and run it (`stage1`..
-  `stage24`); an include test composes and runs a stage from multiple files,
-  stage10 checks dot and forward `.equ`, stage11 links objects, and stage12–24
+  `stage25`); an include test composes and runs a stage from multiple files,
+  stage10 checks dot and forward `.equ`, stage11 links objects, and stage12–25
   are compiled from source and run (including recursion, strings, arrays,
   typed pointers, signatures, structs, nested structs, struct arrays,
   allocation, scopes, free-list reuse, split/coalesce, pointer equality,
-  function pointers, the standard library, and printf-style output).
+  function pointers, the standard library, printf-style output, constants,
+  and include composition).
 - Python remains the initial hex0 tool, the manifest verifier, and a reference
-  linker (`link_hex11`). The remaining chain is hex25 → … → gcc/Python and
+  linker (`link_hex11`). The remaining chain is hex26 → … → gcc/Python and
   dropping the host bridge.
 
 ## Importers
