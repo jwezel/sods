@@ -47,6 +47,8 @@ poetry run sods bootstrap hex3-assembler --output /tmp/hex3-assembler
 poetry run sods bootstrap stage3 --output /tmp/stage3 --run
 poetry run sods bootstrap hex4-assembler --output /tmp/hex4-assembler
 poetry run sods bootstrap stage4 --output /tmp/stage4 --run
+poetry run sods bootstrap hex5-assembler --output /tmp/hex5-assembler
+poetry run sods bootstrap stage5 --output /tmp/stage5 --run
 
 poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db \
   add ./some-directory

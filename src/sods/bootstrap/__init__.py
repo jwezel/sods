@@ -6,6 +6,7 @@ from sods.bootstrap.hex1 import assemble_hex1
 from sods.bootstrap.hex2 import assemble_hex2
 from sods.bootstrap.hex3 import assemble_hex3
 from sods.bootstrap.hex4 import assemble_hex4
+from sods.bootstrap.hex5 import assemble_hex5
 from sods.bootstrap.assembler import (
   HEX1_ASSEMBLER_ARTIFACT,
   HEX1_ASSEMBLER_BINARY,
@@ -29,6 +30,12 @@ from sods.bootstrap.assembler4 import (
   HEX4_ASSEMBLER_BINARY,
   HEX4_ASSEMBLER_HEX3,
   HEX4_ASSEMBLER_SHA256,
+)
+from sods.bootstrap.assembler5 import (
+  HEX5_ASSEMBLER_ARTIFACT,
+  HEX5_ASSEMBLER_BINARY,
+  HEX5_ASSEMBLER_HEX4,
+  HEX5_ASSEMBLER_SHA256,
 )
 from sods.bootstrap.manifest import (
   BootstrapArtifact,
@@ -72,6 +79,13 @@ from sods.bootstrap.stage4 import (
   STAGE4_SOURCE,
   stage4_binary,
 )
+from sods.bootstrap.stage5 import (
+  STAGE5_ARTIFACT,
+  STAGE5_BINARY,
+  STAGE5_SHA256,
+  STAGE5_SOURCE,
+  stage5_binary,
+)
 
 SEED = BootstrapSeed(
   1,
@@ -85,6 +99,8 @@ SEED = BootstrapSeed(
     STAGE3_ARTIFACT,
     HEX4_ASSEMBLER_ARTIFACT,
     STAGE4_ARTIFACT,
+    HEX5_ASSEMBLER_ARTIFACT,
+    STAGE5_ARTIFACT,
   ),
 )
 
@@ -110,6 +126,10 @@ __all__ = [
   'HEX4_ASSEMBLER_BINARY',
   'HEX4_ASSEMBLER_HEX3',
   'HEX4_ASSEMBLER_SHA256',
+  'HEX5_ASSEMBLER_ARTIFACT',
+  'HEX5_ASSEMBLER_BINARY',
+  'HEX5_ASSEMBLER_HEX4',
+  'HEX5_ASSEMBLER_SHA256',
   'SEED',
   'STAGE0_ARTIFACT',
   'STAGE1_ARTIFACT',
@@ -128,18 +148,24 @@ __all__ = [
   'STAGE4_BINARY',
   'STAGE4_SHA256',
   'STAGE4_SOURCE',
+  'STAGE5_ARTIFACT',
+  'STAGE5_BINARY',
+  'STAGE5_SHA256',
+  'STAGE5_SOURCE',
   'assemble_artifact',
   'assemble_hex0',
   'assemble_hex1',
   'assemble_hex2',
   'assemble_hex3',
   'assemble_hex4',
+  'assemble_hex5',
   'load_seed',
   'stage0_binary',
   'stage1_binary',
   'stage2_binary',
   'stage3_binary',
   'stage4_binary',
+  'stage5_binary',
   'verify_seed',
   'write_seed',
 ]
