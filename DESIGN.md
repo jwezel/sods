@@ -941,7 +941,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - Package definitions are coupled to one CPython minor version.
 - Python has no macros. The abstraction layer is records, build systems, and
   decorators; users cannot define new syntax.
-- Python evaluation is slower than compiled Guile for huge package sets. The
+- Python evaluation is slower than a compiled language for huge package sets. The
   closure is small at this stage; the design does not depend on speed.
 
 **Non-goals**
