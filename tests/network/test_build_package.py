@@ -19,7 +19,7 @@ from sods.store.store import LocalStore
 
 pytestmark = [pytest.mark.network, pytest.mark.slow]
 
-PACKAGES = ('hello', 'zlib', 'sqlite')
+PACKAGES = ('gzip', 'hello', 'zlib', 'sqlite')
 
 
 @pytest.mark.skipif(
@@ -45,7 +45,17 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
     assert checked.built is True
     assert checked.outputs == result.outputs
 
-    if name == 'hello':
+    if name == 'gzip':
+      run = subprocess.run(
+        [str(output / 'bin/gzip'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert 'gzip' in run.stdout.lower()
+      assert (output / 'bin/gunzip').exists()
+    elif name == 'hello':
       run = subprocess.run(
         [str(output / 'bin/hello'), '--version'],
         capture_output=True,

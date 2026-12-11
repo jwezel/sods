@@ -7,23 +7,24 @@ from typing import Any
 import pytest
 
 from sods.core.hashing import Hash
-from sods.pkgs import hello, python_attrs, sqlite, zlib
+from sods.pkgs import gzip, hello, python_attrs, sqlite, zlib
 from sods.pkgs.package import Package
 
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 
 PACKAGES: dict[str, Package] = {
+  'gzip': gzip,
   'hello': hello,
   'zlib': zlib,
   'sqlite': sqlite,
   'python-attrs': python_attrs,
 }
-GNU_PACKAGES = ('hello', 'zlib', 'sqlite')
+GNU_PACKAGES = ('gzip', 'hello', 'zlib', 'sqlite')
 PYPROJECT_PHASES = ('unpack', 'build')
 
 # Phases a converted package adds on top of Guix's %standard-phases, as its
 # Guix counterpart does with modify-phases.
-GUIX_PACKAGE_PHASES = frozenset({'move-static-library'})
+GUIX_PACKAGE_PHASES = frozenset({'move-static-library', 'use-absolute-name-of-gzip'})
 
 
 def fixture(name: str) -> dict[str, Any]:
@@ -60,6 +61,15 @@ def test_c1_gnu_phases_are_an_ordered_subset_of_guix(name: str) -> None:
 
 def test_c1_pyproject_phases_are_the_expected_contract() -> None:
   assert python_attrs.effective_phases.names() == PYPROJECT_PHASES
+
+
+def test_gzip_matches_the_guix_arguments() -> None:
+  assert [flag.value for flag in gzip.configure_flags] == ['ac_cv_prog_LESS="less"']
+  names = gzip.effective_phases.names()
+  assert 'use-absolute-name-of-gzip' in names
+  assert names.index('use-absolute-name-of-gzip') > names.index('unpack')
+  assert names.index('use-absolute-name-of-gzip') < names.index('configure')
+  assert gzip.effective_phases.get('check').steps == ()
 
 
 def test_sqlite_configure_flags_match_the_transcription() -> None:

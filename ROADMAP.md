@@ -74,12 +74,12 @@ only needed for end-to-end runs. `add_text_to_store` trusts explicit references;
 - [x] context coverage check: every `Text` reference appears in the inputs
 - [x] `sods drv show / path / hash`
 - [x] `tools/guix_snapshot.py`: pinned Codeberg fetch → `.scm` snapshots
-- [x] C0 source fixtures for `hello`, `zlib`, `sqlite`, `python-attrs`
+- [x] C0 source fixtures for `gzip`, `hello`, `zlib`, `sqlite`, `python-attrs`
 - [x] C0 network tests against the real upstream sources
 - [ ] `tools/convert.py` and the C1 checker (moved to M4)
 - [ ] pinned copy of Guix's `gnu-build-system.scm` phase list (M4)
 
-**Exit met:** the four packages pass C0 without building anything; the same
+**Exit met:** the five packages pass C0 without building anything; the same
 derivation built by two code paths has one hash and one set of paths; the hash
 is independent of the store directory; input derivation paths are replaced by
 hashes.
@@ -125,13 +125,13 @@ input-only root are M6.
 - [x] `tools/convert.py`: Guix fixture → Python skeleton
 - [x] phase-name/flag C1 contract against the pinned Guix `%standard-phases`
       list (ordered subset; full parity deferred)
-- [x] `hello`, `zlib`, `sqlite` pass C0–C3s
+- [x] `gzip`, `hello`, `zlib`, `sqlite` pass C0–C3s
 - [ ] `python-attrs` C3s (needs a host Python with pip/build backends; C0/C1
       pass)
 - [ ] `sods verify <package>` (deferred)
 - [x] `sods build hello`
 
-**Exit met for the host-toolchain packages:** the three C-level packages build,
+**Exit met for the host-toolchain packages:** the four C-level packages build,
 run, and `--check`; the purity gate and hash-seed sweep pass.  Full package
 manager UX and `sods verify` move to M5.
 
@@ -196,7 +196,7 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] source-built bison for the kernel (with gnulib compatibility defines)
 - [x] QEMU boot verification (source kernel prints `SODS_BOOT_OK`)
 - [x] C4 comparison harness (`sods c4 compare`)
-- [x] actual C4 measurements for hello, zlib, and sqlite (all non-equal)
+- [x] actual C4 measurements for gzip, hello, zlib, and sqlite (all non-equal)
 - [x] C4 phase/output fidelity: strip, docs, licences, linker cache, static outputs
 - [x] Guix-compatible derivation hash and output-path computation (`sods drv guix`)
 - [x] byte-exact ATerm emission and round-trip (`sods drv guix --emit`)
@@ -263,13 +263,14 @@ built from source, and `guix hash -r` as the NAR oracle:
 | hello 2.12.3 | `0167z13b6d6bs6a25rwzd2d6advf62sa6hdirqq7phyzqjv3912v` | `0grj57xbkhac4x4bx3pmjppf2aamk0dksk5ddgrmax0glf13yrnr` | no |
 | zlib 1.3.1 | `0bh14y4micfbhmcr0lhh8xx7syv6aci5ffjlwj7r5020ry37f0pj` | `0g1a33xydi9mfm7fb5r59sazzl6ih4jrd0j48axb1ba5shysrd33` | no |
 | sqlite 3.39.3 | `0k7lds7j1cpinhnqpfdan24vv3fl89qinz6wg7db2gw749iz3g3p` | `007zjrd71wp9nv7rb6jjz87p4p4zs2hnq5br0qpyy2qj0ssqfg3i` | no |
+| gzip 1.14 | `1ja2azc9sxz358177kxy0x5pr4zc8smp0qvyhc1js5jp7xlvg2ys` | `10qmw5yy87and30kxjcyz930w6gl339c7r9qmdgrmhz01wvn9al0` | no |
 
 The phase/output gaps are now closed.  A converted package strips ELF files
 and archives, writes a dynamic linker cache, installs licence files into
 `share/doc`, compresses Info pages with gzip and man pages with zstd, removes
-`share/info/dir`, and splits a declared `static` output.  `hello`, `zlib`, and
-`sqlite` trees now match Guix exactly except for their binaries and the store
-prefix embedded in `.pc` and `.la` files.
+`share/info/dir`, and splits a declared `static` output.  `gzip`, `hello`, `zlib`,
+and `sqlite` trees now match Guix exactly except for their binaries and the
+store prefix embedded in `.pc` and `.la` files.
 
 That residue is structural: SODS hosts the conversions under
 `/tmp/sods-c4-store` and links against the host toolchain, so executables keep
@@ -339,5 +340,5 @@ SODS-native builders.
 1. Emit Guix-equivalent derivations: reproduce the builder script, arguments,
    environment, and input closure for `hello`, `zlib`, and `sqlite`.
 2. Build those derivations with the source bootstrap in a matching store root.
-3. Broader Guix conversion set beyond `hello`, `zlib`, and `sqlite`.
+3. Broader Guix conversion set beyond the current five packages.
 4. Bootable system image: kernel, initrd, bootloader, service manager.

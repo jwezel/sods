@@ -1,0 +1,17 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "gzip",
+  "name": "gzip",
+  "version": "1.14",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/gzip/gzip-1.14.tar.xz",
+    "fetch_url": "https://ftp.gnu.org/gnu/gzip/gzip-1.14.tar.xz",
+    "sha256_base32": "1ihaii7d3vznvj9vk1fkmpvd7pqbz0c8fyzr2pvgs2r2pn0vi9q1",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out"],
+  "inputs": [],
+  "native_inputs": []
+}

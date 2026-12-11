@@ -268,6 +268,10 @@ topic; append rather than rewrite.
   static output.  sqlite also sets `ac_cv_header_zlib_h=no` so the host's
   zlib.h does not leak a `-lz` into its `.la`/`.pc`; Guix's sqlite has no zlib
   input.  Its readline input is still unrepresented.
+- `gzip` 1.14 is the fifth conversion.  It skips the test suite (as Guix does),
+  passes `ac_cv_prog_LESS="less"`, and adds a post-unpack phase that rewrites
+  `gunzip.in`'s `exec 'gzip'` to the absolute `$out/bin/gzip`.  The phase name
+  is `use-absolute-name-of-gzip`, matching Guix.
 - Client calls use a short `timeout` for queries, a longer
   `operation_timeout` for path addition, verification, GC, and the full path
   listing, and `build_timeout` for builds. Malformed responses are wrapped as
