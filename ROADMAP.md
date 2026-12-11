@@ -198,7 +198,9 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] C4 comparison harness (`sods c4 compare`)
 - [x] actual C4 measurements for hello, zlib, and sqlite (all non-equal)
 - [x] C4 phase/output fidelity: strip, docs, licences, linker cache, static outputs
-- [ ] matching store layout and bootstrap toolchain (the remaining C4 gap)
+- [x] Guix-compatible derivation hash and output-path computation (`sods drv guix`)
+- [ ] emit Guix-equivalent derivations (builder, env, and input closure)
+- [ ] match the Guix store root and bootstrap toolchain
 - [ ] broader Guix conversion set
 - [x] Linux-only sandbox documented; macOS deferred
 
@@ -275,9 +277,38 @@ prefix.  C4 requires identical derivations and store paths from a full
 bootstrap, so it stays out of reach until that layout matches.  A Guix-gated
 network test (`tests/network/test_c4_guix.py`) keeps the comparison live.
 
+## Store layout: verified
+
+The store-path math was already Guix-compatible (`makeStorePath` prints
+`:sha256:` and XOR-folds the digest into 20 bytes), so the blocker was the
+derivation hash.  `sods drv guix FILE` now reads a real Nix/Guix
+`Derive(...)` ATerm, recursively hashes its input derivations, and reproduces
+the declared output paths:
+
+```
+$ sods drv guix /gnu/store/...-hello-2.12.3.drv
+Name: hello-2.12.3
+  out: /gnu/store/z41alj60i5a0jvbl56s0nj4h6gnrwn5v-hello-2.12.3 (OK)
+$ sods drv guix /gnu/store/...-zlib-1.3.1.drv
+Name: zlib-1.3.1
+  out: /gnu/store/l9b9afkpdp6l5nv3yn5gf26jvm00ky49-zlib-1.3.1 (OK)
+  static: /gnu/store/7zid9jk09rj08hk3vqpv4cy64lbx47zr-zlib-1.3.1-static (OK)
+```
+
+The algorithm matches Guix in both directions: a derivation's own hash masks
+its output paths and output-valued environment entries, input derivations hash
+with their real output paths, fixed-output derivations hash
+`fixed:out:[r:]<algo>:<hash>:<path>`, and argument order is preserved while
+environment keys, sources, inputs, and outputs are sorted.  Single-output,
+multi-output, and fixed-output derivations all verify.
+
+What remains is *emitting* an equivalent derivation: the same builder script,
+arguments, environment, and input closure, built in a matching store root.
+
 ## Immediate next actions
 
-1. Match the store layout and toolchain: build the conversions with the
-   source bootstrap so derivations, paths, and interpreters agree with Guix.
-2. Broader Guix conversion set beyond `hello`, `zlib`, and `sqlite`.
-3. Bootable system image: kernel, initrd, bootloader, service manager.
+1. Emit Guix-equivalent derivations: reproduce the builder script, arguments,
+   environment, and input closure for `hello`, `zlib`, and `sqlite`.
+2. Build those derivations with the source bootstrap in a matching store root.
+3. Broader Guix conversion set beyond `hello`, `zlib`, and `sqlite`.
+4. Bootable system image: kernel, initrd, bootloader, service manager.

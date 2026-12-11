@@ -980,8 +980,22 @@ the store prefix recorded in `.pc` and `.la` files.
 The starter set was measured against the pinned commit; none are equal.  The
 remaining differences come from the host toolchain and the `/tmp/sods-c4-store`
 root: executables keep the host interpreter and build id, and path-recording
-files carry another prefix.  Reaching C4 needs identical derivations and store
-paths from the full bootstrap, not just matching package versions.  A network
+files carry another prefix.
+
+C4 therefore has two halves.  The first is the store layout: the derivation
+hash and the path it produces.  SODS's `make_store_path` already matches Guix
+(`:sha256:`, XOR-fold into 20 bytes), and `sods drv guix FILE` now reproduces
+Guix's derivation hash over a real ATerm `.drv`: it masks the derivation's own
+output paths and output-valued environment entries, replaces input derivations
+with their hashes, hashes fixed outputs as
+`fixed:out:[r:]<algo>:<hash>:<path>`, preserves argument order, and sorts
+environment keys, sources, inputs, and outputs.  Real single-output,
+multi-output, and fixed-output derivations verify against their declared
+paths.
+
+The second half is emission: SODS must generate the same builder script,
+arguments, environment, and input closure, then build it in a matching store
+root with the source bootstrap.  Only then can the output NAR match.  A network
 test (`tests/network/test_c4_guix.py`) repeats a real `zlib` comparison whenever
 Guix is installed.
 
@@ -1083,7 +1097,8 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-381 tests pass, 17 network tests pass when selected, 1 QEMU test is skipped,
+388 tests pass, 17 network tests pass when selected, 1 QEMU test is skipped,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
-Deferred: matching the Guix store layout and bootstrap toolchain for C4.
+Deferred: emitting Guix-equivalent derivations and building them with the
+source bootstrap in a matching store root.

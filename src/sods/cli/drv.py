@@ -14,6 +14,7 @@ from sods.drv.canonical import drv_bytes, read_drv
 from sods.drv.derivation import Derivation
 from sods.drv.errors import DerivationError
 from sods.drv.graph import DerivationGraph
+from sods.drv.guix import parse_derivation, verify
 
 
 def add_drv_parser(
@@ -40,10 +41,18 @@ def add_drv_parser(
   )
   hash_parser.add_argument('file')
 
+  guix = commands.add_parser(
+    'guix', help='verify a Nix/Guix ATerm derivation against its output paths'
+  )
+  guix.add_argument('file')
+  guix.add_argument('--json', action='store_true')
+
 
 def run_drv_command(arguments: argparse.Namespace) -> int:
   '''Dispatch a parsed ``drv`` command.'''
   try:
+    if arguments.drv_command == 'guix':
+      return _guix(arguments)
     data = Path(arguments.file).read_bytes()
     derivation = read_drv(data, arguments.store_dir)
     if arguments.drv_command == 'show':
@@ -57,6 +66,39 @@ def run_drv_command(arguments: argparse.Namespace) -> int:
     return 1
   print('sods: unknown drv command', file=sys.stderr)
   return 2
+
+
+def _guix(arguments: argparse.Namespace) -> int:
+  derivation = parse_derivation(Path(arguments.file).read_bytes())
+  results = verify(derivation)
+  equal = all(result.matches for result in results)
+  if arguments.json:
+    print(
+      json.dumps(
+        {
+          'name': derivation.name,
+          'outputs': [
+            {
+              'name': result.name,
+              'declared': result.declared,
+              'computed': result.computed,
+              'matches': result.matches,
+            }
+            for result in results
+          ],
+          'matches': equal,
+        },
+        indent=2,
+      )
+    )
+    return 0 if equal else 1
+  print(f'Name: {derivation.name}')
+  for result in results:
+    status = 'OK' if result.matches else 'MISMATCH'
+    print(f'  {result.name}: {result.computed} ({status})')
+    if not result.matches:
+      print(f'    declared: {result.declared}')
+  return 0 if equal else 1
 
 
 def _show(derivation: Derivation, arguments: argparse.Namespace) -> int:

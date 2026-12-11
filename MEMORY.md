@@ -238,6 +238,18 @@ topic; append rather than rewrite.
   and the store prefix in `.pc`/`.la` files.  The conversions use a host
   toolchain and `/tmp/sods-c4-store`, so C4 needs identical derivations and
   store paths from a full bootstrap.
+- `sods drv guix FILE` reads a real Nix/Guix `Derive(...)` ATerm and reproduces
+  its output paths.  The store-path formula already matched Guix
+  (`makeStorePath` prints `:sha256:` and XOR-folds the digest into 20 bytes).
+  The derivation hash is subtle: a derivation's *own* hash masks its output
+  paths and output-valued env entries, while *input* derivations hash with
+  their real output paths.  Fixed outputs hash
+  `fixed:out:[r:]<algo>:<hash>:<path>`; args keep their order, but env keys,
+  sources, inputs (keyed by hex hash), and outputs are sorted.  The ATerm
+  serialiser must not sort args; doing so was the one bug that broke the
+  verification.
+- `Hash.hexdigest` is a property, not a method.  Calling `.hexdigest()` makes
+  basedpyright report "Object of type str is not callable" at the receiver.
 - The GNU build system now mirrors Guix's post-install phases: `strip`
   (`--strip-unneeded --enable-deterministic-archives` for ELF and ar files),
   `make-dynamic-linker-cache` (an `ldconfig` cache from `ldd` results),
