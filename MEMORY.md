@@ -216,11 +216,12 @@ topic; append rather than rewrite.
 - `linux` builds 6.6.30 with tinyconfig plus initramfs, devtmpfs, serial, and
   scripts/binfmt options.  It compiles with gcc-12 via a wrapper around the
   real `x86_64-pc-linux-gnu-gcc-12.5.0`; `-idirafter` keeps the sysroot's UAPI
-  headers behind the kernel's own.  `binutils-2.42`, `flex`, `bc`,
+  headers behind the kernel's own.  `binutils-2.42`, `bison`, `flex`, `bc`,
   `findutils`, `zlib`, and `libelf` are source-built packages used by the
-  kernel.  Bison still comes from the host: the 3.8.2 gnulib build hits
-  `O_BINARY`/`posix_spawn_file_actions_addchdir` environment mismatches.
-  QEMU boot checking is gated on `qemu-system-x86_64`.
+  kernel.  Bison 3.8.2 needs `-DO_BINARY=0 -DO_TEXT=0`,
+  `-DGNULIB_defined_F_DUPFD_CLOEXEC=0`, and the
+  `posix_spawn_file_actions_addchdir` alias to build against the available
+  glibc.  QEMU boot checking is gated on `qemu-system-x86_64`.
 - `sods c4 compare` builds a package with Guix, runs
   `guix archive --export --no-recursion`, and compares the NAR hash with the
   SODS path's `dump_path` hash.  The harness is tested with a fake Guix

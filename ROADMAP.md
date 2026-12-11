@@ -190,10 +190,10 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] crates.io, git, and Hackage importers
 - [x] `sods.system`: operating-system record and services
 - [x] rootfs/initrd/ISO assembly with a minimal `/init` service manager
-- [x] Linux 6.6.30 kernel built with gcc-12 (host Kconfig toolchain)
+- [x] Linux 6.6.30 kernel built with gcc-12 and source-built Kconfig tools
 - [x] source-built binutils 2.42 for the kernel assembler/linker
 - [x] source-built flex, bc, findutils, zlib, and libelf for the kernel
-- [ ] source-built bison for the kernel (gnulib/glibc incompatibility)
+- [x] source-built bison for the kernel (with gnulib compatibility defines)
 - [ ] QEMU boot verification (needs `qemu-system-x86_64`)
 - [x] C4 comparison harness (`sods c4 compare`)
 - [ ] broader Guix conversion set; actual C4 measurements
@@ -240,8 +240,8 @@ this environment does not provide:
 - **Bootstrap chain:** complete from the fully seeded userland through
   Python 3.11.
 - **Bootable image:** rootfs/initrd/ISO assembly, a source-built Linux kernel,
-  binutils, and most Kconfig/libelf tools exist; host bison and QEMU
-  verification remain.
+  binutils, and source-built Kconfig/libelf tools exist; QEMU verification
+  remains.
 - **C4 measurements:** the comparison harness is implemented, but actual
   measurements need a Guix installation.
 
@@ -251,7 +251,7 @@ These are separate infrastructure projects, not local code changes.
 
 ## Immediate next actions
 
-1. Replace the remaining host bison, then verify the image under QEMU when
-   `qemu-system-x86_64` is available.
+1. Verify the source-built kernel image under QEMU when
+   `qemu-system-x86_64` is available, then continue C4 measurements.
 2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 3. Bootable system image: kernel, initrd, bootloader, service manager.

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from sods.pkgs.kernel import bc, elfutils, findutils, flex, zlib
+from sods.pkgs.kernel import bc, bison, elfutils, findutils, flex, zlib
 from sods.pkgs.phases import Shell
 
 
 def test_kernel_tool_packages_are_source_built() -> None:
   for package, name, version in (
+    (bison, 'bison', '3.8.2'),
     (flex, 'flex', '2.6.4'),
     (bc, 'bc', '1.07.1'),
     (findutils, 'findutils', '4.9.0'),

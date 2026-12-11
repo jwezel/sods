@@ -96,6 +96,7 @@ bison = Package(
     CC=Text('/usr/bin/gcc'),
     CPPFLAGS=Text(
       '-D_GNU_SOURCE -DO_BINARY=0 -DO_TEXT=0 '
+      '-DGNULIB_defined_F_DUPFD_CLOEXEC=0 '
       '-Dposix_spawn_file_actions_addchdir='
       'posix_spawn_file_actions_addchdir_np'
     ),
@@ -103,7 +104,7 @@ bison = Package(
   phases=Phases.of(
     Phase('unpack', (Shell(UNPACK_SCRIPT),)),
     Phase('configure', (Shell(Text('./configure --prefix="$out"')),)),
-    Phase('build', (Shell(Text('make -j16 src/bison')),)),
+    Phase('build', (Shell(Text('make -j16')),)),
     Phase(
       'install',
       (
@@ -408,6 +409,7 @@ linux_kernel = Package(
     gcc_12,
     gnu_make,
     bootstrap_sysroot,
+    bison,
     flex,
     bc,
     findutils,
@@ -429,6 +431,7 @@ linux_kernel = Package(
 __all__ = [
   'bc',
   'binutils_2_42',
+  'bison',
   'elfutils',
   'findutils',
   'flex',
