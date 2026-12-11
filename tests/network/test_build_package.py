@@ -54,7 +54,15 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
       )
       assert run.returncode == 0
       assert 'hello' in run.stdout.lower()
+      assert (output / 'share/info/hello.info.gz').exists()
+      assert not (output / 'share/info/dir').exists()
+      assert (output / 'share/doc/hello-2.12.3/COPYING').exists()
     elif name == 'sqlite':
       assert (output / 'bin/sqlite3').exists()
+      static = Path(result.outputs['static'].path)
+      assert (static / 'lib/libsqlite3.a').exists()
+      assert not (output / 'lib/libsqlite3.a').exists()
     elif name == 'zlib':
-      assert (output / 'lib/libz.a').exists()
+      static = Path(result.outputs['static'].path)
+      assert (static / 'lib/libz.a').exists()
+      assert not (output / 'lib/libz.a').exists()

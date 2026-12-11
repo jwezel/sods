@@ -316,6 +316,7 @@ class PackagePlan:
       )
       environment['SODS_CONFIGURE_FLAGS'] = _flags_text(configure_flags)
       environment['SODS_MAKE_FLAGS'] = _flags_text(make_flags)
+      environment['SODS_PACKAGE'] = Text(package.store_name)
 
       derivation = Derivation(
         name=package.store_name,

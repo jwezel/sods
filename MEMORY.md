@@ -233,11 +233,23 @@ topic; append rather than rewrite.
   packages share a name (`sqlite` vs `sqlite-next`), pin the version in the
   spec (`sqlite@3.39.3`).
 - Measured C4 against Guix commit `9c91d4c` for `hello` 2.12.3, `zlib` 1.3.1,
-  and `sqlite` 3.39.3; all three NAR hashes differ.  The causes are structural:
-  the conversions use a host toolchain and `/tmp/sods-c4-store`, so binaries
-  and `pkg-config` files embed another prefix, and the GNU build-system
-  conversion lacks Guix's documentation compression and output splitting.  C4
-  needs identical derivations and store paths from a full bootstrap.
+  and `sqlite` 3.39.3; all three NAR hashes differ.  The phase/output gaps are
+  closed: the trees match except for binaries (host interpreter and build id)
+  and the store prefix in `.pc`/`.la` files.  The conversions use a host
+  toolchain and `/tmp/sods-c4-store`, so C4 needs identical derivations and
+  store paths from a full bootstrap.
+- The GNU build system now mirrors Guix's post-install phases: `strip`
+  (`--strip-unneeded --enable-deterministic-archives` for ELF and ar files),
+  `make-dynamic-linker-cache` (an `ldconfig` cache from `ldd` results),
+  `install-license-files` (licence files into `share/doc/<name>-<version>`),
+  and `compress-documentation` (zstd for man pages, gzip for Info, and removal
+  of `share/info/dir`).  The engine exports `SODS_OUTPUTS` as newline-separated
+  output paths and `SODS_PACKAGE` as `name-version`; the scripts loop over the
+  outputs instead of assuming `$out`.
+- `zlib` and `sqlite` declare `("out" "static")` and move their `.a` into the
+  static output.  sqlite also sets `ac_cv_header_zlib_h=no` so the host's
+  zlib.h does not leak a `-lz` into its `.la`/`.pc`; Guix's sqlite has no zlib
+  input.  Its readline input is still unrepresented.
 - Client calls use a short `timeout` for queries, a longer
   `operation_timeout` for path addition, verification, GC, and the full path
   listing, and `build_timeout` for builds. Malformed responses are wrapped as
@@ -430,8 +442,9 @@ topic; append rather than rewrite.
   C1 phase-name contract while skipping work.
 - The host `/usr/bin/python3` in this environment has no `pip`, so
   `python-attrs` C3s is deferred. Its C0/C1 checks pass.
-- `hello`, `zlib`, and `sqlite` build and `--check` through the package layer.
-  zlib needs a custom configure phase; sqlite transcribes Guix's CFLAGS.
+- `hello`, `zlib`, and `sqlite` build and `--check` through the package layer,
+  including stripping and documentation compression.  zlib needs a custom
+  configure phase; sqlite transcribes Guix's CFLAGS and disables host zlib.
 - `sods build hello` resolves the package, fetches the source, plans, builds,
   and writes the `.drv`.
 - `Package.impure_host_toolchain` defaults to **False**. M4 conversions opt in
@@ -449,9 +462,9 @@ topic; append rather than rewrite.
 - The purity gate also bans `sys`, `importlib`, `builtins`, `ctypes`, `gc`,
   imports of `sods.engine`/`store`/`lang`/`cli`/`daemon`, and IO-shaped
   attribute calls such as `read_text`, `write_bytes`, `urlopen`, and `run`.
-- C1 now pins the actual Guix `%standard-phases` list: our GNU phase names must
-  be an ordered subset of it. zlib/sqlite still reduce Guix's `out`/`static`
-  outputs, and sqlite's readline input remains unrepresented.
+- C1 pins the actual Guix `%standard-phases` list: our standard phase names
+  must keep Guix's relative order.  Package-specific phases such as
+  `move-static-library` are allowed on top of the standard list.
 - The purity AST gate scans `sods/pkgs/packages` only; the framework modules may
   import `pathlib` for type annotations.
 - `Package` canonicalises deterministically across `PYTHONHASHSEED`; the

@@ -31,6 +31,142 @@ make "$@"''')
 
 INSTALL_SCRIPT = Text('make install')
 
+# Strip ELF files and archives the way Guix's ``strip`` phase does.  ``strip``
+# is only available for host-toolchain builds; pure builds skip this.
+STRIP_SCRIPT = Text(
+  '''if command -v strip >/dev/null 2>&1 && command -v od >/dev/null 2>&1; then
+  for directory in ${SODS_OUTPUTS:-}; do
+    for subdirectory in lib lib64 libexec bin sbin; do
+      [ -d "$directory/$subdirectory" ] || continue
+      find "$directory/$subdirectory" -type f | while IFS= read -r file; do
+        magic=$(od -An -N8 -tx1 "$file" 2>/dev/null | tr -d '[:space:]')
+        case "$magic" in
+          7f454c46*|213c617263683e0a)
+            strip --strip-unneeded --enable-deterministic-archives "$file" \\
+              2>/dev/null || true
+            ;;
+        esac
+      done
+    done
+  done
+fi'''
+)
+
+# Create etc/ld.so.cache for executables, as Guix's
+# ``make-dynamic-linker-cache`` phase does.  The cache is only an accelerator;
+# failures are not fatal.
+LINKER_CACHE_SCRIPT = Text('''make_dynamic_linker_cache() {
+  directory=$1
+  [ -d "$directory" ] || return 0
+  search=$TMPDIR/ld.so.search
+  : > "$search"
+  for subdirectory in bin sbin libexec; do
+    [ -d "$directory/$subdirectory" ] || continue
+    find "$directory/$subdirectory" -type f | while IFS= read -r file; do
+      magic=$(od -An -N4 -tx1 "$file" 2>/dev/null | tr -d '[:space:]')
+      [ "$magic" = 7f454c46 ] || continue
+      ldd "$file" 2>/dev/null | sed -n 's/.*=> \\(\\/[^ ]*\\).*/\\1/p' || true
+    done >> "$search"
+  done
+  [ -s "$search" ] || return 0
+  sed 's#/[^/]*$##' "$search" | sort -u > "$TMPDIR/ld.so.conf"
+  mkdir -p "$directory/etc"
+  ldconfig -f "$TMPDIR/ld.so.conf" -C "$directory/etc/ld.so.cache" \\
+    >/dev/null 2>&1 || true
+}
+
+for directory in ${SODS_OUTPUTS:-}; do
+  make_dynamic_linker_cache "$directory"
+done''')
+
+# Copy licence files from the source directory into share/doc, matching
+# Guix's ``install-license-files`` phase.
+LICENSE_SCRIPT = Text('''for directory in ${SODS_OUTPUTS:-}; do
+  target="$directory/share/doc/${SODS_PACKAGE:-package}"
+  for prefix in COPYING LICENSE LICENCE License Licence license licence CopyRight Copyright; do
+    for file in "./$prefix"*; do
+      [ -e "$file" ] || continue
+      mkdir -p "$target"
+      cp -a "$file" "$target/"
+    done
+  done
+done''')
+
+# Compress Info files with gzip and man pages with zstd when it is available,
+# then drop the generated share/info/dir index, as Guix does.
+COMPRESS_DOCUMENTATION_SCRIPT = Text('''compress_man() {
+  directory=$1
+  [ -d "$directory/share/man" ] || return 0
+  if command -v zstd >/dev/null 2>&1; then
+    compressor="zstd -19 --rm --threads ${SODS_JOBS:-1}"
+    extension=.zst
+  else
+    compressor="gzip --best --no-name"
+    extension=.gz
+  fi
+  find "$directory/share/man" -type f | while IFS= read -r file; do
+    case "$file" in *.gz|*.zst) continue ;; esac
+    case "${file##*/}" in
+      *.[0-9]|*.[0-9][A-Za-z]|*.[0-9][A-Za-z][A-Za-z]) ;;
+      *) continue ;;
+    esac
+    links=$(stat -c %h "$file" 2>/dev/null || printf '1')
+    [ "$links" -gt 1 ] && continue
+    $compressor "$file"
+  done
+  find "$directory/share/man" -type l | while IFS= read -r link; do
+    target=$(readlink "$link")
+    case "$target" in *.gz|*.zst) continue ;; esac
+    case "${link##*/}" in
+      *.[0-9]|*.[0-9][A-Za-z]|*.[0-9][A-Za-z][A-Za-z]) ;;
+      *) continue ;;
+    esac
+    case "$target" in
+      /*) absolute=$target ;;
+      *) absolute=${link%/*}/$target ;;
+    esac
+    [ -L "$absolute" ] && continue
+    rm -f "$link"
+    ln -s "$target$extension" "$link$extension"
+  done
+}
+
+compress_info() {
+  directory=$1
+  [ -d "$directory/share/info" ] || return 0
+  find "$directory/share/info" -type f | while IFS= read -r file; do
+    case "$file" in *.gz|*.zst) continue ;; esac
+    case "${file##*/}" in
+      *.info|*.info-[0-9]*) ;;
+      *) continue ;;
+    esac
+    links=$(stat -c %h "$file" 2>/dev/null || printf '1')
+    [ "$links" -gt 1 ] && continue
+    gzip --best --no-name "$file"
+  done
+  find "$directory/share/info" -type l | while IFS= read -r link; do
+    target=$(readlink "$link")
+    case "$target" in *.gz|*.zst) continue ;; esac
+    case "${link##*/}" in
+      *.info|*.info-[0-9]*) ;;
+      *) continue ;;
+    esac
+    case "$target" in
+      /*) absolute=$target ;;
+      *) absolute=${link%/*}/$target ;;
+    esac
+    [ -L "$absolute" ] && continue
+    rm -f "$link"
+    ln -s "$target.gz" "$link.gz"
+  done
+}
+
+for directory in ${SODS_OUTPUTS:-}; do
+  rm -f "$directory/share/info/dir"
+  compress_man "$directory"
+  compress_info "$directory"
+done''')
+
 
 @record
 class BuildSystem:
@@ -53,6 +189,10 @@ def _gnu_phases() -> Phases:
     Phase('build', (Shell(BUILD_SCRIPT),)),
     Phase('check', (Shell(Text('make check')),)),
     Phase('install', (Shell(INSTALL_SCRIPT),)),
+    Phase('strip', (Shell(STRIP_SCRIPT),)),
+    Phase('make-dynamic-linker-cache', (Shell(LINKER_CACHE_SCRIPT),)),
+    Phase('install-license-files', (Shell(LICENSE_SCRIPT),)),
+    Phase('compress-documentation', (Shell(COMPRESS_DOCUMENTATION_SCRIPT),)),
   )
 
 

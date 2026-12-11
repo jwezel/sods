@@ -21,6 +21,10 @@ PACKAGES: dict[str, Package] = {
 GNU_PACKAGES = ('hello', 'zlib', 'sqlite')
 PYPROJECT_PHASES = ('unpack', 'build')
 
+# Phases a converted package adds on top of Guix's %standard-phases, as its
+# Guix counterpart does with modify-phases.
+GUIX_PACKAGE_PHASES = frozenset({'move-static-library'})
+
 
 def fixture(name: str) -> dict[str, Any]:
   return json.loads((FIXTURES / f'{name}.json').read_text(encoding='utf-8'))
@@ -45,8 +49,13 @@ def test_c1_gnu_phases_are_an_ordered_subset_of_guix(name: str) -> None:
     json.loads((FIXTURES / 'gnu-phases.json').read_text(encoding='utf-8'))['phases']
   )
   ours = package.effective_phases.names()
-  assert set(ours) <= set(guix)
-  assert ours == tuple(phase for phase in guix if phase in set(ours))
+  standard = set(guix)
+  assert set(ours) <= standard | GUIX_PACKAGE_PHASES
+  # The standard phases keep Guix's relative order; package-specific phases
+  # slot in around them.
+  assert tuple(phase for phase in ours if phase in standard) == tuple(
+    phase for phase in guix if phase in set(ours)
+  )
 
 
 def test_c1_pyproject_phases_are_the_expected_contract() -> None:

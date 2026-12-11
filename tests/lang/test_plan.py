@@ -16,6 +16,7 @@ from sods.pkgs.buildsystems import copy_build_system, trivial_build_system
 from sods.pkgs.errors import PackageError
 from sods.pkgs.origin import origin
 from sods.pkgs.package import Package
+from sods.pkgs.phases import Phase, Phases, Shell
 from sods.store.nar import dump_path
 from sods.store.store import LocalStore
 
@@ -72,6 +73,43 @@ def test_local_source_copy_package_builds(store: LocalStore, tmp_path: Path) -> 
   engine = BuildEngine(store, plan.graph, BwrapSandbox(), log_dir=tmp_path / 'log')
   result = engine.build(derivation)
   assert (Path(result.outputs['out'].path) / 'data.txt').read_text() == 'payload'
+
+
+def test_build_exports_package_name_and_output_paths(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  package = Package(
+    'outputs-demo',
+    '1.0',
+    build_system=trivial_build_system,
+    phases=Phases.of(
+      Phase(
+        'install',
+        (
+          Shell(
+            Text(
+              'mkdir -p "$out"\n'
+              'printf "%s\\n" "$SODS_OUTPUTS" > "$out/outputs"\n'
+              'printf "%s\\n" "$SODS_PACKAGE" > "$out/package"'
+            )
+          ),
+        ),
+      )
+    ),
+    outputs=('out', 'extra'),
+    impure_host_toolchain=True,
+  )
+  plan = PackagePlan(store, system=SYSTEM)
+  derivation = plan.derivation(package)
+  engine = BuildEngine(store, plan.graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+  result = engine.build(derivation)
+  out = Path(result.outputs['out'].path)
+  assert (out / 'package').read_text().strip() == 'outputs-demo-1.0'
+  expected = {
+    result.outputs['out'].path,
+    result.outputs['extra'].path,
+  }
+  assert set((out / 'outputs').read_text().splitlines()) == expected
 
 
 def test_override_changes_the_derivation(store: LocalStore) -> None:

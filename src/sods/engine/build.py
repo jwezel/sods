@@ -211,6 +211,8 @@ class BuildEngine:
       env = {key: value.value for key, value in derivation.env.items()}
       for name, path in outputs.items():
         env[name] = str(path)
+      env['SODS_OUTPUTS'] = '\n'.join(str(path) for path in outputs.values())
+      env.setdefault('SODS_JOBS', str(os.cpu_count() or 1))
       env.setdefault('SOURCE_DATE_EPOCH', '1')
       env.setdefault('TZ', 'UTC')
       env.setdefault('LC_ALL', 'C')

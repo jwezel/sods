@@ -970,13 +970,19 @@ Guix, hashes its recursive NAR with `guix hash -r --format=nix-base32`, and
 compares that with the SODS `dump_path` hash.  (`guix archive --export` is not
 used because its stream carries an eight-byte count and a trailing signature.)
 
-The starter set was measured against the pinned commit.  None are equal:
-`hello` and `zlib` differ in their binaries and `pkg-config` prefixes because
-the SODS builds use a host toolchain and a different store root, and the GNU
-build-system conversion lacks Guix's documentation compression and output
-splitting.  Reaching C4 needs identical derivations and store paths from the
-full bootstrap, not just matching package versions.  A network test
-(`tests/network/test_c4_guix.py`) repeats a real `zlib` comparison whenever
+The GNU build-system conversion now mirrors Guix's post-install phases:
+ELF/ar stripping, a dynamic linker cache, licence installation under
+`share/doc`, documentation compression (gzip for Info, zstd for man pages),
+`share/info/dir` removal, and declared static outputs.  With those in place the
+`hello`, `zlib`, and `sqlite` trees match Guix except for their binaries and
+the store prefix recorded in `.pc` and `.la` files.
+
+The starter set was measured against the pinned commit; none are equal.  The
+remaining differences come from the host toolchain and the `/tmp/sods-c4-store`
+root: executables keep the host interpreter and build id, and path-recording
+files carry another prefix.  Reaching C4 needs identical derivations and store
+paths from the full bootstrap, not just matching package versions.  A network
+test (`tests/network/test_c4_guix.py`) repeats a real `zlib` comparison whenever
 Guix is installed.
 
 Starter set: `hello` (GNU build system), `zlib` (C library, no deps), `sqlite`
@@ -1054,6 +1060,8 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `Derivation`, `Output`, `DerivationGraph`, hash modulo, canonical `.drv` I/O
 - `BuildEngine`, `BwrapSandbox`, staged outputs, logs, `--check`
 - `Package`, `Origin`, `BuildSystem`, immutable `Phases`, `Shell`/`Run`/`Copy`
+- Guix-faithful GNU phases: strip, linker cache, licences, documentation
+  compression, and static output splitting
 - `PackagePlan`, purity gate, hash-seed sweep, four Guix conversions
 - profile manifests, generations, atomic switch, rollback, GC roots
 - `sods install/remove/upgrade/list-generations/roll-back/delete-generations/gc/size/graph/describe`
@@ -1075,7 +1083,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-377 tests pass, 17 network tests pass when selected, 1 QEMU test is skipped,
+381 tests pass, 17 network tests pass when selected, 1 QEMU test is skipped,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps and closing the C4 gaps.
+Deferred: matching the Guix store layout and bootstrap toolchain for C4.
