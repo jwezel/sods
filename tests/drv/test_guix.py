@@ -12,6 +12,7 @@ from sods.drv.errors import DerivationFormatError
 from sods.drv.guix import (
   GuixHasher,
   parse_derivation,
+  serialize_derivation,
   unparse_derivation,
   verify,
 )
@@ -36,6 +37,11 @@ def test_parse_and_roundtrip() -> None:
   assert unparse_derivation(derivation, inputs, mask_outputs=False) == (
     DERIVATION.encode()
   )
+
+
+def test_serialize_roundtrips_the_derivation() -> None:
+  derivation = parse_derivation(DERIVATION.encode())
+  assert serialize_derivation(derivation) == DERIVATION.encode()
 
 
 def test_mask_outputs_empties_paths_and_env_values() -> None:
@@ -70,6 +76,15 @@ def test_verify_a_real_guix_derivation(capsys: pytest.CaptureFixture[str]) -> No
 
 
 @pytest.mark.skipif(not HELLO_DRV, reason='a Guix hello derivation is required')
+@pytest.mark.skipif(not HELLO_DRV, reason='a Guix hello derivation is required')
+def test_emit_roundtrips_a_real_guix_derivation(
+  capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+  data = HELLO_DRV[0].read_bytes()
+  assert main(['drv', 'guix', str(HELLO_DRV[0]), '--emit']) == 0
+  assert capsysbinary.readouterr().out == data
+
+
 def test_verify_a_real_guix_derivation_json(
   capsys: pytest.CaptureFixture[str],
 ) -> None:

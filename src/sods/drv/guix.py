@@ -194,6 +194,12 @@ def verify(
   )
 
 
+def serialize_derivation(derivation: GuixDerivation) -> bytes:
+  '''Serialise a derivation in Nix's ATerm syntax, including real paths.'''
+  inputs = {path: sorted(names) for path, names in derivation.inputs.items()}
+  return unparse_derivation(derivation, inputs, mask_outputs=False)
+
+
 def unparse_derivation(
   derivation: GuixDerivation,
   inputs: Mapping[str, list[str]],

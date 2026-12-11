@@ -250,6 +250,12 @@ topic; append rather than rewrite.
   verification.
 - `Hash.hexdigest` is a property, not a method.  Calling `.hexdigest()` makes
   basedpyright report "Object of type str is not callable" at the receiver.
+- `sods drv guix --emit` round-trips a real Guix `.drv` byte-for-byte, and
+  `--json` exposes builder/args/env/inputs/sources.  The content gap is the
+  builder: Guix's `hello` uses a Guile 3.0.9 builder with 23 input derivations,
+  while SODS uses `/bin/sh` with no input derivations.  Strict C4 for Guix
+  GNU-build-system packages needs Guile and the full bootstrap closure, which
+  conflicts with the seed's no-Guile rule.
 - The GNU build system now mirrors Guix's post-install phases: `strip`
   (`--strip-unneeded --enable-deterministic-archives` for ELF and ar files),
   `make-dynamic-linker-cache` (an `ldconfig` cache from `ldd` results),

@@ -993,10 +993,16 @@ environment keys, sources, inputs, and outputs.  Real single-output,
 multi-output, and fixed-output derivations verify against their declared
 paths.
 
-The second half is emission: SODS must generate the same builder script,
-arguments, environment, and input closure, then build it in a matching store
-root with the source bootstrap.  Only then can the output NAR match.  A network
-test (`tests/network/test_c4_guix.py`) repeats a real `zlib` comparison whenever
+The second half is emission.  `sods drv guix --emit` re-serialises a parsed
+derivation to byte-identical ATerm, and `--json` exposes its fields.  The
+remaining content gap is concrete: Guix's `hello` uses a Guile 3.0.9 builder,
+six arguments, two env keys, twenty-three input derivations, and two sources,
+while SODS uses `/bin/sh`, a phase script, SODS_* variables, and no input
+derivations.  Reproducing Guix's builder needs Guile, which the seed excludes,
+plus the full bootstrap closure and Guix's compiled module-import files.  Strict
+C4 for GNU-build-system packages is therefore unreachable under the no-Guile
+constraint until that decision changes.  A network test
+(`tests/network/test_c4_guix.py`) repeats a real `zlib` comparison whenever
 Guix is installed.
 
 Starter set: `hello` (GNU build system), `zlib` (C library, no deps), `sqlite`
@@ -1097,8 +1103,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-388 tests pass, 17 network tests pass when selected, 1 QEMU test is skipped,
+390 tests pass, 17 network tests pass when selected, 1 QEMU test is skipped,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
-Deferred: emitting Guix-equivalent derivations and building them with the
-source bootstrap in a matching store root.
+Deferred: the Guile/builder-closure decision and a matching store root.

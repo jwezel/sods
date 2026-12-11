@@ -14,7 +14,7 @@ from sods.drv.canonical import drv_bytes, read_drv
 from sods.drv.derivation import Derivation
 from sods.drv.errors import DerivationError
 from sods.drv.graph import DerivationGraph
-from sods.drv.guix import parse_derivation, verify
+from sods.drv.guix import parse_derivation, serialize_derivation, verify
 
 
 def add_drv_parser(
@@ -46,6 +46,9 @@ def add_drv_parser(
   )
   guix.add_argument('file')
   guix.add_argument('--json', action='store_true')
+  guix.add_argument(
+    '--emit', action='store_true', help='write the canonical ATerm derivation'
+  )
 
 
 def run_drv_command(arguments: argparse.Namespace) -> int:
@@ -70,6 +73,9 @@ def run_drv_command(arguments: argparse.Namespace) -> int:
 
 def _guix(arguments: argparse.Namespace) -> int:
   derivation = parse_derivation(Path(arguments.file).read_bytes())
+  if arguments.emit:
+    sys.stdout.write(serialize_derivation(derivation).decode('utf-8'))
+    return 0
   results = verify(derivation)
   equal = all(result.matches for result in results)
   if arguments.json:
@@ -77,6 +83,12 @@ def _guix(arguments: argparse.Namespace) -> int:
       json.dumps(
         {
           'name': derivation.name,
+          'system': derivation.system,
+          'builder': derivation.builder,
+          'args': list(derivation.args),
+          'env': dict(derivation.env.items()),
+          'inputs': {path: sorted(names) for path, names in derivation.inputs.items()},
+          'sources': list(derivation.sources),
           'outputs': [
             {
               'name': result.name,

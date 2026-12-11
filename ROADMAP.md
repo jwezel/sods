@@ -199,7 +199,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] actual C4 measurements for hello, zlib, and sqlite (all non-equal)
 - [x] C4 phase/output fidelity: strip, docs, licences, linker cache, static outputs
 - [x] Guix-compatible derivation hash and output-path computation (`sods drv guix`)
-- [ ] emit Guix-equivalent derivations (builder, env, and input closure)
+- [x] byte-exact ATerm emission and round-trip (`sods drv guix --emit`)
+- [ ] reproduce Guix's hello builder, env, and input closure (blocked: Guile)
 - [ ] match the Guix store root and bootstrap toolchain
 - [ ] broader Guix conversion set
 - [x] Linux-only sandbox documented; macOS deferred
@@ -302,8 +303,36 @@ with their real output paths, fixed-output derivations hash
 environment keys, sources, inputs, and outputs are sorted.  Single-output,
 multi-output, and fixed-output derivations all verify.
 
-What remains is *emitting* an equivalent derivation: the same builder script,
-arguments, environment, and input closure, built in a matching store root.
+Emission is byte-exact: `sods drv guix --emit` re-serialises a parsed
+derivation to the same ATerm bytes Guix wrote, and the round-trip is tested on
+the real `hello` derivation.  `--json` exposes the fields for inspection.
+
+The remaining gap is content, not syntax.  Guix's `hello` derivation is:
+
+```
+builder  /gnu/store/...-guile-3.0.9/bin/guile
+args     6 (guile module paths plus the generated builder)
+env      2 keys (LC_CTYPE, out)
+inputs   23 derivations
+sources  2
+```
+
+SODS's `hello` derivation is:
+
+```
+builder  /bin/sh
+args     2 (-c and the SODS phase script)
+env      6 SODS_* keys
+inputs   0 (impure host toolchain)
+sources  1
+```
+
+Reproducing Guix's builder therefore requires **Guile**, which the seed
+deliberately excludes, plus the full glibc/gcc/bash/coreutils closure and
+Guix's compiled module-import files.  Strict C4 for Guix's GNU-build-system
+packages is unreachable under the current no-Guile constraint.  This needs an
+explicit decision: allow Guile from source, or redefine the C4 target for
+SODS-native builders.
 
 ## Immediate next actions
 
