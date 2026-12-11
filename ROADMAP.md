@@ -194,16 +194,19 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] source-built binutils 2.42 for the kernel assembler/linker
 - [x] source-built flex, bc, findutils, zlib, and libelf for the kernel
 - [x] source-built bison for the kernel (with gnulib compatibility defines)
-- [ ] QEMU boot verification (needs `qemu-system-x86_64`)
+- [x] QEMU boot verification (source kernel prints `SODS_BOOT_OK`)
 - [x] C4 comparison harness (`sods c4 compare`)
-- [ ] broader Guix conversion set; actual C4 measurements
+- [x] actual C4 measurements for hello, zlib, and sqlite (all non-equal)
+- [ ] close the C4 gaps: phase/output fidelity and a matching store layout
+- [ ] broader Guix conversion set
 - [x] Linux-only sandbox documented; macOS deferred
 
 **Partial exit:** a local client can use the daemon through the full `Store`
 protocol, peers are authenticated, builds run in the daemon (optionally as
 build users), and an `OperatingSystem` value materialises a configuration store
 object.  The seed, GNU Make, gcc-4.9 through gcc-12, and Python 3.11 are
-fully source-built; a bootable image and C4 remain.
+fully source-built; the image boots under QEMU, and C4 is measured but not
+yet reached.
 
 ---
 
@@ -234,24 +237,40 @@ fully source-built; a bootable image and C4 remain.
 ## Remaining blockers
 
 The repository is green and the local, multi-user, importer, profile, substitute,
-and daemon milestones are implemented.  The remaining M6 items need resources
-this environment does not provide:
+and daemon milestones are implemented.
 
 - **Bootstrap chain:** complete from the fully seeded userland through
   Python 3.11.
 - **Bootable image:** rootfs/initrd/ISO assembly, a source-built Linux kernel,
-  binutils, and source-built Kconfig/libelf tools exist; QEMU verification
-  remains.
-- **C4 measurements:** the comparison harness is implemented, but actual
-  measurements need a Guix installation.
-
-These are separate infrastructure projects, not local code changes.
+  binutils, and source-built Kconfig/libelf tools exist; the image boots under
+  QEMU and prints `SODS_BOOT_OK`.
+- **C4 measurements:** the harness has run against real Guix for `hello`,
+  `zlib`, and `sqlite`; all three differ, with the gaps recorded below.
 
 ---
 
+## C4 measurements
+
+Measured with the pinned Guix commit (`guix time-machine`), the SODS package
+built from source, and `guix hash -r` as the NAR oracle:
+
+| Package | SODS NAR | Guix NAR | Equal |
+|---|---|---|---|
+| hello 2.12.3 | `0snm99fn6z9zk6i3pw7b0jc5inmvcnf88bk5fnkq2w2dz1w9fifx` | `0grj57xbkhac4x4bx3pmjppf2aamk0dksk5ddgrmax0glf13yrnr` | no |
+| zlib 1.3.1 | `1vib7i99r6x83cvqd9ifh9zzyr2v8mnz3g6k3c8chvlvhlps2phi` | `0g1a33xydi9mfm7fb5r59sazzl6ih4jrd0j48axb1ba5shysrd33` | no |
+| sqlite 3.39.3 | `062fw0qwh0kslkbbpsd7zvv9drgzbp7mli5xhwryrq7wx5pknckm` | `007zjrd71wp9nv7rb6jjz87p4p4zs2hnq5br0qpyy2qj0ssqfg3i` | no |
+
+The gaps are structural, not accidental: SODS hosts these conversions under
+`/tmp/sods-c4-store` and links against the host toolchain, so binaries and
+`pkg-config` files embed a different prefix; the GNU build-system conversion
+also lacks Guix's documentation compression and output splitting.  C4 requires
+identical derivations and store paths from a full bootstrap, so it stays out of
+reach until the store layout and phase fidelity match.  A Guix-gated
+network test (`tests/network/test_c4_guix.py`) keeps the comparison live.
+
 ## Immediate next actions
 
-1. Verify the source-built kernel image under QEMU when
-   `qemu-system-x86_64` is available, then continue C4 measurements.
-2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
+1. Close the conversion-fidelity gaps (documentation compression, output
+   splitting, and the remaining phase behaviour) and re-measure C4.
+2. Broader Guix conversion set beyond `hello`, `zlib`, and `sqlite`.
 3. Bootable system image: kernel, initrd, bootloader, service manager.

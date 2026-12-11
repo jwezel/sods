@@ -221,11 +221,23 @@ topic; append rather than rewrite.
   kernel.  Bison 3.8.2 needs `-DO_BINARY=0 -DO_TEXT=0`,
   `-DGNULIB_defined_F_DUPFD_CLOEXEC=0`, and the
   `posix_spawn_file_actions_addchdir` alias to build against the available
-  glibc.  QEMU boot checking is gated on `qemu-system-x86_64`.
+  glibc.  The image boots under QEMU 11.1.4 and `/init` prints
+  `SODS_BOOT_OK`; the test runs when `SODS_TEST_KERNEL` and
+  `SODS_TEST_ROOTFS` name the built kernel and rootfs.
 - `sods c4 compare` builds a package with Guix, runs
-  `guix archive --export --no-recursion`, and compares the NAR hash with the
-  SODS path's `dump_path` hash.  The harness is tested with a fake Guix
-  executable; actual measurements are blocked on a Guix installation.
+  `guix hash -r --format=nix-base32`, and compares that NAR hash with the SODS
+  path's `dump_path` hash.  Do not hash `guix archive --export`: the stream
+  starts with an eight-byte count and ends with a signature, so it is not a raw
+  NAR.  `guix build` prints every output in declaration order, so take the
+  first path (`out`); later lines are outputs such as `-static`.  When several
+  packages share a name (`sqlite` vs `sqlite-next`), pin the version in the
+  spec (`sqlite@3.39.3`).
+- Measured C4 against Guix commit `9c91d4c` for `hello` 2.12.3, `zlib` 1.3.1,
+  and `sqlite` 3.39.3; all three NAR hashes differ.  The causes are structural:
+  the conversions use a host toolchain and `/tmp/sods-c4-store`, so binaries
+  and `pkg-config` files embed another prefix, and the GNU build-system
+  conversion lacks Guix's documentation compression and output splitting.  C4
+  needs identical derivations and store paths from a full bootstrap.
 - Client calls use a short `timeout` for queries, a longer
   `operation_timeout` for path addition, verification, GC, and the full path
   listing, and `build_timeout` for builds. Malformed responses are wrapped as

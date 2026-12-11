@@ -894,8 +894,9 @@ kernel image and a source-built rootfs tree.  The `/init` script is the
 minimal service manager.  `linux` builds a 6.6.30 `bzImage` with gcc-12; the
 kernel Kconfig toolchain and objtool currently come from the host.  The
 assembler and linker are source-built binutils 2.42; bison, flex, bc,
-findutils, zlib, and libelf are also source-built packages.  A QEMU boot
-test remains gated on `qemu-system-x86_64`.
+findutils, zlib, and libelf are also source-built packages.  The image boots
+under QEMU and `/init` prints `SODS_BOOT_OK`; the test is gated on
+`SODS_TEST_KERNEL` and `SODS_TEST_ROOTFS`.
 Python config defining `OS = OperatingSystem(...)`, builds the packages, writes
 a `gcroots/system-<hostname>` link, and prints the configuration store path.
 The GC root is replaced atomically, so rebuilding keeps the new configuration
@@ -965,8 +966,18 @@ be validated while the build engine is still being written. C2 requires M3,
 C3s requires a deterministic engine, C4 requires the bootstrap chain.
 
 `sods c4 compare --package NAME --path SODS_PATH` builds the package with
-Guix, exports the Guix NAR, and compares its hash with the SODS NAR.  It is
-a harness: actual measurements require a working Guix installation.
+Guix, hashes its recursive NAR with `guix hash -r --format=nix-base32`, and
+compares that with the SODS `dump_path` hash.  (`guix archive --export` is not
+used because its stream carries an eight-byte count and a trailing signature.)
+
+The starter set was measured against the pinned commit.  None are equal:
+`hello` and `zlib` differ in their binaries and `pkg-config` prefixes because
+the SODS builds use a host toolchain and a different store root, and the GNU
+build-system conversion lacks Guix's documentation compression and output
+splitting.  Reaching C4 needs identical derivations and store paths from the
+full bootstrap, not just matching package versions.  A network test
+(`tests/network/test_c4_guix.py`) repeats a real `zlib` comparison whenever
+Guix is installed.
 
 Starter set: `hello` (GNU build system), `zlib` (C library, no deps), `sqlite`
 (configure quirks), `python-attrs` (pyproject, pure Python).
@@ -1064,8 +1075,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-375 tests pass, 16 network tests pass when selected, 1 QEMU test is skipped,
+377 tests pass, 17 network tests pass when selected, 1 QEMU test is skipped,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
-Deferred: the remaining M4 package-fidelity gaps, QEMU boot verification,
-and C4 measurements.
+Deferred: the remaining M4 package-fidelity gaps and closing the C4 gaps.

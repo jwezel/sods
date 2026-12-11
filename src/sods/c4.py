@@ -81,17 +81,33 @@ def guix_output_path(
   ]
   if not paths:
     raise C4Error(f'guix build produced no store path for {package}')
-  return paths[-1]
+  # ``guix build`` prints every output in declaration order, and ``out`` is
+  # conventionally first; later lines are outputs such as ``-static``.
+  return paths[0]
 
 
 def guix_nar_hash(executable: str, path: str, *, timeout: float = 3600.0) -> Hash:
-  '''Return the hash of Guix's export of ``path``.'''
+  '''Return Guix's recursive NAR hash of ``path``.
+
+  ``guix hash -r`` serializes the directory as a NAR and hashes it, which is
+  the same value SODS computes with ``dump_path``.  Earlier versions of this
+  harness hashed ``guix archive --export`` instead, but that stream carries an
+  eight-byte count and a trailing signature, so hashing it never matched the
+  NAR.
+  '''
   completed = _run(
     executable,
-    ('archive', '--export', '--no-recursion', path),
+    ('hash', '-r', '--format=nix-base32', path),
     timeout=timeout,
   )
-  return sha256(completed.stdout)
+  lines = [
+    line.strip()
+    for line in completed.stdout.decode('utf-8', 'replace').splitlines()
+    if line.strip()
+  ]
+  if not lines:
+    raise C4Error(f'guix hash produced no hash for {path}')
+  return Hash.from_base32(lines[-1])
 
 
 def compare(

@@ -128,6 +128,8 @@ def test_qemu_boots_the_initrd(tmp_path: Path) -> None:
     '256M',
     '-display',
     'none',
+    '-monitor',
+    'none',
     '-serial',
     'stdio',
     '-no-reboot',
@@ -139,8 +141,14 @@ def test_qemu_boots_the_initrd(tmp_path: Path) -> None:
     'console=ttyS0 rdinit=/init panic=-1',
   ]
   try:
-    completed = subprocess.run(command, capture_output=True, check=False, timeout=20)
+    completed = subprocess.run(
+      command,
+      capture_output=True,
+      stdin=subprocess.DEVNULL,
+      check=False,
+      timeout=20,
+    )
     output = completed.stdout
   except subprocess.TimeoutExpired as error:
     output = error.stdout or b''
-  assert b'SODS_BOOT_OK' in output
+  assert b'SODS_BOOT_OK' in output, output.decode('utf-8', 'replace')[-2000:]

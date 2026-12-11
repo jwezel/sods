@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from sods.c4 import C4Error, compare
+from sods.core.hashing import sha256
 from sods.cli.main import main
 from sods.store.nar import dump_path
 from sods.store.store import LocalStore
@@ -19,7 +20,7 @@ def _fake_guix(tmp_path: Path) -> Path:
     '#!/bin/sh\n'
     'case "$1" in\n'
     '  build) printf \'%s\\n\' "$FAKE_GUIX_OUTPUT" ;;\n'
-    '  archive) exec cat "$FAKE_GUIX_NAR" ;;\n'
+    '  hash) printf \'%s\\n\' "$FAKE_GUIX_HASH" ;;\n'
     '  *) exit 1 ;;\n'
     'esac\n'
   )
@@ -27,23 +28,22 @@ def _fake_guix(tmp_path: Path) -> Path:
   return script
 
 
-def _sods_path(tmp_path: Path) -> tuple[Path, Path]:
+def _sods_path(tmp_path: Path) -> Path:
   source = tmp_path / 'out'
   source.mkdir()
   (source / 'hello.txt').write_text('hello\n')
   with LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite') as store:
     path = store.add_path_to_store('hello-demo', source, recursive=True)
-  return Path(path.path), tmp_path / 'fixture.nar'
+  return Path(path.path)
 
 
 def test_c4_compare_matches_guix(
   tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-  sods_path, nar_file = _sods_path(tmp_path)
-  nar_file.write_bytes(dump_path(sods_path))
+  sods_path = _sods_path(tmp_path)
   fake = _fake_guix(tmp_path)
   monkeypatch.setenv('FAKE_GUIX_OUTPUT', str(sods_path))
-  monkeypatch.setenv('FAKE_GUIX_NAR', str(nar_file))
+  monkeypatch.setenv('FAKE_GUIX_HASH', sha256(dump_path(sods_path)).base32())
   result = compare(str(fake), 'hello', sods_path)
   assert result.equal is True
   assert result.sod_hash == result.guix_hash
@@ -52,11 +52,10 @@ def test_c4_compare_matches_guix(
 def test_c4_compare_detects_a_different_nar(
   tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-  sods_path, nar_file = _sods_path(tmp_path)
-  nar_file.write_bytes(b'not a matching nar\n')
+  sods_path = _sods_path(tmp_path)
   fake = _fake_guix(tmp_path)
   monkeypatch.setenv('FAKE_GUIX_OUTPUT', str(sods_path))
-  monkeypatch.setenv('FAKE_GUIX_NAR', str(nar_file))
+  monkeypatch.setenv('FAKE_GUIX_HASH', sha256(b'not a matching nar\n').base32())
   result = compare(str(fake), 'hello', sods_path)
   assert result.equal is False
 
@@ -66,11 +65,10 @@ def test_c4_cli_reports_the_comparison(
   monkeypatch: pytest.MonkeyPatch,
   capsys: pytest.CaptureFixture[str],
 ) -> None:
-  sods_path, nar_file = _sods_path(tmp_path)
-  nar_file.write_bytes(dump_path(sods_path))
+  sods_path = _sods_path(tmp_path)
   fake = _fake_guix(tmp_path)
   monkeypatch.setenv('FAKE_GUIX_OUTPUT', str(sods_path))
-  monkeypatch.setenv('FAKE_GUIX_NAR', str(nar_file))
+  monkeypatch.setenv('FAKE_GUIX_HASH', sha256(dump_path(sods_path)).base32())
   assert (
     main(
       [
@@ -92,7 +90,30 @@ def test_c4_cli_reports_the_comparison(
   assert payload['sod_hash'] == payload['guix_hash']
 
 
+def test_guix_output_path_prefers_the_primary_output(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  from sods.c4 import guix_output_path
+
+  fake = _fake_guix(tmp_path)
+  monkeypatch.setenv(
+    'FAKE_GUIX_OUTPUT', '/gnu/store/out-package\n/gnu/store/out-package-static\n'
+  )
+  assert guix_output_path(str(fake), 'zlib') == '/gnu/store/out-package'
+
+
+def test_guix_nar_hash_parses_nix_base32(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  from sods.c4 import guix_nar_hash
+
+  fake = _fake_guix(tmp_path)
+  expected = sha256(b'some nar\n')
+  monkeypatch.setenv('FAKE_GUIX_HASH', expected.base32())
+  assert guix_nar_hash(str(fake), '/gnu/store/out-package') == expected
+
+
 def test_c4_requires_guix(tmp_path: Path) -> None:
-  sods_path, _ = _sods_path(tmp_path)
+  sods_path = _sods_path(tmp_path)
   with pytest.raises(C4Error, match='not installed'):
     compare(str(tmp_path / 'missing-guix'), 'hello', sods_path)
