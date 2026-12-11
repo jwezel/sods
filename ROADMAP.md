@@ -192,7 +192,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] rootfs/initrd/ISO assembly with a minimal `/init` service manager
 - [x] Linux 6.6.30 kernel built with gcc-12 (host Kconfig toolchain)
 - [x] source-built binutils 2.42 for the kernel assembler/linker
-- [ ] replace host bison/flex/bc/findutils/libelf for the kernel
+- [x] source-built flex, bc, findutils, zlib, and libelf for the kernel
+- [ ] source-built bison for the kernel (gnulib/glibc incompatibility)
 - [ ] QEMU boot verification (needs `qemu-system-x86_64`)
 - [x] C4 comparison harness (`sods c4 compare`)
 - [ ] broader Guix conversion set; actual C4 measurements
@@ -239,8 +240,8 @@ this environment does not provide:
 - **Bootstrap chain:** complete from the fully seeded userland through
   Python 3.11.
 - **Bootable image:** rootfs/initrd/ISO assembly, a source-built Linux kernel,
-  and source-built binutils exist; host Kconfig tools and QEMU verification
-  remain.
+  binutils, and most Kconfig/libelf tools exist; host bison and QEMU
+  verification remain.
 - **C4 measurements:** the comparison harness is implemented, but actual
   measurements need a Guix installation.
 
@@ -250,7 +251,7 @@ These are separate infrastructure projects, not local code changes.
 
 ## Immediate next actions
 
-1. Replace the host kernel Kconfig tools with source packages, then verify
-   the image under QEMU when `qemu-system-x86_64` is available.
+1. Replace the remaining host bison, then verify the image under QEMU when
+   `qemu-system-x86_64` is available.
 2. The remaining conversion-fidelity gaps and broader Guix C4 measurements.
 3. Bootable system image: kernel, initrd, bootloader, service manager.

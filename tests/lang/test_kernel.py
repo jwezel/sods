@@ -3,7 +3,15 @@
 from __future__ import annotations
 
 from sods.pkgs.commencement import gcc_12
-from sods.pkgs.kernel import binutils_2_42, linux_kernel
+from sods.pkgs.kernel import (
+  bc,
+  binutils_2_42,
+  elfutils,
+  findutils,
+  flex,
+  linux_kernel,
+  zlib,
+)
 from sods.pkgs.phases import Shell
 
 
@@ -24,6 +32,8 @@ def test_linux_kernel_is_built_with_gcc_12() -> None:
   )
   assert gcc_12 in linux_kernel.inputs
   assert binutils_2_42 in linux_kernel.inputs
+  for package in (flex, bc, findutils, zlib, elfutils):
+    assert package in linux_kernel.inputs
   assert linux_kernel.impure_host_toolchain is True
   scripts = _scripts()
   assert 'tinyconfig' in scripts
