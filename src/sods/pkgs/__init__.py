@@ -22,6 +22,7 @@ from sods.pkgs.packages.findutils import findutils
 from sods.pkgs.packages.grep import grep
 from sods.pkgs.packages.hello import hello
 from sods.pkgs.packages.lzip import lzip
+from sods.pkgs.packages.make import make
 from sods.pkgs.packages.patch import patch
 from sods.pkgs.packages.python_attrs import python_attrs
 from sods.pkgs.packages.sed import sed
@@ -41,6 +42,7 @@ PACKAGES: Map[str, Package] = Map(
     ('grep', grep),
     ('gzip', gzip),
     ('lzip', lzip),
+    ('make', make),
     ('hello', hello),
     ('patch', patch),
     ('python-attrs', python_attrs),
@@ -86,6 +88,7 @@ __all__ = [
   'gzip',
   'haskell_build_system',
   'lzip',
+  'make',
   'hello',
   'origin',
   'package',

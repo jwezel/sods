@@ -1,0 +1,18 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "make",
+  "name": "make",
+  "version": "4.4.1",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/make/make-4.4.1.tar.gz",
+    "fetch_url": "https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz",
+    "sha256_base32": "1cwgcmwdn7gqn5da2ia91gkyiqs9birr10sy5ykpkaxzcwfzn5nx",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out", "debug"],
+  "inputs": ["guile-3.0"],
+  "native_inputs": ["pkg-config"],
+  "patches": ["make-impure-dirs.patch"]
+}

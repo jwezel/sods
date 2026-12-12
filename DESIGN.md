@@ -706,8 +706,8 @@ under several `PYTHONHASHSEED` values and compares its canonical bytes.
   `check_inputs` are reserved.
 - **Outputs**: `out` by default; multiple outputs are ordinary values.
 - **Conversions**: `bzip2`, `diffutils`, `ed`, `findutils`, `grep`, `gzip`,
-  `hello`, `lzip`, `patch`, `sed`, `tar`, `which`, `xz`, `zlib`, and
-  `sqlite` pass C0, C1, and C3s with the host-toolchain bridge.
+  `hello`, `lzip`, `make`, `patch`, `sed`, `tar`, `which`, `xz`, `zlib`,
+  and `sqlite` pass C0, C1, and C3s with the host-toolchain bridge.
   `python-attrs` passes C0/C1; its C3s build needs a host Python with
   pip/build backends and is deferred.
 
@@ -984,13 +984,13 @@ ELF/ar stripping, a dynamic linker cache, licence installation under
 `share/doc`, documentation compression (gzip for Info, zstd for man pages),
 `share/info/dir` removal, and declared static outputs.  With those in place the
 `bzip2`, `diffutils`, `ed`, `findutils`, `grep`, `gzip`, `hello`, `lzip`,
-`patch`, `sed`, `tar`, `which`, `xz`, `zlib`, and `sqlite` trees match Guix
-except for their binaries, generated scripts, and the store prefix recorded
-in `.pc` and `.la` files.
+`make`, `patch`, `sed`, `tar`, `which`, `xz`, `zlib`, and `sqlite` trees
+match Guix except for their binaries, generated scripts, and the store
+prefix recorded in `.pc` and `.la` files.
 
 The starter set (`bzip2`, `diffutils`, `ed`, `findutils`, `grep`, `gzip`,
-`hello`, `lzip`, `patch`, `sed`, `tar`, `which`, `xz`, `zlib`, `sqlite`) was
-measured against the
+`hello`, `lzip`, `make`, `patch`, `sed`, `tar`, `which`, `xz`, `zlib`,
+`sqlite`) was measured against the
 pinned commit; none are equal.  The
 remaining differences come from the host toolchain and the `/tmp/sods-c4-store`
 root: executables keep the host interpreter and build id, and path-recording
@@ -1029,8 +1029,9 @@ grown with `gzip` 1.14 (tests disabled, configure variable, absolute
 `findutils` 4.10.0 (a localstatedir patch and `--localstatedir=/var`), and
 `tar` 1.35 (two upstream patches, absolute bash shell, and `--disable-acl`
 for the host header), `lzip` 1.25, `ed` 1.21 (with lzip as a real input and
-`.tar.lz` unpacking), and `patch` 2.8 (with ed as a real input), and `bzip2` 1.0.8 (custom shared-lib
-and static-output phases).
+`.tar.lz` unpacking), and `patch` 2.8 (with ed as a real input), and `bzip2` 1.0.8 (custom shared-lib and static-output phases), and `make`
+4.4.1 (built without Guile; the impure-dirs patch is omitted for the host
+bridge).
 
 Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 
@@ -1106,7 +1107,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `Package`, `Origin`, `BuildSystem`, immutable `Phases`, `Shell`/`Run`/`Copy`
 - Guix-faithful GNU phases: strip, linker cache, licences, documentation
   compression, and static output splitting
-- `PackagePlan`, purity gate, hash-seed sweep, sixteen Guix conversions
+- `PackagePlan`, purity gate, hash-seed sweep, seventeen Guix conversions
 - profile manifests, generations, atomic switch, rollback, GC roots
 - `sods install/remove/upgrade/list-generations/roll-back/delete-generations/gc/size/graph/describe`
 - narinfo, Ed25519 signatures, local binary cache, `sods substitute`
@@ -1127,7 +1128,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-459 tests pass, 41 network tests when selected (the seed oracle needs
+465 tests pass, 43 network tests when selected (the seed oracle needs
 alpha.gnu.org), 1 QEMU test is skipped,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 

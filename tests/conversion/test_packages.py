@@ -16,6 +16,7 @@ from sods.pkgs import (
   gzip,
   hello,
   lzip,
+  make,
   patch,
   python_attrs,
   sed,
@@ -38,6 +39,7 @@ PACKAGES: dict[str, Package] = {
   'gzip': gzip,
   'hello': hello,
   'lzip': lzip,
+  'make': make,
   'patch': patch,
   'which': which,
   'xz': xz,
@@ -56,6 +58,7 @@ GNU_PACKAGES = (
   'gzip',
   'hello',
   'lzip',
+  'make',
   'patch',
   'sed',
   'which',
@@ -71,6 +74,7 @@ PYPROJECT_PHASES = ('unpack', 'build')
 GUIX_PACKAGE_PHASES = frozenset(
   {
     'apply-localstatedir-patch',
+    'apply-make-patch',
     'apply-tar-patches',
     'build-shared-lib',
     'fix-egrep-and-fgrep',
@@ -129,6 +133,10 @@ def test_gzip_matches_the_guix_arguments() -> None:
   assert names.index('use-absolute-name-of-gzip') > names.index('unpack')
   assert names.index('use-absolute-name-of-gzip') < names.index('configure')
   assert gzip.effective_phases.get('check').steps == ()
+
+
+def test_make_matches_the_guix_arguments() -> None:
+  assert [flag.value for flag in make.configure_flags] == ['--without-guile']
 
 
 def test_patch_matches_the_guix_arguments() -> None:

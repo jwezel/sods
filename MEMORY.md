@@ -228,8 +228,9 @@ topic; append rather than rewrite.
   `guix hash -r --format=nix-base32`, and compares that NAR hash with the SODS
   path's `dump_path` hash.  Do not hash `guix archive --export`: the stream
   starts with an eight-byte count and ends with a signature, so it is not a raw
-  NAR.  `guix build` prints every output in declaration order, so take the
-  first path (`out`); later lines are outputs such as `-static`.  When several
+  NAR.  `guix build` prints every output, but declaration order is not
+  guaranteed (make prints `-debug` first), so take the shortest store basename
+  (`out`); other outputs add suffixes such as `-static` or `-debug`.  When several
   packages share a name (`sqlite` vs `sqlite-next`), pin the version in the
   spec (`sqlite@3.39.3`).
 - Measured C4 against Guix commit `9c91d4c` for `hello` 2.12.3, `zlib` 1.3.1,

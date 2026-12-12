@@ -29,6 +29,7 @@ FLAT_PACKAGES = (
   'gzip',
   'hello',
   'lzip',
+  'make',
   'patch',
   'sed',
   'which',

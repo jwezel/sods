@@ -81,9 +81,11 @@ def guix_output_path(
   ]
   if not paths:
     raise C4Error(f'guix build produced no store path for {package}')
-  # ``guix build`` prints every output in declaration order, and ``out`` is
-  # conventionally first; later lines are outputs such as ``-static``.
-  return paths[0]
+  # ``guix build`` prints every output, and the declaration order is not
+  # guaranteed (make prints its ``debug`` output first).  The primary output
+  # has the shortest basename: ``<hash>-<name>-<version>``; other outputs add
+  # a suffix such as ``-static`` or ``-debug``.
+  return min(paths, key=lambda path: (len(path.rsplit('/', 1)[-1]), path))
 
 
 def guix_nar_hash(executable: str, path: str, *, timeout: float = 3600.0) -> Hash:

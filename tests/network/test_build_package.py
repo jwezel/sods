@@ -28,6 +28,7 @@ PACKAGES = (
   'gzip',
   'hello',
   'lzip',
+  'make',
   'patch',
   'sed',
   'which',
@@ -154,6 +155,22 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
         check=True,
       )
       assert restored.stdout == b'lzip payload\n'
+    elif name == 'make':
+      run = subprocess.run(
+        [str(output / 'bin/make'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert 'make' in run.stdout.lower()
+      project = tmp_path / 'project'
+      project.mkdir()
+      (project / 'Makefile').write_text(
+        'all:\n\tprintf built > out.txt\n', encoding='utf-8'
+      )
+      subprocess.run([str(output / 'bin/make')], cwd=project, check=True)
+      assert (project / 'out.txt').read_text() == 'built'
     elif name == 'patch':
       run = subprocess.run(
         [str(output / 'bin/patch'), '--version'],
