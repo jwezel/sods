@@ -892,8 +892,12 @@ Python config defining `OS = OperatingSystem(...)`, builds the packages, writes
 a `gcroots/system-<hostname>` link, and prints the configuration store path.
 `sods system image --kernel FILE --rootfs DIR --output DIR` assembles a
 rootfs, a deterministic newc `initrd.cpio.gz`, and a GRUB `sods.iso` from a
-kernel image and a source-built rootfs tree.  The `/init` script is the
-minimal service manager.  `linux` builds a 6.6.30 `bzImage` with gcc-12; the
+kernel image and a source-built rootfs tree.  The `/init` script is a small
+service manager: it reads `enabled|name|command` lines from
+`/etc/sods/services`, starts each enabled command with `/bin/sh -c`, announces
+`SODS_SERVICE_STARTED <name>`, reports `SODS_SERVICES_OK`, and then reaps
+children.  With no enabled services it falls back to an interactive shell.
+`linux` builds a 6.6.30 `bzImage` with gcc-12; the
 kernel Kconfig toolchain and objtool currently come from the host.  The
 assembler and linker are source-built binutils 2.42; bison, flex, bc,
 findutils, zlib, and libelf are also source-built packages.  The image boots
@@ -905,7 +909,8 @@ The GC root is replaced atomically, so rebuilding keeps the new configuration
 and lets the previous one be collected.
 
 This is a configuration tree, not a bootable image.  A bootloader, kernel,
-initrd, `/run/current-system`, and a Shepherd-style service manager are future
+initrd, `/run/current-system`, and a richer service manager with dependencies
+and restart policy are future
 work.
 
 ### Importers (M6)
@@ -1114,7 +1119,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-428 tests pass, 31 network tests pass when selected, 1 QEMU test is skipped,
+429 tests pass, 31 network tests pass when selected, 1 QEMU test is skipped,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
 Deferred: the Guile/builder-closure decision and a matching store root.

@@ -288,6 +288,12 @@ topic; append rather than rewrite.
   (the install hook would create `/var`) and passes `--localstatedir=/var`.
   Upstream tests run and pass; `find`/`xargs` are exercised by the network
   build test.
+- `sods system build` writes `/etc/sods/services` as
+  `enabled|name|command` lines in addition to `services.json`.  The image
+  `/init` starts enabled commands with `/bin/sh -c`, prints
+  `SODS_SERVICE_STARTED <name>` and `SODS_SERVICES_OK`, and reaps children; it
+  falls back to `/bin/sh` when no service is enabled.  `_assemble_rootfs` now
+  copies the source `etc` tree so the service file reaches the initrd.
 - Builds get a private `--tmpfs /tmp`.  The findutils xargs signal test writes
   to the literal `/tmp` rather than `TMPDIR`; without the tmpfs it passed only
   when the store happened to live under `/tmp` (because the store parent dirs

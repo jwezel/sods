@@ -191,7 +191,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] PyPI importer: `sods import pypi PROJECT [--version V] [--json]`
 - [x] crates.io, git, and Hackage importers
 - [x] `sods.system`: operating-system record and services
-- [x] rootfs/initrd/ISO assembly with a minimal `/init` service manager
+- [x] rootfs/initrd/ISO assembly with an `/init` service manager for
+      `/etc/sods/services`
 - [x] Linux 6.6.30 kernel built with gcc-12 and source-built Kconfig tools
 - [x] source-built binutils 2.42 for the kernel assembler/linker
 - [x] source-built flex, bc, findutils, zlib, and libelf for the kernel
@@ -250,7 +251,8 @@ and daemon milestones are implemented.
   Python 3.11.
 - **Bootable image:** rootfs/initrd/ISO assembly, a source-built Linux kernel,
   binutils, and source-built Kconfig/libelf tools exist; the image boots under
-  QEMU and prints `SODS_BOOT_OK`.
+  QEMU, prints `SODS_BOOT_OK`, and `/init` starts enabled services from
+  `/etc/sods/services` before reporting `SODS_SERVICES_OK`.
 - **C4 measurements:** the harness has run against real Guix for `hello`,
   `zlib`, and `sqlite`; all three differ, with the gaps recorded below.
 
@@ -351,4 +353,5 @@ SODS-native builders.
    environment, and input closure for `hello`, `zlib`, and `sqlite`.
 2. Build those derivations with the source bootstrap in a matching store root.
 3. Broader Guix conversion set beyond the current five packages.
-4. Bootable system image: kernel, initrd, bootloader, service manager.
+4. Bootable system image: wire the `sods system` configuration into the
+   image and add service dependencies/restart policy.

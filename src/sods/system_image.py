@@ -15,6 +15,27 @@ from sods.core.values import record
 _COPIED_BINARIES = ('bash', 'sh', 'cat', 'sleep', 'uname', 'ls')
 _INIT = '''#!/bin/sh
 echo "SODS_BOOT_OK"
+started=0
+if [ -f /etc/sods/services ]; then
+  while IFS='|' read -r enabled name command; do
+    case "$enabled" in
+      1|true|yes) ;;
+      *) continue ;;
+    esac
+    [ -n "$command" ] || continue
+    /bin/sh -c "$command" &
+    echo "SODS_SERVICE_STARTED $name"
+    started=$((started + 1))
+  done < /etc/sods/services
+fi
+if [ "$started" -gt 0 ]; then
+  echo "SODS_SERVICES_OK"
+  while :; do
+    wait
+    sleep 1
+  done
+fi
+echo "SODS_NO_SERVICES"
 exec /bin/sh
 '''
 
@@ -96,6 +117,9 @@ def _assemble_rootfs(source: Path, destination: Path) -> None:
       target = destination / 'bin' / name
       shutil.copy2(candidate, target)
       target.chmod(0o755)
+  source_etc = source / 'etc'
+  if source_etc.is_dir():
+    shutil.copytree(source_etc, destination / 'etc', dirs_exist_ok=True)
   init = destination / 'init'
   init.write_text(_INIT, encoding='utf-8')
   init.chmod(0o755)

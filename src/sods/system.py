@@ -106,6 +106,14 @@ def system_store_path(
       json.dumps(operating_system.to_dict(), indent=2, sort_keys=True) + '\n',
       encoding='utf-8',
     )
+    service_lines = [
+      f"{'1' if service.enabled else '0'}|{service.name}|{service.command.value}"
+      for service in operating_system.services
+    ]
+    (etc / 'sods' / 'services').write_text(
+      '\n'.join(service_lines) + ('\n' if service_lines else ''),
+      encoding='utf-8',
+    )
     return store.add_path_to_store(
       f'system-{operating_system.hostname}', root, recursive=True
     )

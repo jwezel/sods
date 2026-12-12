@@ -40,6 +40,9 @@ def test_system_store_path_contains_configuration(tmp_path: Path) -> None:
     assert (root / 'etc/timezone').read_text().strip() == 'Europe/Berlin'
     services = json.loads((root / 'etc/sods/services.json').read_text())
     assert services['services'][0]['name'] == 'greet'
+    assert (root / 'etc/sods/services').read_text().strip() == (
+      '1|greet|/bin/echo hello'
+    )
     assert output in store.references(path)
     assert store.verify() == ()
 
