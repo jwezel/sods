@@ -82,7 +82,7 @@ only needed for end-to-end runs. `add_text_to_store` trusts explicit references;
 - [ ] `tools/convert.py` and the C1 checker (moved to M4)
 - [ ] pinned copy of Guix's `gnu-build-system.scm` phase list (M4)
 
-**Exit met:** the twenty-two packages pass C0 without building anything; the same
+**Exit met:** the twenty-three packages pass C0 without building anything; the same
 derivation built by two code paths has one hash and one set of paths; the hash
 is independent of the store directory; input derivation paths are replaced by
 hashes.
@@ -129,14 +129,14 @@ input-only root are M6.
 - [x] phase-name/flag C1 contract against the pinned Guix `%standard-phases`
       list (ordered subset; full parity deferred)
 - [x] `bash`, `bison`, `bzip2`, `coreutils`, `diffutils`, `ed`, `file`,
-      `findutils`, `gawk`, `grep`, `gzip`, `hello`, `lzip`, `make`, `patch`,
-      `sed`, `tar`, `which`, `xz`, `zlib`, `sqlite` pass C0–C3s
+      `findutils`, `flex`, `gawk`, `grep`, `gzip`, `hello`, `lzip`, `make`,
+      `patch`, `sed`, `tar`, `which`, `xz`, `zlib`, `sqlite` pass C0–C3s
 - [ ] `python-attrs` C3s (needs a host Python with pip/build backends; C0/C1
       pass)
 - [x] `sods verify <package>` (build, rebuild, and report C3s)
 - [x] `sods build hello`
 
-**Exit met for the host-toolchain packages:** the twenty-one C-level packages
+**Exit met for the host-toolchain packages:** the twenty-two C-level packages
 build,
 run, and `--check`; the purity gate and hash-seed sweep pass.  Full package
 manager UX moves to M5.
@@ -204,8 +204,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] QEMU boot verification (source kernel prints `SODS_BOOT_OK`)
 - [x] C4 comparison harness (`sods c4 compare`)
 - [x] actual C4 measurements for bash, bison, bzip2, coreutils, diffutils, ed,
-      file, findutils, gawk, grep, gzip, hello, lzip, make, patch, sed,
-      tar, which, xz, zlib, and sqlite (all non-equal)
+      file, findutils, flex, gawk, grep, gzip, hello, lzip, make, patch,
+      sed, tar, which, xz, zlib, and sqlite (all non-equal)
 - [x] C4 phase/output fidelity: strip, docs, licences, linker cache, static outputs
 - [x] Guix-compatible derivation hash and output-path computation (`sods drv guix`)
 - [x] byte-exact ATerm emission and round-trip (`sods drv guix --emit`)
@@ -302,6 +302,7 @@ built from source, and `guix hash -r` as the NAR oracle:
 | gawk 5.3.0 | `1p7401zk3vv04mqzj1vhbr47p9kqcdlh305rd1h7bpm61fd8rlpd` | `0k2pjaigb5p8ybwh0lkkzvmwllsww3y0j03429r8mzmyz273wxpd` | no |
 | bash 5.2.37 | `13lhi2j66mfgy23hr84pj139abiqm721364m7468d177fnlwmsgn` | `045jlvj74z5rq69mg2gxgwm2hfpxyl5kwk4v07hwzskwasm1i30l` | no |
 | bison 3.8.2 | `1jll496rknx09yby866v7b9vyrzmv949a87hs8gdv8bi76dg5j8n` | `1hp6ai6m4wb4y6q5c524cygdcv9m6cjijcqx26wb2h8g3jwpxa33` | no |
+| flex 2.6.4 | `0sa97v8v5ixz7abahz8zbjwa1137kh5hn2ysnaa3sgx8s358v4zr` | `15qsgcgi1afvfi6k1sb4p0g1xk69q4qj3659ajp0wfwj7n5rkyg1` | no |
 
 Named outputs are measured with `--output static`:
 
@@ -316,10 +317,11 @@ The phase/output gaps are now closed.  A converted package strips ELF files
 and archives, writes a dynamic linker cache, installs licence files into
 `share/doc`, compresses Info pages with gzip and man pages with zstd, removes
 `share/info/dir`, and splits a declared `static` output.  `diffutils`, `grep`,
-`bash`, `bison`, `bzip2`, `coreutils`, `ed`, `file`, `findutils`, `gawk`,
-`gzip`, `hello`, `lzip`, `make`, `patch`, `sed`, `tar`, `which`, `xz`,
-`zlib`, and `sqlite` trees now match Guix exactly except for their binaries,
-generated scripts, and the store prefix embedded in `.pc` and `.la` files.
+`bash`, `bison`, `bzip2`, `coreutils`, `ed`, `file`, `findutils`, `flex`,
+`gawk`, `gzip`, `hello`, `lzip`, `make`, `patch`, `sed`, `tar`, `which`,
+`xz`, `zlib`, and `sqlite` trees now match Guix exactly except for their
+binaries, generated scripts, and the store prefix embedded in `.pc` and
+`.la` files.
 
 That residue is structural: SODS hosts the conversions under
 `/tmp/sods-c4-store` and links against the host toolchain, so executables keep

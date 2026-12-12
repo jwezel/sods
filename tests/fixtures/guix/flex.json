@@ -1,0 +1,17 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "flex",
+  "name": "flex",
+  "version": "2.6.4",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "https://github.com/westes/flex/releases/download/v2.6.4/flex-2.6.4.tar.gz",
+    "fetch_url": "https://github.com/westes/flex/releases/download/v2.6.4/flex-2.6.4.tar.gz",
+    "sha256_base32": "15g9bv236nzi665p9ggqjlfn4dwck5835vf0bbw2cz7h5c1swyp8",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out"],
+  "inputs": ["bison"],
+  "native_inputs": ["m4"]
+}

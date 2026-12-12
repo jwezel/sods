@@ -24,6 +24,7 @@ PACKAGES = (
   'diffutils',
   'ed',
   'file',
+  'flex',
   'gawk',
   'findutils',
   'grep',

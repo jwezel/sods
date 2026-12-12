@@ -314,6 +314,8 @@ topic; append rather than rewrite.
 - `file` 5.46 is a plain GNU build with upstream tests.  Its source is on
   `astron.com`, not a GNU mirror; prefer `https://astron.com/pub/file/...` and
   keep `ftp.astron.com` as a fallback.
+- `flex` 2.6.4 is a plain GNU build; the host bison and m4 run its upstream
+  tests.  It installs `flex`/`flex++` but no `lex` symlink, matching Guix.
 - `bison` 3.8.2 uses the standard GNU build and the same gnulib
   compatibility defines as the kernel bison: `-DO_BINARY=0 -DO_TEXT=0`,
   `-DGNULIB_defined_F_DUPFD_CLOEXEC=0`, and the

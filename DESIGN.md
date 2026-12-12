@@ -706,9 +706,9 @@ under several `PYTHONHASHSEED` values and compares its canonical bytes.
   `check_inputs` are reserved.
 - **Outputs**: `out` by default; multiple outputs are ordinary values.
 - **Conversions**: `bash`, `bison`, `bzip2`, `coreutils`, `diffutils`, `ed`,
-  `file`, `findutils`, `gawk`, `grep`, `gzip`, `hello`, `lzip`, `make`,
-  `patch`, `sed`, `tar`, `which`, `xz`, `zlib`, and `sqlite` pass C0, C1,
-  and C3s with the host-toolchain bridge.
+  `file`, `findutils`, `flex`, `gawk`, `grep`, `gzip`, `hello`, `lzip`,
+  `make`, `patch`, `sed`, `tar`, `which`, `xz`, `zlib`, and `sqlite` pass
+  C0, C1, and C3s with the host-toolchain bridge.
   `python-attrs` passes C0/C1; its C3s build needs a host Python with
   pip/build backends and is deferred.
 
@@ -997,10 +997,10 @@ ELF/ar stripping, a dynamic linker cache, licence installation under
 `share/doc`, documentation compression (gzip for Info, zstd for man pages),
 `share/info/dir` removal, and declared static outputs.  With those in place the
 `bash`, `bison`, `bzip2`, `coreutils`, `diffutils`, `ed`, `file`,
-`findutils`, `gawk`, `grep`, `gzip`, `hello`, `lzip`, `make`, `patch`,
-`sed`, `tar`, `which`, `xz`, `zlib`, and `sqlite` trees match Guix except
-for their binaries, generated scripts, and the store prefix recorded in
-`.pc` and `.la` files.
+`findutils`, `flex`, `gawk`, `grep`, `gzip`, `hello`, `lzip`, `make`,
+`patch`, `sed`, `tar`, `which`, `xz`, `zlib`, and `sqlite` trees match Guix
+except for their binaries, generated scripts, and the store prefix recorded
+in `.pc` and `.la` files.
 
 Named outputs were also measured: the `static` outputs of `zlib`,
 `sqlite`, `xz`, and `bzip2` all differ for the same prefix/toolchain reasons
@@ -1051,8 +1051,8 @@ for the host header), `lzip` 1.25, `ed` 1.21 (with lzip as a real input and
 bridge), and `file` 5.46, and `coreutils` 9.1 (with host-bridge skips for group/ownership tests), and
 `gawk` 5.3.0 (GCC 14 pointer-cast workaround; charset tests skip without
 the full locale set), and `bash` 5.2.37 (37 hash-pinned patches vendored; GNU89 mode for the GCC 14
-build helpers; tests disabled as in Guix), and `bison` 3.8.2 (gnulib
-compatibility defines; upstream tests).
+build helpers; tests disabled as in Guix), and `bison` 3.8.2 (gnulib compatibility defines; upstream tests), and `flex`
+2.6.4 (host bison/m4; upstream tests).
 
 Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 
@@ -1128,7 +1128,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `Package`, `Origin`, `BuildSystem`, immutable `Phases`, `Shell`/`Run`/`Copy`
 - Guix-faithful GNU phases: strip, linker cache, licences, documentation
   compression, and static output splitting
-- `PackagePlan`, purity gate, hash-seed sweep, twenty-two Guix conversions
+- `PackagePlan`, purity gate, hash-seed sweep, twenty-three Guix conversions
 - profile manifests, generations, atomic switch, rollback, GC roots
 - `sods install/remove/upgrade/list-generations/roll-back/delete-generations/gc/size/graph/describe`
 - narinfo, Ed25519 signatures, local binary cache, `sods substitute`
@@ -1150,7 +1150,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-506 tests pass, 51 network tests pass when selected, 5 QEMU tests are skipped
+511 tests pass, 53 network tests pass when selected, 5 QEMU tests are skipped
 offline,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 

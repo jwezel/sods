@@ -22,6 +22,7 @@ from sods.pkgs.packages.coreutils import coreutils
 from sods.pkgs.packages.diffutils import diffutils
 from sods.pkgs.packages.ed import ed
 from sods.pkgs.packages.file import file
+from sods.pkgs.packages.flex import flex
 from sods.pkgs.packages.findutils import findutils
 from sods.pkgs.packages.gawk import gawk
 from sods.pkgs.packages.grep import grep
@@ -47,6 +48,7 @@ PACKAGES: Map[str, Package] = Map(
     ('diffutils', diffutils),
     ('ed', ed),
     ('file', file),
+    ('flex', flex),
     ('findutils', findutils),
     ('gawk', gawk),
     ('grep', grep),
@@ -97,6 +99,7 @@ __all__ = [
   'ed',
   'file',
   'findutils',
+  'flex',
   'gnu_build_system',
   'gawk',
   'grep',

@@ -28,6 +28,7 @@ PACKAGES = (
   'diffutils',
   'ed',
   'file',
+  'flex',
   'gawk',
   'findutils',
   'grep',
@@ -130,6 +131,22 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
         check=True,
       )
       assert found.stdout.strip().endswith('marker')
+    elif name == 'flex':
+      run = subprocess.run(
+        [str(output / 'bin/flex'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0, run.stderr
+      assert 'flex' in run.stdout.lower()
+      grammar = tmp_path / 'scanner.l'
+      grammar.write_text('%%\n.  ECHO;\n%%\n', encoding='utf-8')
+      subprocess.run(
+        [str(output / 'bin/flex'), '-o', str(tmp_path / 'lex.yy.c'), str(grammar)],
+        check=True,
+      )
+      assert (tmp_path / 'lex.yy.c').is_file()
     elif name == 'gawk':
       run = subprocess.run(
         [str(output / 'bin/gawk'), '--version'],
