@@ -233,15 +233,15 @@ def test_m4_matches_the_guix_arguments() -> None:
 def test_hello_is_a_pure_bootstrap_build() -> None:
   assert hello.impure_host_toolchain is False
   assert hello.builder is bootstrap_binaries
-  inputs = {package.name for package in hello.inputs}
+  inputs = {package.store_name for package in hello.inputs}
   assert {
-    'bootstrap-binaries',
-    'bootstrap-binutils',
-    'bootstrap-glibc',
-    'bootstrap-linux-headers',
-    'bootstrap-sysroot',
-    'gnu-make',
-    'gcc',
+    'bootstrap-binaries-20131110',
+    'binutils-2.42',
+    'linux-headers-6.6.30',
+    'glibc-2.41',
+    'gnu-make-4.4.1',
+    'gcc-modern-12.5.0',
+    'gcc-12.5.0',
   } <= inputs
   check = hello.effective_phases.get('check').steps[0]
   assert isinstance(check, Shell)

@@ -136,6 +136,26 @@ topic; append rather than rewrite.
   placeholder, rename the staging directory into place, then register.
 - Use `--clearenv` plus `--setenv` for the sandbox environment, and pass
   `env={}` to the bubblewrap process itself.
+- Stage-2 recipes live in `src/sods/pkgs/modern.py`.  Pure `m4` and
+  `bison` come first; glibc's configure needs bison, and bison's release
+  build needs generated gnulib headers and m4.  Build bison with
+  `PERL=true MAKEINFO=true`: the cross-options script assumes `/usr/bin/env
+  perl`, and makeinfo is absent in the seed.  m4 uses `--disable-nls`.
+- Linux 6.6 headers are built with `make headers` (not `headers_install`,
+  which needs rsync), using a pure findutils because the seed has no find.
+  The staged `usr/include` is copied directly into the output.
+- glibc 2.41 is configured out of tree with the 6.6 headers, bison, m4,
+  binutils 2.42, seed gcc-12, and python-3.11; `--enable-kernel=4.19`
+  requires the 6.6 headers (the 4.14 bootstrap headers are too old).
+  `make` runs in the build directory because the phase shell keeps the
+  `cd` from the configure phase.
+- `gcc_modern` is a wrapper, not a rebuilt compiler: it execs the real
+  seed gcc-12 with glibc 2.41 headers, `-B`/`-L`, rpath, and dynamic
+  linker.  Its flags go after `"$@"` so project `-Ilib` paths win over
+  glibc headers; otherwise hello's gnulib headers are shadowed and the
+  build fails on `GNULIB_defined_F_DUPFD_CLOEXEC`/`SETLOCALE_NULL_MAX`.
+  `hello` also declares gcc-12 directly because its output embeds the
+  compiler path and the reference scan only accepts direct inputs.
 - `hello` 2.12.3 is the first pure converted package: builder is
   `bootstrap-binaries`, inputs are the seed bash/binutils/glibc/headers/
   sysroot plus `gnu-make` and `gcc-12`, and the sandbox has no host `/usr`.

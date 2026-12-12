@@ -190,6 +190,9 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] gcc-12 built from source with gcc-10
 - [x] first converted package built purely: `hello` uses the seeded bash,
       gcc-12, make, binutils, headers, and store glibc with no host `/usr`
+- [x] stage-2 toolchain: pure m4, bison, findutils, Linux 6.6 headers, and
+      glibc 2.41 built in the store; `gcc-modern` wraps gcc-12 so programs
+      link glibc 2.41; `hello` now boots against that glibc
 - [x] Python 3.11 built from source with gcc-12
 - [x] replace the one impure seed extraction with a fully seeded `tar`/`xz`
 - [x] NAR export/import and `sods copy` daemon-to-store transport
@@ -427,8 +430,8 @@ SODS-native builders.
 
 ## Immediate next actions
 
-1. Build a modern glibc, Linux headers, binutils, and gcc in `/sods/store`,
-   then rebuild `hello` against that glibc.
+1. Replace the `gcc-modern` wrapper with a full GCC build against glibc
+   2.41, then rebuild binutils and glibc with the resulting compiler.
 2. Turn the base package set pure: coreutils, bash, sed, grep, gawk, tar,
    gzip, xz, zstd, pkgconf, openssl, and Python.
 3. Prove a profile is host-independent in a container with no host `/usr`

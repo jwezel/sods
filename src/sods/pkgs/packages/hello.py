@@ -8,14 +8,12 @@ and ``ldd`` resolves the bootstrap glibc inside the store.
 from __future__ import annotations
 
 from sods.core.text import Text
-from sods.pkgs.bootstrap import (
-  bootstrap_binaries,
-  bootstrap_binutils,
-  bootstrap_glibc,
-  bootstrap_linux_headers,
-)
+from sods.core.values import Map
+from sods.pkgs.bootstrap import bootstrap_binaries
 from sods.pkgs.buildsystems import gnu_build_system
-from sods.pkgs.commencement import bootstrap_sysroot, gnu_make, gcc_12
+from sods.pkgs.commencement import gcc_12, gnu_make
+from sods.pkgs.kernel import binutils_2_42
+from sods.pkgs.modern import gcc_modern, glibc, linux_headers
 from sods.pkgs.origin import origin
 from sods.pkgs.package import package
 from sods.pkgs.phases import Shell
@@ -43,14 +41,15 @@ hello = package(
   builder=bootstrap_binaries,
   inputs=(
     bootstrap_binaries,
-    bootstrap_binutils,
-    bootstrap_glibc,
-    bootstrap_linux_headers,
-    bootstrap_sysroot,
+    binutils_2_42,
+    linux_headers,
+    glibc,
     gnu_make,
+    gcc_modern,
     gcc_12,
   ),
   build_system=gnu_build_system,
+  env=Map.of(CPPFLAGS=Text('-DGNULIB_defined_F_DUPFD_CLOEXEC=0')),
   phases=gnu_build_system.phases.replace('check', (_check_hello,)),
   synopsis='Example GNU package',
   description='GNU Hello prints a greeting and exits.',
