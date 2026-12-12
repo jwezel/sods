@@ -28,6 +28,7 @@ class Service:
   name: str
   command: Text
   enabled: bool = True
+  restart: bool = False
 
   def to_dict(self) -> dict[str, object]:
     '''Return a JSON-compatible representation.'''
@@ -35,6 +36,7 @@ class Service:
       'name': self.name,
       'command': self.command.value,
       'enabled': self.enabled,
+      'restart': self.restart,
     }
 
 
@@ -107,7 +109,8 @@ def system_store_path(
       encoding='utf-8',
     )
     service_lines = [
-      f"{'1' if service.enabled else '0'}|{service.name}|{service.command.value}"
+      f"{'1' if service.enabled else '0'}|{service.name}"
+      f"|{'1' if service.restart else '0'}|{service.command.value}"
       for service in operating_system.services
     ]
     (etc / 'sods' / 'services').write_text(

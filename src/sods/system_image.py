@@ -17,13 +17,27 @@ _INIT = '''#!/bin/sh
 echo "SODS_BOOT_OK"
 started=0
 if [ -f /etc/sods/services ]; then
-  while IFS='|' read -r enabled name command; do
+  while IFS='|' read -r enabled name third fourth; do
     case "$enabled" in
       1|true|yes) ;;
       *) continue ;;
     esac
+    if [ -n "$fourth" ]; then
+      restart=$third
+      command=$fourth
+    else
+      restart=0
+      command=$third
+    fi
     [ -n "$command" ] || continue
-    /bin/sh -c "$command" &
+    case "$restart" in
+      1|true|yes)
+        ( while :; do /bin/sh -c "$command"; sleep 1; done ) &
+        ;;
+      *)
+        /bin/sh -c "$command" &
+        ;;
+    esac
     echo "SODS_SERVICE_STARTED $name"
     started=$((started + 1))
   done < /etc/sods/services

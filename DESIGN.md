@@ -895,9 +895,11 @@ a `gcroots/system-<hostname>` link, and prints the configuration store path.
 rootfs, a deterministic newc `initrd.cpio.gz`, and a GRUB `sods.iso` from a
 kernel image and a source-built rootfs tree.  The `/init` script is a small
 service manager: it reads `enabled|name|command` lines from
-`/etc/sods/services`, starts each enabled command with `/bin/sh -c`, announces
-`SODS_SERVICE_STARTED <name>`, reports `SODS_SERVICES_OK`, and then reaps
-children.  With no enabled services it falls back to an interactive shell.
+`/etc/sods/services` (`enabled|name|restart|command`), starts each enabled
+command with `/bin/sh -c`, announces `SODS_SERVICE_STARTED <name>`, reports
+`SODS_SERVICES_OK`, and then reaps children.  A service with `restart=1`
+runs in a loop with a one-second delay.  With no enabled services it falls
+back to an interactive shell.
 `system image --config DIR` merges a `sods system build` tree (its `etc`)
 over the assembled rootfs; `--os CONFIG.py` builds that tree first, so the
 declarative hostname and service list reach the initrd in one command.
@@ -912,10 +914,9 @@ a `gcroots/system-<hostname>` link, and prints the configuration store path.
 The GC root is replaced atomically, so rebuilding keeps the new configuration
 and lets the previous one be collected.
 
-This is a configuration tree, not a bootable image.  A bootloader, kernel,
-initrd, `/run/current-system`, and a richer service manager with dependencies
-and restart policy are future
-work.
+This is a configuration tree; `sods system image --os` combines it with a
+rootfs, kernel, and initrd.  A bootloader-managed `/run/current-system` and
+service dependency ordering remain future work.
 
 ### Importers (M6)
 

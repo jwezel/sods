@@ -31,7 +31,7 @@ def test_system_store_path_contains_configuration(tmp_path: Path) -> None:
       hostname='demo',
       timezone='Europe/Berlin',
       locale='C.UTF-8',
-      services=(Service('greet', Text('/bin/echo hello')),),
+      services=(Service('greet', Text('/bin/echo hello'), restart=True),),
     )
     path = system_store_path(store, operating_system, manifest)
     assert store.is_valid_path(path)
@@ -40,8 +40,9 @@ def test_system_store_path_contains_configuration(tmp_path: Path) -> None:
     assert (root / 'etc/timezone').read_text().strip() == 'Europe/Berlin'
     services = json.loads((root / 'etc/sods/services.json').read_text())
     assert services['services'][0]['name'] == 'greet'
+    assert services['services'][0]['restart'] is True
     assert (root / 'etc/sods/services').read_text().strip() == (
-      '1|greet|/bin/echo hello'
+      '1|greet|1|/bin/echo hello'
     )
     assert output in store.references(path)
     assert store.verify() == ()

@@ -143,7 +143,7 @@ def test_cli_builds_an_image_from_an_os_config(tmp_path: Path) -> None:
   )
   assert (output / 'rootfs' / 'etc/hostname').read_text().strip() == 'image-demo'
   assert (output / 'rootfs' / 'etc/sods/services').read_text().strip() == (
-    '1|greet|echo hi'
+    '1|greet|0|echo hi'
   )
 
 
@@ -321,7 +321,8 @@ def test_qemu_runs_an_os_config_service(tmp_path: Path) -> None:
     '\n'
     'OS = OperatingSystem(\n'
     "    hostname='qemu-os',\n"
-    "    services=(Service('greet', Text('echo SODS_OS_SERVICE_RAN')),),\n"
+    "    services=(Service('greet', Text('echo SODS_OS_SERVICE_RAN'),\n"
+    '                      restart=True),),\n'
     ')\n',
     encoding='utf-8',
   )
@@ -384,4 +385,4 @@ def test_qemu_runs_an_os_config_service(tmp_path: Path) -> None:
   assert 'SODS_BOOT_OK' in text, text[-2000:]
   assert 'SODS_SERVICE_STARTED greet' in text, text[-2000:]
   assert 'SODS_SERVICES_OK' in text, text[-2000:]
-  assert 'SODS_OS_SERVICE_RAN' in text, text[-2000:]
+  assert text.count('SODS_OS_SERVICE_RAN') >= 2, text[-2000:]
