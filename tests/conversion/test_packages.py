@@ -9,6 +9,7 @@ import pytest
 from sods.core.hashing import Hash
 from sods.pkgs import (
   bzip2,
+  coreutils,
   diffutils,
   ed,
   file,
@@ -33,6 +34,7 @@ FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 
 PACKAGES: dict[str, Package] = {
   'bzip2': bzip2,
+  'coreutils': coreutils,
   'diffutils': diffutils,
   'ed': ed,
   'file': file,
@@ -53,6 +55,7 @@ PACKAGES: dict[str, Package] = {
 }
 GNU_PACKAGES = (
   'bzip2',
+  'coreutils',
   'diffutils',
   'ed',
   'file',
@@ -76,6 +79,7 @@ PYPROJECT_PHASES = ('unpack', 'build')
 # Guix counterpart does with modify-phases.
 GUIX_PACKAGE_PHASES = frozenset(
   {
+    'adjust-tests',
     'apply-localstatedir-patch',
     'apply-make-patch',
     'apply-tar-patches',
@@ -145,6 +149,10 @@ def test_make_matches_the_guix_arguments() -> None:
 def test_patch_matches_the_guix_arguments() -> None:
   assert [package.name for package in patch.native_inputs] == ['ed']
   assert patch.configure_flags == ()
+
+
+def test_coreutils_matches_the_guix_arguments() -> None:
+  assert 'adjust-tests' in coreutils.effective_phases.names()
 
 
 def test_bzip2_matches_the_guix_arguments() -> None:

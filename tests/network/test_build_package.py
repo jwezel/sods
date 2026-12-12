@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from sods.core.hashing import sha256
 from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan
@@ -21,6 +22,7 @@ pytestmark = [pytest.mark.network, pytest.mark.slow]
 
 PACKAGES = (
   'bzip2',
+  'coreutils',
   'diffutils',
   'ed',
   'file',

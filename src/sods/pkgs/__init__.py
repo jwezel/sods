@@ -16,6 +16,7 @@ from sods.pkgs.origin import Origin, origin
 from sods.pkgs.package import Package, call_package, package, package_scope
 from sods.pkgs.packages.gzip import gzip
 from sods.pkgs.packages.bzip2 import bzip2
+from sods.pkgs.packages.coreutils import coreutils
 from sods.pkgs.packages.diffutils import diffutils
 from sods.pkgs.packages.ed import ed
 from sods.pkgs.packages.file import file
@@ -37,6 +38,7 @@ from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
 PACKAGES: Map[str, Package] = Map(
   [
     ('bzip2', bzip2),
+    ('coreutils', coreutils),
     ('diffutils', diffutils),
     ('ed', ed),
     ('file', file),
@@ -82,6 +84,7 @@ __all__ = [
   'cargo_build_system',
   'cmake_build_system',
   'copy_build_system',
+  'coreutils',
   'diffutils',
   'ed',
   'file',

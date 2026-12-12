@@ -1,0 +1,17 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "coreutils",
+  "name": "coreutils",
+  "version": "9.1",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/coreutils/coreutils-9.1.tar.xz",
+    "fetch_url": "https://ftp.gnu.org/gnu/coreutils/coreutils-9.1.tar.xz",
+    "sha256_base32": "08q4b0w7mwfxbqjs712l6wrwl2ijs7k50kssgbryg9wbsw8g98b1",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out", "debug"],
+  "inputs": ["acl", "attr", "gmp", "libcap"],
+  "native_inputs": ["perl"]
+}
