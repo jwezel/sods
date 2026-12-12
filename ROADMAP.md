@@ -191,8 +191,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] first converted package built purely: `hello` uses the seeded bash,
       gcc-12, make, binutils, headers, and store glibc with no host `/usr`
 - [x] stage-2 toolchain: pure m4, bison, findutils, Linux 6.6 headers, and
-      glibc 2.41 built in the store; `gcc-modern` wraps gcc-12 so programs
-      link glibc 2.41; `hello` now boots against that glibc
+      glibc 2.41 built reproducibly in the store; `gcc-modern` wraps gcc-12
+      so programs link glibc 2.41; `hello` now boots against that glibc
 - [x] Python 3.11 built from source with gcc-12
 - [x] replace the one impure seed extraction with a fully seeded `tar`/`xz`
 - [x] NAR export/import and `sods copy` daemon-to-store transport

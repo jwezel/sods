@@ -148,7 +148,11 @@ topic; append rather than rewrite.
   binutils 2.42, seed gcc-12, and python-3.11; `--enable-kernel=4.19`
   requires the 6.6 headers (the 4.14 bootstrap headers are too old).
   `make` runs in the build directory because the phase shell keeps the
-  `cd` from the configure phase.
+  `cd` from the configure phase.  A post-install `normalize-archives`
+  phase runs `ranlib -D` on real `!<arch>` files: glibc's static archives
+  otherwise carry the build-time symbol-map timestamp and `--check` fails.
+  `libm.a` is a linker script, so the phase checks the archive magic first.
+  glibc 2.41 now rebuilds reproducibly.
 - `gcc_modern` is a wrapper, not a rebuilt compiler: it execs the real
   seed gcc-12 with glibc 2.41 headers, `-B`/`-L`, rpath, and dynamic
   linker.  Its flags go after `"$@"` so project `-Ilib` paths win over

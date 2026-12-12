@@ -186,6 +186,21 @@ cd build
     Phase('build', (Shell(Text('make -j16')),)),
     Phase('install', (Shell(Text('make install')),)),
     Phase(
+      'normalize-archives',
+      (
+        Shell(
+          Text(
+            'for archive in "$out"/lib/*.a; do\n'
+            '  [ -e "$archive" ] || continue\n'
+            '  case $(head -c 8 "$archive") in\n'
+            '    "!<arch>"*) ranlib -D "$archive" ;;\n'
+            '  esac\n'
+            'done'
+          )
+        ),
+      ),
+    ),
+    Phase(
       'check',
       (
         Shell(
