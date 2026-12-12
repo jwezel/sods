@@ -16,6 +16,7 @@ from sods.pkgs.origin import Origin, origin
 from sods.pkgs.package import Package, call_package, package, package_scope
 from sods.pkgs.packages.gzip import gzip
 from sods.pkgs.packages.diffutils import diffutils
+from sods.pkgs.packages.findutils import findutils
 from sods.pkgs.packages.grep import grep
 from sods.pkgs.packages.hello import hello
 from sods.pkgs.packages.python_attrs import python_attrs
@@ -29,6 +30,7 @@ from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
 PACKAGES: Map[str, Package] = Map(
   [
     ('diffutils', diffutils),
+    ('findutils', findutils),
     ('grep', grep),
     ('gzip', gzip),
     ('hello', hello),
@@ -66,6 +68,7 @@ __all__ = [
   'cmake_build_system',
   'copy_build_system',
   'diffutils',
+  'findutils',
   'gnu_build_system',
   'grep',
   'gzip',

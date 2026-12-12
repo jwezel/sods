@@ -9,6 +9,7 @@ import pytest
 from sods.core.hashing import Hash
 from sods.pkgs import (
   diffutils,
+  findutils,
   grep,
   gzip,
   hello,
@@ -25,6 +26,7 @@ FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 
 PACKAGES: dict[str, Package] = {
   'diffutils': diffutils,
+  'findutils': findutils,
   'grep': grep,
   'gzip': gzip,
   'hello': hello,
@@ -37,6 +39,7 @@ PACKAGES: dict[str, Package] = {
 }
 GNU_PACKAGES = (
   'diffutils',
+  'findutils',
   'grep',
   'gzip',
   'hello',
@@ -52,6 +55,7 @@ PYPROJECT_PHASES = ('unpack', 'build')
 # Guix counterpart does with modify-phases.
 GUIX_PACKAGE_PHASES = frozenset(
   {
+    'apply-localstatedir-patch',
     'fix-egrep-and-fgrep',
     'move-static-lib',
     'move-static-library',
@@ -104,6 +108,11 @@ def test_gzip_matches_the_guix_arguments() -> None:
   assert names.index('use-absolute-name-of-gzip') > names.index('unpack')
   assert names.index('use-absolute-name-of-gzip') < names.index('configure')
   assert gzip.effective_phases.get('check').steps == ()
+
+
+def test_findutils_matches_the_guix_arguments() -> None:
+  assert [flag.value for flag in findutils.configure_flags] == ['--localstatedir=/var']
+  assert 'apply-localstatedir-patch' in findutils.effective_phases.names()
 
 
 def test_grep_matches_the_guix_arguments() -> None:

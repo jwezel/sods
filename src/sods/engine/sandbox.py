@@ -133,6 +133,10 @@ class BwrapSandbox:
       '--chdir',
       spec.work_dir,
     ]
+    # Some upstream test suites write to the literal /tmp, not TMPDIR.  Give
+    # every build a private writable /tmp so those tests work regardless of
+    # where the store lives.
+    command += ['--tmpfs', '/tmp']
     command += ['--ro-bind', spec.store_dir, spec.store_dir]
     if not spec.host_toolchain:
       shell = spec.env.get('SODS_SHELL')

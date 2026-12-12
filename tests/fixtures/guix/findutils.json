@@ -1,0 +1,18 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "findutils",
+  "name": "findutils",
+  "version": "4.10.0",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/findutils/findutils-4.10.0.tar.xz",
+    "fetch_url": "https://ftp.gnu.org/gnu/findutils/findutils-4.10.0.tar.xz",
+    "sha256_base32": "1xd4y24qfsdfp3ndz7d5j49lkhbhpzgr13wrvsmx4izjgyvf11qk",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out"],
+  "inputs": [],
+  "native_inputs": [],
+  "patches": ["findutils-localstatedir.patch"]
+}

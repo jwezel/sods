@@ -284,6 +284,14 @@ topic; append rather than rewrite.
   `ed`, which the host does not provide.
 - `which` 2.21 is a plain GNU build with upstream tests; on this host
   `which sh` resolves to `/usr/bin/sh`.
+- `findutils` 4.10.0 applies Guix's one-line `localstatedir` patch inline
+  (the install hook would create `/var`) and passes `--localstatedir=/var`.
+  Upstream tests run and pass; `find`/`xargs` are exercised by the network
+  build test.
+- Builds get a private `--tmpfs /tmp`.  The findutils xargs signal test writes
+  to the literal `/tmp` rather than `TMPDIR`; without the tmpfs it passed only
+  when the store happened to live under `/tmp` (because the store parent dirs
+  created `/tmp`), and failed for a store under `/home`.
 - `ftp.gnu.org` is occasionally unreachable from this environment even though
   other hosts work.  GNU package sources and the network tests now try
   `mirrors.kernel.org/gnu/...` first and keep `ftp.gnu.org` as a fallback; the

@@ -21,6 +21,7 @@ pytestmark = [pytest.mark.network, pytest.mark.slow]
 
 PACKAGES = (
   'diffutils',
+  'findutils',
   'grep',
   'gzip',
   'hello',
@@ -64,6 +65,23 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
       )
       assert run.returncode == 0
       assert 'diff' in run.stdout.lower()
+    elif name == 'findutils':
+      run = subprocess.run(
+        [str(output / 'bin/find'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert 'find' in run.stdout.lower()
+      (tmp_path / 'marker').write_text('')
+      found = subprocess.run(
+        [str(output / 'bin/find'), str(tmp_path), '-name', 'marker'],
+        capture_output=True,
+        text=True,
+        check=True,
+      )
+      assert found.stdout.strip().endswith('marker')
     elif name == 'grep':
       run = subprocess.run(
         [str(output / 'bin/grep'), '--version'],
