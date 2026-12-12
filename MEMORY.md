@@ -314,6 +314,9 @@ topic; append rather than rewrite.
 - `file` 5.46 is a plain GNU build with upstream tests.  Its source is on
   `astron.com`, not a GNU mirror; prefer `https://astron.com/pub/file/...` and
   keep `ftp.astron.com` as a fallback.
+- `m4` 1.4.19 needs `-std=gnu17` on GCC 16: the compiler defaults to C23, and
+  gnulib's `[[nodiscard]]` placement in `gl_oset.h` is rejected.  Guix's test 5
+  is disabled via `sed 's/4 5 6/4 6/'`; the rest of the suite passes.
 - `flex` 2.6.4 is a plain GNU build; the host bison and m4 run its upstream
   tests.  It installs `flex`/`flex++` but no `lex` symlink, matching Guix.
 - `bison` 3.8.2 uses the standard GNU build and the same gnulib

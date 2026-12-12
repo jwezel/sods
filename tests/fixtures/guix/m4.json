@@ -1,0 +1,17 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "m4",
+  "name": "m4",
+  "version": "1.4.19",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/m4/m4-1.4.19.tar.xz",
+    "fetch_url": "https://ftp.gnu.org/gnu/m4/m4-1.4.19.tar.xz",
+    "sha256_base32": "15mghcksh11saylpm86h1zkz4in0rbi0pk8i6nqxkdikdmfdxbk3",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out"],
+  "inputs": [],
+  "native_inputs": []
+}

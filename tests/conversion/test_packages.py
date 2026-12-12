@@ -22,6 +22,7 @@ from sods.pkgs import (
   gzip,
   hello,
   lzip,
+  m4,
   make,
   patch,
   python_attrs,
@@ -51,6 +52,7 @@ PACKAGES: dict[str, Package] = {
   'gzip': gzip,
   'hello': hello,
   'lzip': lzip,
+  'm4': m4,
   'make': make,
   'patch': patch,
   'which': which,
@@ -76,6 +78,7 @@ GNU_PACKAGES = (
   'gzip',
   'hello',
   'lzip',
+  'm4',
   'make',
   'patch',
   'sed',
@@ -92,6 +95,7 @@ PYPROJECT_PHASES = ('unpack', 'build')
 GUIX_PACKAGE_PHASES = frozenset(
   {
     'adjust-tests',
+    'disable-test',
     'apply-bash-patches',
     'adjust-test-infrastructure',
     'apply-localstatedir-patch',
@@ -164,6 +168,10 @@ def test_make_matches_the_guix_arguments() -> None:
 def test_patch_matches_the_guix_arguments() -> None:
   assert [package.name for package in patch.native_inputs] == ['ed']
   assert patch.configure_flags == ()
+
+
+def test_m4_matches_the_guix_arguments() -> None:
+  assert 'disable-test' in m4.effective_phases.names()
 
 
 def test_bash_matches_the_guix_arguments() -> None:

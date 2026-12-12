@@ -31,6 +31,7 @@ PACKAGES = (
   'gzip',
   'hello',
   'lzip',
+  'm4',
   'make',
   'patch',
   'sed',

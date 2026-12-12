@@ -35,6 +35,7 @@ PACKAGES = (
   'gzip',
   'hello',
   'lzip',
+  'm4',
   'make',
   'patch',
   'sed',
@@ -212,6 +213,23 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
         check=True,
       )
       assert restored.stdout == b'lzip payload\n'
+    elif name == 'm4':
+      run = subprocess.run(
+        [str(output / 'bin/m4'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0, run.stderr
+      assert 'm4' in run.stdout.lower()
+      expanded = subprocess.run(
+        [str(output / 'bin/m4')],
+        input='define(x, 42)x\n',
+        capture_output=True,
+        text=True,
+        check=True,
+      )
+      assert expanded.stdout == '42\n'
     elif name == 'make':
       run = subprocess.run(
         [str(output / 'bin/make'), '--version'],
