@@ -18,6 +18,7 @@ from sods.store.store import LocalStore
 from sods.system import (
   OperatingSystem,
   Service,
+  ordered_services,
   root_system_path,
   system_store_path,
 )
@@ -50,6 +51,28 @@ def test_system_store_path_contains_configuration(tmp_path: Path) -> None:
     link = root_system_path(tmp_path / 'state', operating_system, path)
     assert link == tmp_path / 'state' / 'gcroots' / 'system-demo'
     assert link.readlink() == Path(path.path)
+
+
+def test_service_dependencies_are_ordered() -> None:
+  base = Service('base', Text('/bin/true'))
+  app = Service('app', Text('/bin/true'), requires=('base',))
+  assert [service.name for service in ordered_services((app, base))] == [
+    'base',
+    'app',
+  ]
+
+
+def test_unknown_service_dependency_is_rejected() -> None:
+  service = Service('app', Text('/bin/true'), requires=('missing',))
+  with pytest.raises(ProfileError, match='unknown service dependencies'):
+    OperatingSystem('demo', services=(service,))
+
+
+def test_service_dependency_cycle_is_rejected() -> None:
+  first = Service('first', Text('/bin/true'), requires=('second',))
+  second = Service('second', Text('/bin/true'), requires=('first',))
+  with pytest.raises(ProfileError, match='cycle'):
+    OperatingSystem('demo', services=(first, second))
 
 
 def test_system_validation() -> None:

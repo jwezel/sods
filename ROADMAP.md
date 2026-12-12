@@ -196,7 +196,7 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] crates.io, git, and Hackage importers
 - [x] `sods.system`: operating-system record and services
 - [x] rootfs/initrd/ISO assembly with an `/init` service manager for
-      `/etc/sods/services`, including restart policy
+      `/etc/sods/services`, including restart policy and dependency ordering
 - [x] Linux 6.6.30 kernel built with gcc-12 and source-built Kconfig tools
 - [x] source-built binutils 2.42 for the kernel assembler/linker
 - [x] source-built flex, bc, findutils, zlib, and libelf for the kernel
@@ -261,7 +261,8 @@ and daemon milestones are implemented.
   `/etc/sods/services` before reporting `SODS_SERVICES_OK`.  `system image
   --config DIR` merges a `sods system build` tree into the image, and
   `--os CONFIG.py` builds the config and merges it in one step.  Services
-  may request restart, and the parent reaps them continuously.
+  may request restart, and the parent reaps them continuously.  Dependencies
+  are written in topological order at config-build time.
 - **C4 measurements:** the harness has run against real Guix for `hello`,
   `zlib`, and `sqlite`; all three differ, with the gaps recorded below.
 
@@ -372,5 +373,4 @@ SODS-native builders.
    environment, and input closure for `hello`, `zlib`, and `sqlite`.
 2. Build those derivations with the source bootstrap in a matching store root.
 3. Broader Guix conversion set beyond the current five packages.
-4. Bootable system image: add service dependency ordering and a source-built
-   userland.
+4. Bootable system image: add a source-built userland.

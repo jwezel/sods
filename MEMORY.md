@@ -337,9 +337,11 @@ topic; append rather than rewrite.
   image `/init` starts enabled commands with `/bin/sh -c`, prints
   `SODS_SERVICE_STARTED <name>` and `SODS_SERVICES_OK`, and reaps children;
   `restart=1` loops the command with a one-second delay.  Three-field legacy
-  lines are still accepted.  It falls back to `/bin/sh` when no service is
-  enabled.  `_assemble_rootfs` copies the source `etc` tree so the service file
-  reaches the initrd.
+  lines are still accepted.  `Service.requires` dependencies are validated and
+  topologically ordered at config-build time, so the file order is the start
+  order.  It falls back to `/bin/sh` when no service is enabled.
+  `_assemble_rootfs` copies the source `etc` tree so the service file reaches
+  the initrd.
 - Builds get a private `--tmpfs /tmp`.  The findutils xargs signal test writes
   to the literal `/tmp` rather than `TMPDIR`; without the tmpfs it passed only
   when the store happened to live under `/tmp` (because the store parent dirs

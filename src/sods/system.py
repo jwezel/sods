@@ -29,6 +29,7 @@ class Service:
   command: Text
   enabled: bool = True
   restart: bool = False
+  requires: tuple[str, ...] = ()
 
   def to_dict(self) -> dict[str, object]:
     '''Return a JSON-compatible representation.'''
@@ -37,7 +38,28 @@ class Service:
       'command': self.command.value,
       'enabled': self.enabled,
       'restart': self.restart,
+      'requires': list(self.requires),
     }
+
+
+def ordered_services(services: tuple[Service, ...]) -> tuple[Service, ...]:
+  '''Return services in dependency order, preserving declaration ties.'''
+  remaining = list(services)
+  ordered: list[Service] = []
+  while remaining:
+    ready = [
+      service
+      for service in remaining
+      if all(
+        dependency in {item.name for item in ordered} for dependency in service.requires
+      )
+    ]
+    if not ready:
+      raise ProfileError('service dependency cycle')
+    for service in ready:
+      ordered.append(service)
+      remaining.remove(service)
+  return tuple(ordered)
 
 
 @record
@@ -60,6 +82,14 @@ class OperatingSystem:
       raise ProfileError('duplicate package names')
     if len({service.name for service in self.services}) != len(self.services):
       raise ProfileError('duplicate service names')
+    names = {service.name for service in self.services}
+    for service in self.services:
+      missing = sorted(set(service.requires) - names)
+      if missing:
+        raise ProfileError(
+          f'{service.name}: unknown service dependencies: {", ".join(missing)}'
+        )
+    ordered_services(self.services)
 
   def to_dict(self) -> dict[str, object]:
     '''Return the system description without package values.'''
@@ -111,7 +141,7 @@ def system_store_path(
     service_lines = [
       f"{'1' if service.enabled else '0'}|{service.name}"
       f"|{'1' if service.restart else '0'}|{service.command.value}"
-      for service in operating_system.services
+      for service in ordered_services(operating_system.services)
     ]
     (etc / 'sods' / 'services').write_text(
       '\n'.join(service_lines) + ('\n' if service_lines else ''),

@@ -898,8 +898,9 @@ service manager: it reads `enabled|name|command` lines from
 `/etc/sods/services` (`enabled|name|restart|command`), starts each enabled
 command with `/bin/sh -c`, announces `SODS_SERVICE_STARTED <name>`, reports
 `SODS_SERVICES_OK`, and then reaps children.  A service with `restart=1`
-runs in a loop with a one-second delay.  With no enabled services it falls
-back to an interactive shell.
+runs in a loop with a one-second delay.  `Service.requires` dependencies are
+validated and written in topological order, so the file order is the start
+order.  With no enabled services it falls back to an interactive shell.
 `system image --config DIR` merges a `sods system build` tree (its `etc`)
 over the assembled rootfs; `--os CONFIG.py` builds that tree first, so the
 declarative hostname and service list reach the initrd in one command.
@@ -1135,7 +1136,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-491 tests pass, 49 network tests pass when selected, 3 QEMU tests are skipped
+494 tests pass, 49 network tests pass when selected, 3 QEMU tests are skipped
 offline,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
