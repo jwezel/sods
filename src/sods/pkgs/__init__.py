@@ -15,6 +15,7 @@ from sods.pkgs.errors import PackageError
 from sods.pkgs.origin import Origin, origin
 from sods.pkgs.package import Package, call_package, package, package_scope
 from sods.pkgs.packages.gzip import gzip
+from sods.pkgs.packages.bzip2 import bzip2
 from sods.pkgs.packages.diffutils import diffutils
 from sods.pkgs.packages.ed import ed
 from sods.pkgs.packages.findutils import findutils
@@ -33,6 +34,7 @@ from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
 
 PACKAGES: Map[str, Package] = Map(
   [
+    ('bzip2', bzip2),
     ('diffutils', diffutils),
     ('ed', ed),
     ('findutils', findutils),
@@ -72,6 +74,7 @@ __all__ = [
   'Shell',
   'Step',
   'call_package',
+  'bzip2',
   'cargo_build_system',
   'cmake_build_system',
   'copy_build_system',

@@ -8,6 +8,7 @@ import pytest
 
 from sods.core.hashing import Hash
 from sods.pkgs import (
+  bzip2,
   diffutils,
   ed,
   findutils,
@@ -29,6 +30,7 @@ from sods.pkgs.package import Package
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 
 PACKAGES: dict[str, Package] = {
+  'bzip2': bzip2,
   'diffutils': diffutils,
   'ed': ed,
   'findutils': findutils,
@@ -46,6 +48,7 @@ PACKAGES: dict[str, Package] = {
   'python-attrs': python_attrs,
 }
 GNU_PACKAGES = (
+  'bzip2',
   'diffutils',
   'ed',
   'findutils',
@@ -69,9 +72,12 @@ GUIX_PACKAGE_PHASES = frozenset(
   {
     'apply-localstatedir-patch',
     'apply-tar-patches',
+    'build-shared-lib',
     'fix-egrep-and-fgrep',
+    'install-shared-lib',
     'move-static-lib',
     'move-static-library',
+    'patch-scripts',
     'patch-test-suite',
     'patch-timing-sensitive-test',
     'set-shell-file-name',
@@ -128,6 +134,20 @@ def test_gzip_matches_the_guix_arguments() -> None:
 def test_patch_matches_the_guix_arguments() -> None:
   assert [package.name for package in patch.native_inputs] == ['ed']
   assert patch.configure_flags == ()
+
+
+def test_bzip2_matches_the_guix_arguments() -> None:
+  assert bzip2.outputs == ('out', 'static')
+  names = bzip2.effective_phases.names()
+  for phase in (
+    'build-shared-lib',
+    'install-shared-lib',
+    'move-static-lib',
+    'patch-scripts',
+  ):
+    assert phase in names
+  assert names.index('build-shared-lib') < names.index('build')
+  assert names.index('install-shared-lib') > names.index('install')
 
 
 def test_ed_matches_the_guix_arguments() -> None:

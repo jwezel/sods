@@ -20,6 +20,7 @@ from sods.store.store import LocalStore
 pytestmark = [pytest.mark.network, pytest.mark.slow]
 
 PACKAGES = (
+  'bzip2',
   'diffutils',
   'ed',
   'findutils',

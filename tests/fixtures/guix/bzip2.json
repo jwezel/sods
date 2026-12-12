@@ -1,0 +1,17 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "bzip2",
+  "name": "bzip2",
+  "version": "1.0.8",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz",
+    "fetch_url": "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz",
+    "sha256_base32": "0s92986cv0p692icqlw1j42y9nld8zd83qwhzbqd61p1dqbh6nmb",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out", "static"],
+  "inputs": [],
+  "native_inputs": []
+}
