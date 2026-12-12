@@ -22,6 +22,7 @@ PACKAGES = (
   'diffutils',
   'ed',
   'file',
+  'gawk',
   'findutils',
   'grep',
   'gzip',

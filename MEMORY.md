@@ -314,6 +314,11 @@ topic; append rather than rewrite.
 - `file` 5.46 is a plain GNU build with upstream tests.  Its source is on
   `astron.com`, not a GNU mirror; prefer `https://astron.com/pub/file/...` and
   keep `ftp.astron.com` as a fallback.
+- `gawk` 5.3.0 needs `CFLAGS=-Wno-error=incompatible-pointer-types` for the
+  intentional `io.c` function-pointer cast under GCC 14.  The test suite
+  passes; the charset tests skip because the host lacks fr_FR/ru_RU/ja_JP
+  locales.  Guix uses its `bash` input for `io.c`; the host `/bin/sh` is used
+  here.
 - `coreutils` 9.1 runs its 633-test main suite with 0 failures.  The host
   bridge skips the five `chgrp` tests and the gnulib `test-stdalign`/chown
   tests: `chgrp` needs multi-group membership that the sandbox lacks, and

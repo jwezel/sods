@@ -26,6 +26,7 @@ PACKAGES = (
   'diffutils',
   'ed',
   'file',
+  'gawk',
   'findutils',
   'grep',
   'gzip',
@@ -127,6 +128,22 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
         check=True,
       )
       assert found.stdout.strip().endswith('marker')
+    elif name == 'gawk':
+      run = subprocess.run(
+        [str(output / 'bin/gawk'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0, run.stderr
+      assert 'awk' in run.stdout.lower()
+      computed = subprocess.run(
+        [str(output / 'bin/gawk'), 'BEGIN { print 1 + 1 }'],
+        capture_output=True,
+        text=True,
+        check=True,
+      )
+      assert computed.stdout == '2\n'
     elif name == 'grep':
       run = subprocess.run(
         [str(output / 'bin/grep'), '--version'],

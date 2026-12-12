@@ -21,6 +21,7 @@ from sods.pkgs.packages.diffutils import diffutils
 from sods.pkgs.packages.ed import ed
 from sods.pkgs.packages.file import file
 from sods.pkgs.packages.findutils import findutils
+from sods.pkgs.packages.gawk import gawk
 from sods.pkgs.packages.grep import grep
 from sods.pkgs.packages.hello import hello
 from sods.pkgs.packages.lzip import lzip
@@ -43,6 +44,7 @@ PACKAGES: Map[str, Package] = Map(
     ('ed', ed),
     ('file', file),
     ('findutils', findutils),
+    ('gawk', gawk),
     ('grep', grep),
     ('gzip', gzip),
     ('lzip', lzip),
@@ -90,6 +92,7 @@ __all__ = [
   'file',
   'findutils',
   'gnu_build_system',
+  'gawk',
   'grep',
   'gzip',
   'haskell_build_system',

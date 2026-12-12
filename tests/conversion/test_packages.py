@@ -14,6 +14,7 @@ from sods.pkgs import (
   ed,
   file,
   findutils,
+  gawk,
   grep,
   gzip,
   hello,
@@ -38,6 +39,7 @@ PACKAGES: dict[str, Package] = {
   'diffutils': diffutils,
   'ed': ed,
   'file': file,
+  'gawk': gawk,
   'findutils': findutils,
   'grep': grep,
   'gzip': gzip,
@@ -60,6 +62,7 @@ GNU_PACKAGES = (
   'ed',
   'file',
   'findutils',
+  'gawk',
   'grep',
   'gzip',
   'hello',
@@ -80,6 +83,7 @@ PYPROJECT_PHASES = ('unpack', 'build')
 GUIX_PACKAGE_PHASES = frozenset(
   {
     'adjust-tests',
+    'adjust-test-infrastructure',
     'apply-localstatedir-patch',
     'apply-make-patch',
     'apply-tar-patches',
@@ -149,6 +153,13 @@ def test_make_matches_the_guix_arguments() -> None:
 def test_patch_matches_the_guix_arguments() -> None:
   assert [package.name for package in patch.native_inputs] == ['ed']
   assert patch.configure_flags == ()
+
+
+def test_gawk_matches_the_guix_arguments() -> None:
+  assert 'adjust-test-infrastructure' in gawk.effective_phases.names()
+  assert [flag.value for flag in gawk.configure_flags] == [
+    'CFLAGS=-O2 -g -Wno-error=incompatible-pointer-types'
+  ]
 
 
 def test_coreutils_matches_the_guix_arguments() -> None:

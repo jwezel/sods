@@ -1,0 +1,17 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "gawk",
+  "name": "gawk",
+  "version": "5.3.0",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/gawk/gawk-5.3.0.tar.xz",
+    "fetch_url": "https://ftp.gnu.org/gnu/gawk/gawk-5.3.0.tar.xz",
+    "sha256_base32": "02x97iyl9v84as4rkdrrkfk2j4vy4r3hpp3rkp3gh3qxs79id76a",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out"],
+  "inputs": ["libsigsegv", "bash"],
+  "native_inputs": ["libc-utf8-locales"]
+}
