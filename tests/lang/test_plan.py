@@ -33,6 +33,18 @@ def store(tmp_path: Path) -> Iterator[LocalStore]:
     yield instance
 
 
+def test_plan_can_select_a_seed_compiler(store: LocalStore) -> None:
+  package = Package(
+    'trivial-cc',
+    '1.0',
+    build_system=trivial_build_system,
+    impure_host_toolchain=True,
+  )
+  plan = PackagePlan(store, system=SYSTEM, cc='/seed/bin/gcc')
+  derivation = plan.derivation(package)
+  assert derivation.env['CC'].value == '/seed/bin/gcc'
+
+
 def test_trivial_package_builds(store: LocalStore, tmp_path: Path) -> None:
   package = Package(
     'trivial-demo',

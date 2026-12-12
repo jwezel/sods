@@ -403,11 +403,25 @@ topic; append rather than rewrite.
   closure.  Binaries keep their symlinks (`bin/sh -> bash`); libraries are
   copied by content under the SONAME the binary requested, because
   preserving the store symlink alone leaves a broken link.  Libraries go to
-  `/usr/lib` with `/lib -> usr/lib`; the host glibc 2.44 default search path
-  is `/usr/lib`, not `/lib`.  The C init now passes `PATH=/bin`, and the
-  QEMU test boots converted bash plus coreutils with a decoy seeded `bin/sh`
-  that must never print `SEED_SHELL_RAN`.  `-cpu max` is required for that
-  test because the host loader uses instructions outside QEMU's default CPU.
+  both `/usr/lib` and `/usr/lib64` with `/lib -> usr/lib`: the host glibc
+  default path is `/usr/lib`, while the bootstrap glibc 2.18 loader uses
+  `/usr/lib64`.  For an absolute interpreter line, use the path the binary
+  names, not the host loader `ldd` resolved; otherwise the image ships the
+  host loader against the source glibc and segfaults.
+- The C init passes `PATH=/bin` and
+  `LD_LIBRARY_PATH=/usr/lib:/usr/lib64`.  The host-toolchain QEMU test boots
+  converted bash plus coreutils with a decoy `bin/sh` and needs `-cpu max`
+  because the host loader uses newer x86-64 instructions.
+- `tools/build_seed_userland.py` plans ncurses, readline, bash, sed, grep,
+  and tar with `PackagePlan(cc=SEED_GCC)` and exposes the seed store through
+  `BuildEngine(extra_ro_binds=...)`.  The seed gcc's sysroot provides the
+  source-built bootstrap glibc; the resulting binaries name
+  `/tmp/sods-seed-store/.../ld-linux-x86-64.so.2`, which the image carries.
+  The QEMU test boots this set with the default QEMU CPU, so no host libc or
+  host ISA is required.  Coreutils 9.1 is omitted: its gnulib does not
+  compile against the 2013 glibc headers.  Grep (PCRE and two gnulib tests)
+  and tar (one numeric-owner test) need overrides/skipped checks on that
+  glibc; both binaries still build and run.
 - The generated GRUB `sods.iso` boots under QEMU (`-cdrom ... -boot d`) and
   reaches `SODS_BOOT_OK` with the source-built 6.6.30 kernel.  The test is
   gated on `grub-mkrescue` and `qemu-system-x86_64`.

@@ -144,14 +144,15 @@ def _shared_libraries(binary: Path) -> dict[str, Path]:
       target = rest.split(' (', 1)[0].strip()
       if target == 'not found':
         raise ImageError(f'{binary} needs a library that is not installed: {left}')
-      if not target.startswith('/'):
-        continue
-      destination = left.lstrip('/') if left.startswith('/') else f'usr/lib/{left}'
-      libraries[destination] = Path(target)
+      if left.startswith('/'):
+        # An explicit interpreter: the kernel uses this path, so keep that file
+        # rather than the host loader ldd resolved for its own use.
+        libraries[left.lstrip('/')] = Path(left)
+      elif target.startswith('/'):
+        libraries[f'usr/lib/{left}'] = Path(target)
     elif line.startswith('/') and ' (' in line:
       target = line.split(' (', 1)[0].strip()
-      destination = target.lstrip('/')
-      libraries[destination] = Path(target)
+      libraries[target.lstrip('/')] = Path(target)
   return libraries
 
 
@@ -194,11 +195,17 @@ def _install_libraries(binaries: Iterable[Path], destination: Path) -> None:
   for binary in binaries:
     libraries.update(_shared_libraries(binary.resolve()))
   for name, source in sorted(libraries.items()):
-    target = destination / name
-    target.parent.mkdir(parents=True, exist_ok=True)
-    resolved = source.resolve()
-    shutil.copy2(resolved, target)
-    target.chmod(stat.S_IMODE(resolved.stat().st_mode))
+    names = [name]
+    if name.startswith('usr/lib/'):
+      # The bootstrap glibc's loader searches /usr/lib64 by default; the
+      # host glibc searches /usr/lib.  Install both so either loader works.
+      names.append('usr/lib64/' + name[len('usr/lib/') :])
+    for target_name in names:
+      target = destination / target_name
+      target.parent.mkdir(parents=True, exist_ok=True)
+      resolved = source.resolve()
+      shutil.copy2(resolved, target)
+      target.chmod(stat.S_IMODE(resolved.stat().st_mode))
 
 
 def _assemble_rootfs(

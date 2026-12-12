@@ -667,3 +667,102 @@ def test_qemu_runs_services_from_converted_userland(tmp_path: Path) -> None:
   assert text.count('CONVERTED_USERLAND') >= 1, text[-2000:]
   assert 'Linux' in text, text[-2000:]
   assert 'SODS_C_SERVICES_DONE' in text, text[-2000:]
+
+
+@pytest.mark.skipif(
+  shutil.which('qemu-system-x86_64') is None,
+  reason='qemu-system-x86_64 is required',
+)
+def test_qemu_runs_source_glibc_userland(tmp_path: Path) -> None:
+  cc = os.environ.get('SODS_TEST_CC')
+  kernel = os.environ.get('SODS_TEST_KERNEL')
+  userland = os.environ.get('SODS_TEST_SEED_USERLAND')
+  if not cc or not kernel or not userland:
+    pytest.skip('set SODS_TEST_CC, SODS_TEST_KERNEL, and SODS_TEST_SEED_USERLAND')
+  packages = [Path(item) for item in userland.split(os.pathsep) if item]
+  init = tmp_path / 'cinit'
+  subprocess.run(
+    [
+      cc,
+      '-nostdlib',
+      '-static',
+      '-fno-pie',
+      '-no-pie',
+      '-fno-stack-protector',
+      '-ffreestanding',
+      '-O2',
+      '-o',
+      str(init),
+      str(Path(__file__).parents[1] / 'src/sods/init.c'),
+    ],
+    check=True,
+    capture_output=True,
+  )
+  minimal = tmp_path / 'rootfs'
+  (minimal / 'bin').mkdir(parents=True)
+  (minimal / 'bin' / 'sh').write_text(
+    '#!/bin/sh\necho SEED_SHELL_RAN\nexit 1\n', encoding='utf-8'
+  )
+  (minimal / 'bin' / 'sh').chmod(0o755)
+  config = tmp_path / 'config'
+  (config / 'etc/sods').mkdir(parents=True)
+  (config / 'etc/hostname').write_text('seed-userland\n', encoding='utf-8')
+  (config / 'etc/sods/services').write_text(
+    '1|alive|0|echo BASH_ALIVE > /dev/console\n'
+    "1|sed|0|printf 'alpha\\nbeta\\n' | sed -n '2p' > /dev/console\n"
+    "1|grep|0|printf 'alpha\\nbeta\\n' | grep beta > /dev/console\n"
+    '1|tar|0|cd /etc && tar -cf /tmp/demo.tar hostname && '
+    'tar -tf /tmp/demo.tar > /dev/console\n',
+    encoding='utf-8',
+  )
+  result = build_image(
+    output=tmp_path / 'image',
+    kernel=kernel,
+    rootfs=minimal,
+    config=config,
+    init=init,
+    userland=packages,
+    make_iso=False,
+  )
+  rootfs = Path(result.rootfs)
+  assert list((rootfs / 'tmp/sods-seed-store').rglob('ld-linux-x86-64.so.2'))
+  assert (rootfs / 'usr/lib/libc.so.6').is_file()
+  assert (rootfs / 'usr/lib64/libc.so.6').is_file()
+  command = [
+    'qemu-system-x86_64',
+    '-m',
+    '512M',
+    '-display',
+    'none',
+    '-monitor',
+    'none',
+    '-serial',
+    'stdio',
+    '-no-reboot',
+    '-kernel',
+    result.kernel,
+    '-initrd',
+    result.initrd,
+    '-append',
+    'console=ttyS0 rdinit=/init panic=-1',
+  ]
+  try:
+    completed = subprocess.run(
+      command,
+      capture_output=True,
+      stdin=subprocess.DEVNULL,
+      check=False,
+      timeout=20,
+    )
+    serial = completed.stdout
+  except subprocess.TimeoutExpired as error:
+    serial = error.stdout or b''
+  text = serial.decode('utf-8', 'replace')
+  assert 'SODS_BOOT_OK' in text, text[-2000:]
+  assert 'SODS_C_INIT' in text, text[-2000:]
+  assert 'BASH_ALIVE' in text, text[-2000:]
+  assert text.count('beta') >= 2, text[-2000:]
+  assert 'hostname' in text, text[-2000:]
+  assert 'error while loading shared libraries' not in text, text[-2000:]
+  assert 'SEED_SHELL_RAN' not in text, text[-2000:]
+  assert 'SODS_C_SERVICES_DONE' in text, text[-2000:]

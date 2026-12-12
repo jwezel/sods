@@ -102,12 +102,14 @@ class BuildEngine:
     *,
     log_dir: Path | None = None,
     build_root: Path | None = None,
+    extra_ro_binds: tuple[tuple[Path, str], ...] = (),
   ) -> None:
     self.store = store
     self.graph = graph
     self.sandbox = sandbox
     self.log_dir = Path(log_dir) if log_dir is not None else default_log_dir()
     self.build_root = Path(build_root) if build_root is not None else None
+    self.extra_ro_binds = extra_ro_binds
     self._building: set[StorePath] = set()
 
   def build(self, derivation: Derivation, *, check: bool = False) -> BuildResult:
@@ -236,6 +238,7 @@ class BuildEngine:
         args=tuple(argument.value for argument in derivation.args),
         timeout=derivation.timeout,
         work_dir='/mnt',
+        extra_ro_binds=self.extra_ro_binds,
       )
       status = self.sandbox.run(spec, log_path)
       if status != 0:

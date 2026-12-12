@@ -908,10 +908,16 @@ declarative hostname and service list reach the initrd in one command.
 `--userland DIR` (repeatable) overlays a converted package output on the
 seeded rootfs: `bin` and `sbin` entries are copied (symlinks preserved),
 `ldd` supplies the shared-library closure, and each library is installed
-under its requested SONAME in `/usr/lib` with `/lib -> usr/lib` so the
-host glibc's default search path and any leftover store RUNPATH both work.
-The resulting image boots converted `bash` as `/bin/sh` plus coreutils
-commands under the C init, with no seeded shell in the path.
+under its requested SONAME in both `/usr/lib` and `/usr/lib64`, with
+`/lib -> usr/lib`.  An absolute interpreter line keeps the path the binary
+names, not the host loader that `ldd` resolves for its own use; that was
+the difference between booting the host loader by mistake and using the
+source-built loader.  `tools/build_seed_userland.py` plans the same
+recipes with the seed gcc and its bootstrap-glibc sysroot, exposing the
+seed store read-only to the sandbox; bash, sed, grep, and tar are built
+that way (grep and tar skip their upstream suites, which assume a newer
+glibc).  The resulting image boots that userland as `/bin/sh` under the C
+init with the default QEMU CPU and no host libc.
 `--init FILE` replaces the shell `/init` with a supplied binary.  The
 freestanding `src/sods/init.c` is compiled with the source-built gcc-12,
 aligns its own stack, reads `/etc/sods/services`, and forks `/bin/sh -c`
@@ -1172,7 +1178,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-543 tests pass, 65 network tests pass when selected, 6 QEMU tests are skipped
+544 tests pass, 65 network tests pass when selected, 7 QEMU tests are skipped
 offline,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 

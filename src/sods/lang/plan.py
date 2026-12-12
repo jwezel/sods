@@ -195,10 +195,12 @@ class PackagePlan:
     *,
     system: str = 'x86_64-linux',
     graph: DerivationGraph | None = None,
+    cc: str | None = None,
   ) -> None:
     self.store = store
     self.system = system
     self.graph = graph if graph is not None else DerivationGraph(store.store_dir)
+    self.cc = cc
     self._derivations: dict[Package, Derivation] = {}
     self._visiting: set[str] = set()
 
@@ -304,6 +306,8 @@ class PackagePlan:
       make_flags = package.build_system.make_flags + package.make_flags
 
       environment: dict[str, Text] = dict(package.env.items())
+      if self.cc is not None:
+        environment.setdefault('CC', Text(self.cc))
       if package.builder is not None:
         environment.setdefault('SODS_SHELL', builder)
       if path_entries and 'PATH' not in environment:

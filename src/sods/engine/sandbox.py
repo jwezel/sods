@@ -32,6 +32,7 @@ class SandboxSpec:
   args: tuple[str, ...]
   timeout: int | None
   work_dir: str = '/mnt'
+  extra_ro_binds: tuple[tuple[Path, str], ...] = ()
 
 
 @record
@@ -146,6 +147,8 @@ class BwrapSandbox:
         command += ['--symlink', shell, '/bin/bash']
     for staging, final in spec.output_mounts:
       command += ['--bind', str(staging), str(final)]
+    for source, target in spec.extra_ro_binds:
+      command += ['--ro-bind', str(source), target]
     command += ['--proc', '/proc', '--dev', '/dev', '--clearenv']
     for key, value in sorted(spec.env.items()):
       command += ['--setenv', key, value]

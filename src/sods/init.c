@@ -86,7 +86,7 @@ static void sys_exit(long status) {
 }
 
 static void run_command(char *command) {
-  static char *envp[] = {"PATH=/bin", 0};
+  static char *envp[] = {"PATH=/bin", "LD_LIBRARY_PATH=/usr/lib:/usr/lib64", 0};
   char *argv[] = {"/bin/sh", "-c", command, 0};
   long pid = sys_fork();
   if (pid == 0) {
