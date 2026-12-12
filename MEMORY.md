@@ -314,6 +314,10 @@ topic; append rather than rewrite.
 - `file` 5.46 is a plain GNU build with upstream tests.  Its source is on
   `astron.com`, not a GNU mirror; prefer `https://astron.com/pub/file/...` and
   keep `ftp.astron.com` as a fallback.
+- `bison` 3.8.2 uses the standard GNU build and the same gnulib
+  compatibility defines as the kernel bison: `-DO_BINARY=0 -DO_TEXT=0`,
+  `-DGNULIB_defined_F_DUPFD_CLOEXEC=0`, and the
+  `posix_spawn_file_actions_addchdir` alias.  Its upstream suite passes.
 - `bash` 5.2.37 uses the 5.2 tarball plus all 37 Guix patches, vendored under
   `src/sods/pkgs/patches/bash-5.2/` with their hashes checked at definition
   time.  The pgrp patch is inline and all patches apply with `-p0`.  GCC 14

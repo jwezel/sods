@@ -9,6 +9,7 @@ import pytest
 from sods.core.hashing import Hash
 from sods.pkgs import (
   bash,
+  bison,
   bzip2,
   coreutils,
   diffutils,
@@ -36,6 +37,7 @@ FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 
 PACKAGES: dict[str, Package] = {
   'bash': bash,
+  'bison': bison,
   'bzip2': bzip2,
   'coreutils': coreutils,
   'diffutils': diffutils,
@@ -59,6 +61,7 @@ PACKAGES: dict[str, Package] = {
 }
 GNU_PACKAGES = (
   'bash',
+  'bison',
   'bzip2',
   'coreutils',
   'diffutils',

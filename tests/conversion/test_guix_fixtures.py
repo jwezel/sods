@@ -18,6 +18,7 @@ from sods.core.hashing import Hash
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 PACKAGES = (
   'bash',
+  'bison',
   'bzip2',
   'coreutils',
   'diffutils',
