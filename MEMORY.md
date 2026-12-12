@@ -262,8 +262,9 @@ topic; append rather than rewrite.
   (`--strip-unneeded --enable-deterministic-archives` for ELF and ar files),
   `make-dynamic-linker-cache` (an `ldconfig` cache from `ldd` results),
   `install-license-files` (licence files into `share/doc/<name>-<version>`),
-  and `compress-documentation` (zstd for man pages, gzip for Info, and removal
-  of `share/info/dir`).  The engine exports `SODS_OUTPUTS` as newline-separated
+  and `compress-documentation` (gzip for Info and man pages unless a zstd
+  input is declared, plus removal of `share/info/dir`).  The engine exports
+  `SODS_OUTPUTS` as newline-separated
   output paths and `SODS_PACKAGE` as `name-version`; the scripts loop over the
   outputs instead of assuming `$out`.
 - `zlib` and `sqlite` declare `("out" "static")` and move their `.a` into the
@@ -323,19 +324,21 @@ topic; append rather than rewrite.
   the upstream test suite passes.  The pinned Guix checkout also defines
   1.5.6, but `guix` resolves the package name to 1.5.7, so SODS converts
   1.5.7 to keep the C4 measurement version-matched.
-- The documentation phase prefers a converted `zstd-*` directory found in
-  `SODS_INPUTS`, then falls back to host zstd, then gzip.  `tar` now declares
-  `native_inputs=(zstd,)` and its build log records
-  `compressing man pages ... with /tmp/sods-c4-store/...-zstd-1.5.7/bin/zstd`;
-  its `tar.1.zst` is byte-identical to recompressing the decompressed page
-  with that store binary.  This is a deliberate wiring demonstration: Guix's
-  tar recipe does not take zstd, so its build would use gzip there.
-  Decision: drop the host-zstd fallback for Guix parity, but do it as a
-  dedicated batch rebuild.  Removing the fallback changes the builder script
-  for every GNU package, which changes every derivation (and therefore every
-  self-referential store path and C4 hash) even where the installed man pages
-  are identical.  Until that batch is run, the fallback keeps existing outputs
-  and their recorded C4 hashes consistent with the host tool.
+- The documentation phase uses a converted `zstd-*` directory from
+  `SODS_INPUTS` when a package declares it, and otherwise `gzip --best
+  --no-name`.  The host-zstd fallback was removed for Guix parity, and all 27
+  GNU packages were rebuilt in one batch.  Man pages are `.gz` everywhere
+  except `tar`, which declares `native_inputs=(zstd,)`; its build log records
+  `compressing man pages ... with /tmp/sods-c4-store/...-zstd-1.5.7/bin/zstd`
+  and its `tar.1.zst` recompresses identically with that store binary.  This
+  is a deliberate wiring demonstration: Guix's tar recipe does not take zstd,
+  so a Guix build would use gzip there.
+- Removing the host fallback changed every GNU derivation (and therefore every
+  self-referential store path), so every C4 row was re-measured after the
+  batch.  The fresh `sqlite` static comparison resolves Guix's static output
+  at `0vz0fyj8vir92ynwpd65qg6brrlrnq6blwz68mnhb2szzviz2w2d`; the previous
+  table value was stale.  `gzip` and `tar` rebuild reproducibly under the new
+  compressor rule.
 - `readline` 8.2.13 applies the 13 Guix patches (vendored with hashes) plus
   the link-ncurses patch.  It takes the converted `ncurses` as a native
   input and records the store ncurses directory in its RUNPATH.  Bash takes

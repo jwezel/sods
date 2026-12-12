@@ -23,6 +23,7 @@ def test_documentation_phase_compresses_man_and_info() -> None:
   assert 'zstd -19' in script
   assert 'zstd-[^=]*=//p' in script
   assert '$zstd_input/bin/zstd' in script
+  assert 'command -v zstd' not in script
   assert 'gzip --best --no-name' in script
   assert 'share/man' in script
   assert 'share/info/dir' in script

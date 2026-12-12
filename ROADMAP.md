@@ -284,36 +284,36 @@ built from source, and `guix hash -r` as the NAR oracle:
 
 | Package | SODS NAR | Guix NAR | Equal |
 |---|---|---|---|
-| hello 2.12.3 | `0167z13b6d6bs6a25rwzd2d6advf62sa6hdirqq7phyzqjv3912v` | `0grj57xbkhac4x4bx3pmjppf2aamk0dksk5ddgrmax0glf13yrnr` | no |
-| zlib 1.3.1 | `0bh14y4micfbhmcr0lhh8xx7syv6aci5ffjlwj7r5020ry37f0pj` | `0g1a33xydi9mfm7fb5r59sazzl6ih4jrd0j48axb1ba5shysrd33` | no |
-| sqlite 3.39.3 | `0k7lds7j1cpinhnqpfdan24vv3fl89qinz6wg7db2gw749iz3g3p` | `007zjrd71wp9nv7rb6jjz87p4p4zs2hnq5br0qpyy2qj0ssqfg3i` | no |
-| gzip 1.14 | `1ja2azc9sxz358177kxy0x5pr4zc8smp0qvyhc1js5jp7xlvg2ys` | `10qmw5yy87and30kxjcyz930w6gl339c7r9qmdgrmhz01wvn9al0` | no |
-| sed 4.9 | `1wxmzbmm2s4j6hk4q57kv9672zpz920r7pqwkjzw10b9qgn84j81` | `1pap3i53njbaq9zy6gyrkb4r2rgl0jq7jyqsi96mckh02w8c2bxb` | no |
-| grep 3.11 | `0vgynzjqzx1037zn3w1njb9ciy6fddckfxhh0ry742l9nk4f69xn` | `04pkmq456vk13rk9vsa3zahy6h3kqs9f3fw0gz0nx814rz59dm0b` | no |
-| diffutils 3.12 | `1kk51s8q3cd03yiz88zxfzf1nr0wka7ygkbxmwzs22d6gp2n72nq` | `0n51wb6ymglpxp92554vxigs2vy48pxqpyzfgvsjxp5ib35d6vww` | no |
-| xz 5.4.5 | `0p92aylj0pv8nagjmnzdcki2j5ysqr25v7wassx0i2gdilnjngfk` | `04c15c8p32vdipidq80pqjq35mp2d25jz1d6niz1x19x2a4qk8wd` | no |
-| which 2.21 | `06j72s6v3my9d5cljdyy8350ag06g93r439jpyb3wk6yw2wgdfn9` | `1kp2m6cwp966vl4wg11j9wgd3mwhvhb7hb7pdiizkkq9agij843r` | no |
-| findutils 4.10.0 | `02qdivzzl05r51h870zvxc2gsh7pfgcdbd0vd4afjsz3li348cx0` | `16sddacl5jrsq2mxqmbfi4qcacij9a2zbzaqcqpv3xa4qhsmbhqf` | no |
-| tar 1.35 | `0cyjpnls63mk30iabygidvhch1yd3pwrkj2df9w7c3nvls9y5vz7` | `18ibpjc494v4fn7z8fxc29wdi0aj8kqpsnwfi2d32k446zsy6jml` | no |
-| lzip 1.25 | `147l93f7b9fb91v8m5jv7hb1yv35wqrff0x3gxc198nnci44gn3h` | `0r4995fh8lsiaifr4w47hb5svcybpp402wmnw0klz960m7yj14fh` | no |
-| ed 1.21 | `0sm4605gd1bi3xvn7xhwabvyb52dnb8xyi6gv431jqdzyp0p2prd` | `1xwgcinjx6kwqy7zdw2cjbrj41rygqrjl0v40ld3kkyaqhjw86cl` | no |
-| patch 2.8 | `0h090inxmnr6k57l12q97winhm4mdfyr0hjir2fsaagpvr8qxsal` | `02hd5c0kd687h5kxrpz0pg0wh4li1sm8wg2phyd7wklz8w90zv6z` | no |
-| bzip2 1.0.8 | `0r7rzh04k4gzk8wq16vx218ndmlq89rrjgr9q3r090cn61939h27` | `1jhcrbfq4f5iz3gj74q6xff43pl1pih7glxw62bfmm25qwdr4vb1` | no |
-| make 4.4.1 | `1dmsqyn9lcilcb3zch9bbb259rxfn2svlai1nbxz05cq7c49w2n8` | `1nvh41ph7p3z19f0kbaiqivnsd8dhw5jdqnnsnbhmm25sv08dxcm` | no |
-| file 5.46 | `08xlssnfya5ljmfmci1743g6mxa37n5l1wlcjmlgb68c6banjb8z` | `0qjqq3x540yc2m17d3nmik7yx71mxc503mwl3gaymcxiryf936ms` | no |
-| coreutils 9.1 | `053vfn11vshyyp6brs833ya7ghadfjmivapc3qd1kq8sbsiqdvds` | `1pfp9jb9pras1ii85nyywxnymang8jxnk34jnr5yvysyg7rw93da` | no |
-| gawk 5.3.0 | `1p7401zk3vv04mqzj1vhbr47p9kqcdlh305rd1h7bpm61fd8rlpd` | `0k2pjaigb5p8ybwh0lkkzvmwllsww3y0j03429r8mzmyz273wxpd` | no |
-| bash 5.2.37 | `0b6vcavdkiv8sb0f4fa9zf314mcjsp45kbff3x29qp77wfbibf78` | `045jlvj74z5rq69mg2gxgwm2hfpxyl5kwk4v07hwzskwasm1i30l` | no |
-| bison 3.8.2 | `1jll496rknx09yby866v7b9vyrzmv949a87hs8gdv8bi76dg5j8n` | `1hp6ai6m4wb4y6q5c524cygdcv9m6cjijcqx26wb2h8g3jwpxa33` | no |
-| flex 2.6.4 | `0sa97v8v5ixz7abahz8zbjwa1137kh5hn2ysnaa3sgx8s358v4zr` | `15qsgcgi1afvfi6k1sb4p0g1xk69q4qj3659ajp0wfwj7n5rkyg1` | no |
-| m4 1.4.19 | `1j4np4b5dji2jk8m11lkraq45f0w45vin354xdpcppzni5yr3kb0` | `0lzl9dzjzac3ay962hky08wchjqqnl0znrf9f5x7r811xjs3xqzj` | no |
-| readline 8.2.13 | `1hyfhngbn7py3sa2jvz1lpn0ka850ii90zwffyb4i0kg08sislmh` | `1pirr7hn9ccqfw636dmp6ibnp6f0issli2pbzgj6awixyi86rpby` | no |
-| ncurses 6.2.20210619 | `0z09ssqz1i6sj2iwpbcxj7h5pl8amgdp11snkmm18jrqb435nr3k` | `1f6pn5gnrf0yfcbqd8y7a94fc4y36cjk5rk0pfiy7yzch8l6wikh` | no |
-| zstd 1.5.7 | `13645x92hvrq78jqml6l5yd364kn8fhgy7i5gn3jdc8mldfwqi3b` | `0h51na6arnzxzmcx6nkh4m1l3f1s366qx7ak47qp4phzzslw4szw` | no |
+| hello 2.12.3 | `1r84jzfwy198ji76dvicm3vpcnn78925r67mcx6pw5yq4fcr87n6` | `0grj57xbkhac4x4bx3pmjppf2aamk0dksk5ddgrmax0glf13yrnr` | no |
+| zlib 1.3.1 | `0i8kwp078g5ln04agnjxjk7p7vc0xgljg57cxr7z8c56119l2sxz` | `0g1a33xydi9mfm7fb5r59sazzl6ih4jrd0j48axb1ba5shysrd33` | no |
+| sqlite 3.39.3 | `0mdb217rbkxnz4zsq8h9mn8vmks9xry50zfgaibavf86i04bc3br` | `0rq7ndzb5xyqkji2jms286kj4dbxl5762iyja7b8hjwcajvr2cd6` | no |
+| gzip 1.14 | `0jw8dzy2k495vwh4wdh7j7f0dnhdnlsgg4aw5hf1nag46xpplawl` | `10qmw5yy87and30kxjcyz930w6gl339c7r9qmdgrmhz01wvn9al0` | no |
+| sed 4.9 | `0asi1gx6qlphi896hgxf1j0xl03kaymglp3g57fqal4gbbpv3imk` | `1pap3i53njbaq9zy6gyrkb4r2rgl0jq7jyqsi96mckh02w8c2bxb` | no |
+| grep 3.11 | `1xnyhz547hljm60ghcp07nyhs9rk7dnbh06zzrypisk7gkaniw44` | `04pkmq456vk13rk9vsa3zahy6h3kqs9f3fw0gz0nx814rz59dm0b` | no |
+| diffutils 3.12 | `1pbkmh8qz269vwvn44zw2n8ng1wiklhxrjn7ab19w4f0lxqgk9cx` | `0n51wb6ymglpxp92554vxigs2vy48pxqpyzfgvsjxp5ib35d6vww` | no |
+| xz 5.4.5 | `1l2pzij5sl42vckkzjil022diwxhf516nxrh8wkf8whf8cxww8y8` | `04c15c8p32vdipidq80pqjq35mp2d25jz1d6niz1x19x2a4qk8wd` | no |
+| which 2.21 | `11mvqvy80nb3b72vrq7jhsi8r99rivb7qa8wqaanqfadqacz9i85` | `1kp2m6cwp966vl4wg11j9wgd3mwhvhb7hb7pdiizkkq9agij843r` | no |
+| findutils 4.10.0 | `04xrfkfiaxg96hvggliq5p6x6lp7d4w8gzrqc75y9z0lchhkr57l` | `16sddacl5jrsq2mxqmbfi4qcacij9a2zbzaqcqpv3xa4qhsmbhqf` | no |
+| tar 1.35 | `0k67q5wg8ih3n3zpjqkr0abdqxrav1pkl0fkc6kw75ircgrdg0xf` | `18ibpjc494v4fn7z8fxc29wdi0aj8kqpsnwfi2d32k446zsy6jml` | no |
+| lzip 1.25 | `051wqqj3vlwcciyhch1cgmvv0kax2iq12marn0aqb7hmzgn9ljjd` | `0r4995fh8lsiaifr4w47hb5svcybpp402wmnw0klz960m7yj14fh` | no |
+| ed 1.21 | `02iwzn2wmripjl1fjl9zzf8bjxf550gn1n9kc31rvk6k6mjjviqc` | `1xwgcinjx6kwqy7zdw2cjbrj41rygqrjl0v40ld3kkyaqhjw86cl` | no |
+| patch 2.8 | `1vma7w4xyv5mv8plcd7wg88l4182n10v7vjsn1mp9f2zlqp6p0gf` | `02hd5c0kd687h5kxrpz0pg0wh4li1sm8wg2phyd7wklz8w90zv6z` | no |
+| bzip2 1.0.8 | `1l296dy2d0rzq7brnh8hnq1r073jl4xjkh0xy6i7yq2zrza69ss2` | `1jhcrbfq4f5iz3gj74q6xff43pl1pih7glxw62bfmm25qwdr4vb1` | no |
+| make 4.4.1 | `1jnsghp9dbjlpk3awmw00x8q4m8f0vjmjj31ckyrhp3j1zrpi20m` | `1nvh41ph7p3z19f0kbaiqivnsd8dhw5jdqnnsnbhmm25sv08dxcm` | no |
+| file 5.46 | `00cimn1kqlqkgiglf4zvsgz7wkf3kkn2bs9kcxgpshhgf0rwaa25` | `0qjqq3x540yc2m17d3nmik7yx71mxc503mwl3gaymcxiryf936ms` | no |
+| coreutils 9.1 | `0vfprx6hfbw1j15zjmgn60g6xbp1rnqzynf02w0ziafci3xpszsv` | `1pfp9jb9pras1ii85nyywxnymang8jxnk34jnr5yvysyg7rw93da` | no |
+| gawk 5.3.0 | `0dq2mw30z0vh2r40h554y2lk4qqmppbwh7gn8qy09q070zs2czla` | `0k2pjaigb5p8ybwh0lkkzvmwllsww3y0j03429r8mzmyz273wxpd` | no |
+| bash 5.2.37 | `1aryd97sild5rr7lhjlglfhymxy7jd4klb8r4rfinvr3d5fdnfq9` | `045jlvj74z5rq69mg2gxgwm2hfpxyl5kwk4v07hwzskwasm1i30l` | no |
+| bison 3.8.2 | `1y8s8c3dbcs621w32h9rx9pb4bm019byyx3m0zllgxy022da3nz9` | `1hp6ai6m4wb4y6q5c524cygdcv9m6cjijcqx26wb2h8g3jwpxa33` | no |
+| flex 2.6.4 | `147y3dg1ycgvs8k4xjh14dc4683zvhnz5896mfblv4mmihvhjfjv` | `15qsgcgi1afvfi6k1sb4p0g1xk69q4qj3659ajp0wfwj7n5rkyg1` | no |
+| m4 1.4.19 | `0wcm7grxhx197nsba5azindymkjyvpx4b2fszmldzgzgqs5007sn` | `0lzl9dzjzac3ay962hky08wchjqqnl0znrf9f5x7r811xjs3xqzj` | no |
+| readline 8.2.13 | `1cxpzjpsy49r501f0q8gid2xl5yvpbv7gd9gj3qgi0gr9cqjla4x` | `1pirr7hn9ccqfw636dmp6ibnp6f0issli2pbzgj6awixyi86rpby` | no |
+| ncurses 6.2.20210619 | `05ayvd1hn571aryxr242kg2pcmx1w3kr100k7hwahajd1a6bx2i0` | `1f6pn5gnrf0yfcbqd8y7a94fc4y36cjk5rk0pfiy7yzch8l6wikh` | no |
+| zstd 1.5.7 | `0dspk6ihrwckyynzrsxyjnii9qiirm929byi9sldy6b9s9g239a1` | `0h51na6arnzxzmcx6nkh4m1l3f1s366qx7ak47qp4phzzslw4szw` | no |
 
 `bc` 1.07.1 tracks the kernel tool; the pinned Guix package is `bc` 1.08.2.
 Its comparison is therefore version-mismatched: SODS
-`1p9frsj6gvk7vam75y0xzs3ai91grdwnxk93r9iqp8xnjkglq6di` vs Guix
+`18xsprh4fgxpjv3fclcsp4dm6l82yfpgm5a25y9rmdqw84bj3mxm` vs Guix
 `0kl6pa86isvyvyzxxh3mcbdsj9kd6lcj1b83sixd7glzjqz0x1vf` (not equal).
 
 Named outputs are measured with `--output static` (and `doc` for ncurses):
@@ -321,11 +321,11 @@ Named outputs are measured with `--output static` (and `doc` for ncurses):
 | Package | SODS NAR | Guix NAR | Equal |
 |---|---|---|---|
 | zlib 1.3.1 static | `1gka4jvqjd92qxg2fxccf223f7vkiw8lkgnimx0gi6d12h5j5y3n` | `0iz6h5njmh5q45ahlc1fzw508y08miyf80b5in76w6mapq2g9imk` | no |
-| sqlite 3.39.3 static | `1rmyycfqda5mqh9cgikcfsw2s3rw0fv6v43w9n6va4kqncas23cg` | `1rh3q8x3y1scw97n518m97i6wmsymbgwzkj38zxmn2p5daisi98v` | no |
+| sqlite 3.39.3 static | `1rmyycfqda5mqh9cgikcfsw2s3rw0fv6v43w9n6va4kqncas23cg` | `0vz0fyj8vir92ynwpd65qg6brrlrnq6blwz68mnhb2szzviz2w2d` | no |
 | xz 5.4.5 static | `0ji7c9h3fiibp63ll6zpi0mvrcv52v7bwa9a4qszryc0l8kw3vzq` | `0z8zvqfh3qcs92brw705j513wsikm1hrcyza9vsy09fma95kmpv7` | no |
 | bzip2 1.0.8 static | `1l1xxalvzhs9yybfdp0z525fl12wc0jp11gfr2vgzhhmazsw3550` | `09gnn9qy1h9zimjp4qlvnnbwdyfzvjbwwqf8n86dw4icdj0cpzzj` | no |
-| ncurses 6.2.20210619 doc | `1mb1v54c6cl67j40dmr4mxjy9v7w3lc3v8m17p25nkddqf460r0x` | `1qkgb6d9a8byljvlf416y8vfgainpbn1w96nm2h4jp8adamw0c33` | no |
-| zstd 1.5.7 lib | `12ylyvg3940cy4f6w7xi76p44i7lxg6llcdr0fxrcvgqab9zpsrf` | `0yv6fcl7yrsc0nc0cx7zb6a3zrspa9p17i7al4l3ncdnk4yaa94g` | no |
+| ncurses 6.2.20210619 doc | `0v3ibamygq8i6b0vfwfs8bii4vp46kh83mnw5v6jam3q4rhq27md` | `1qkgb6d9a8byljvlf416y8vfgainpbn1w96nm2h4jp8adamw0c33` | no |
+| zstd 1.5.7 lib | `16hv7c835a4npxwl4jl8857j4x590g2x5wig8c2jr5wpklc12c5c` | `0yv6fcl7yrsc0nc0cx7zb6a3zrspa9p17i7al4l3ncdnk4yaa94g` | no |
 | zstd 1.5.7 static | `1xc1d8gs9lxq77scbaicirkksvspldncz21d3r8ff5yfdp7rfaf3` | `0j51i1kzf1ikwyd2a0fda295k9s4ynzzy2a6cv1hz8ck1liv6rvi` | no |
 
 The phase/output gaps are now closed.  A converted package strips ELF files
@@ -336,10 +336,11 @@ and archives, writes a dynamic linker cache, installs licence files into
 `flex`, `gawk`, `gzip`, `hello`, `lzip`, `m4`, `make`, `patch`, `readline`,
 `sed`, `tar`, `which`, `xz`, `zlib`, and `sqlite` trees now match Guix
 exactly except for their binaries, generated scripts, and the store prefix
-embedded in `.pc` and `.la` files.  `tar` is the first converted package to
-take the converted `zstd` as a native input, so its man page is compressed
-by the store `zstd` 1.5.7; this is a wiring demonstration, not a Guix recipe
-change (Guix's tar does not take zstd as an input).
+embedded in `.pc` and `.la` files.  Man pages now follow Guix's compressor
+rule: gzip unless the package declares the converted `zstd` as an input.
+`tar` is the one package that does so, and its man page is compressed by the
+store `zstd` 1.5.7; this is a wiring demonstration, not a Guix recipe change
+(Guix's tar does not take zstd as an input).
 
 That residue is structural: SODS hosts the conversions under
 `/tmp/sods-c4-store` and links against the host toolchain, so executables keep

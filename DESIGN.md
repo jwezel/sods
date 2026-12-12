@@ -995,7 +995,8 @@ because its stream carries an eight-byte count and a trailing signature.)
 
 The GNU build-system conversion now mirrors Guix's post-install phases:
 ELF/ar stripping, a dynamic linker cache, licence installation under
-`share/doc`, documentation compression (gzip for Info, zstd for man pages),
+`share/doc`, documentation compression (gzip for Info and man pages, or
+zstd for man pages when a package declares a zstd input),
 `share/info/dir` removal, and declared static outputs.  With those in place the
 `bash`, `bc`, `bison`, `bzip2`, `coreutils`, `diffutils`, `ed`, `file`,
 `findutils`, `flex`, `gawk`, `grep`, `gzip`, `hello`, `lzip`, `m4`, `make`,
@@ -1059,9 +1060,10 @@ test disabled as in Guix), `bc` 1.07.1 (the kernel-tool version, with the conver
 post-processor), `ncurses` 6.2.20210619 (wide-character libraries and
 compatibility links), `readline` 8.2.13 (13 vendored patches; bash now
 links the store readline and ncurses instead of the host libraries), and
-`zstd` 1.5.7 (three outputs, upstream tests, preferred by the documentation
-phase when declared as an input).  `tar` is the first package to declare
-that input, so its man page is compressed by the converted zstd.
+`zstd` 1.5.7 (three outputs, upstream tests, used by the documentation
+phase only when a package declares it as an input; otherwise man pages use
+gzip).  `tar` is the first package to declare that input, so its man page
+is compressed by the converted zstd.
 
 Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 

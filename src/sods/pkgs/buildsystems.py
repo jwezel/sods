@@ -96,8 +96,9 @@ LICENSE_SCRIPT = Text('''for directory in ${SODS_OUTPUTS:-}; do
 done''')
 
 # Compress Info files with gzip and man pages with zstd when it is available,
-# then drop the generated share/info/dir index, as Guix does.  A converted
-# zstd declared as a native input is preferred over the host tool.
+# then drop the generated share/info/dir index, as Guix does.  Man pages use
+# a converted zstd only when the package declares it as an input, matching
+# Guix's `which zstd` check without leaking the host tool into the build.
 COMPRESS_DOCUMENTATION_SCRIPT = Text('''compress_man() {
   directory=$1
   [ -d "$directory/share/man" ] || return 0
@@ -105,9 +106,6 @@ COMPRESS_DOCUMENTATION_SCRIPT = Text('''compress_man() {
     sed -n 's/^zstd-[^=]*=//p' | head -n 1)
   if [ -n "$zstd_input" ] && [ -x "$zstd_input/bin/zstd" ]; then
     compressor="$zstd_input/bin/zstd -19 --rm --threads ${SODS_JOBS:-1}"
-    extension=.zst
-  elif command -v zstd >/dev/null 2>&1; then
-    compressor="zstd -19 --rm --threads ${SODS_JOBS:-1}"
     extension=.zst
   else
     compressor="gzip --best --no-name"
