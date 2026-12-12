@@ -7,6 +7,7 @@ themselves remain pure.
 
 from __future__ import annotations
 
+import lzma
 import shlex
 import shutil
 import subprocess
@@ -29,7 +30,7 @@ from sods.pkgs.origin import Origin
 from sods.pkgs.package import Package
 from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
 from sods.store.errors import StoreError
-from sods.store.nar import dump_path
+from sods.store.nar import dump_path, parse_nar, restore_node
 from sods.store.store import Store
 
 
@@ -50,20 +51,35 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
       source = temporary / origin.name
       failures: list[str] = []
       fetched = False
-      for endpoint in endpoints:
-        for attempt in range(3):
-          try:
-            with urllib.request.urlopen(endpoint, timeout=120) as response:
-              source.write_bytes(response.read())
-            fetched = True
-            break
-          except (OSError, ValueError) as error:
-            if attempt == 2:
-              failures.append(f'{endpoint}: {error}')
-            else:
-              time.sleep(1)
-        if fetched:
+      # Guix's substitute servers publish store NARs even when the original
+      # upstream host (often alpha.gnu.org) is down.  Each NAR is an lzip
+      # stream containing a serialized file or directory.  Prefer it when an
+      # origin advertises one, then fall back to the direct mirrors.
+      for endpoint in origin.nar_urls:
+        try:
+          with urllib.request.urlopen(endpoint, timeout=120) as response:
+            payload = response.read()
+          node = parse_nar(lzma.decompress(payload))
+          restore_node(node, source)
+          fetched = True
           break
+        except (OSError, ValueError, lzma.LZMAError) as error:
+          failures.append(f'{endpoint} (nar): {error}')
+      if not fetched:
+        for endpoint in endpoints:
+          for attempt in range(3):
+            try:
+              with urllib.request.urlopen(endpoint, timeout=120) as response:
+                source.write_bytes(response.read())
+              fetched = True
+              break
+            except (OSError, ValueError) as error:
+              if attempt == 2:
+                failures.append(f'{endpoint}: {error}')
+              else:
+                time.sleep(1)
+          if fetched:
+            break
       if not fetched:
         raise OriginError(
           f'{origin.name}: cannot fetch any mirror: ' + '; '.join(failures)

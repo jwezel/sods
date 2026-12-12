@@ -34,6 +34,7 @@ class Origin:
   commit: str | None = None
   path: Path | None = None
   urls: tuple[str, ...] = ()
+  nar_urls: tuple[str, ...] = ()
   executable: bool = False
 
   def __post_init__(self) -> None:
@@ -79,6 +80,7 @@ def origin(
   commit: str | None = None,
   path: Path | None = None,
   urls: tuple[str, ...] = (),
+  nar_urls: tuple[str, ...] = (),
   executable: bool = False,
 ) -> Origin:
   '''Build an origin from a base32 hash or a ``Hash`` value.'''
@@ -93,5 +95,6 @@ def origin(
     commit=commit,
     path=path,
     urls=urls,
+    nar_urls=nar_urls,
     executable=executable,
   )

@@ -26,7 +26,8 @@ binutils_2_42 = Package(
   version='2.42',
   source=origin(
     name='binutils-2.42.tar.xz',
-    url='https://ftp.gnu.org/gnu/binutils/binutils-2.42.tar.xz',
+    url='https://mirrors.kernel.org/gnu/binutils/binutils-2.42.tar.xz',
+    urls=('https://ftp.gnu.org/gnu/binutils/binutils-2.42.tar.xz',),
     sha256='0058hngi16793aja9ih623mfr98dcarmf549nw38nxzwslgx9r7n',
   ),
   build_system=trivial_build_system,
@@ -86,7 +87,8 @@ bison = Package(
   version='3.8.2',
   source=origin(
     name='bison-3.8.2.tar.xz',
-    url='https://ftp.gnu.org/gnu/bison/bison-3.8.2.tar.xz',
+    url='https://mirrors.kernel.org/gnu/bison/bison-3.8.2.tar.xz',
+    urls=('https://ftp.gnu.org/gnu/bison/bison-3.8.2.tar.xz',),
     sha256='1wjvbbzrr16k1jlby3l436an3kvv492h08arbnf0gwgprha05flv',
   ),
   build_system=trivial_build_system,
@@ -154,7 +156,8 @@ bc = Package(
   version='1.07.1',
   source=origin(
     name='bc-1.07.1.tar.gz',
-    url='https://ftp.gnu.org/gnu/bc/bc-1.07.1.tar.gz',
+    url='https://mirrors.kernel.org/gnu/bc/bc-1.07.1.tar.gz',
+    urls=('https://ftp.gnu.org/gnu/bc/bc-1.07.1.tar.gz',),
     sha256='0amh9ik44jfg66csyvf4zz1l878c4755kjndq9j0270akflgrbb2',
   ),
   build_system=trivial_build_system,
@@ -210,7 +213,8 @@ findutils = Package(
   version='4.9.0',
   source=origin(
     name='findutils-4.9.0.tar.xz',
-    url='https://ftp.gnu.org/gnu/findutils/findutils-4.9.0.tar.xz',
+    url='https://mirrors.kernel.org/gnu/findutils/findutils-4.9.0.tar.xz',
+    urls=('https://ftp.gnu.org/gnu/findutils/findutils-4.9.0.tar.xz',),
     sha256='1zk2sighc26bfdsm97bv7cd1cnvq7r4gll4zqpnp0rs3kp0bigx2',
   ),
   build_system=trivial_build_system,

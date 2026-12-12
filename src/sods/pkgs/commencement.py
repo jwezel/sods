@@ -48,7 +48,8 @@ gnu_make = Package(
   version='4.4.1',
   source=origin(
     name='make-4.4.1.tar.gz',
-    url='https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz',
+    url='https://mirrors.kernel.org/gnu/make/make-4.4.1.tar.gz',
+    urls=('https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz',),
     sha256='1cwgcmwdn7gqn5da2ia91gkyiqs9birr10sy5ykpkaxzcwfzn5nx',
   ),
   build_system=trivial_build_system,
@@ -160,24 +161,28 @@ chmod +x "$out/bin/cmp"''')),
 
 _GCC_SOURCE = origin(
   name='gcc-4.9.4.tar.bz2',
-  url='https://ftp.gnu.org/gnu/gcc/gcc-4.9.4/gcc-4.9.4.tar.bz2',
+  url='https://mirrors.kernel.org/gnu/gcc/gcc-4.9.4/gcc-4.9.4.tar.bz2',
+  urls=('https://ftp.gnu.org/gnu/gcc/gcc-4.9.4/gcc-4.9.4.tar.bz2',),
   sha256='14l06m7nvcvb0igkbip58x59w3nq6315k6jcz3wr9ch1rn9d44bc',
 )
 
 _GCC_PREREQUISITES = (
   origin(
     name='gmp',
-    url='https://ftp.gnu.org/gnu/gmp/gmp-4.3.2.tar.bz2',
+    url='https://mirrors.kernel.org/gnu/gmp/gmp-4.3.2.tar.bz2',
+    urls=('https://ftp.gnu.org/gnu/gmp/gmp-4.3.2.tar.bz2',),
     sha256='0x8prpqi9amfcmi7r4zrza609ai9529pjaq0h4aw51i867064qck',
   ),
   origin(
     name='mpfr',
-    url='https://ftp.gnu.org/gnu/mpfr/mpfr-2.4.2.tar.bz2',
+    url='https://mirrors.kernel.org/gnu/mpfr/mpfr-2.4.2.tar.bz2',
+    urls=('https://ftp.gnu.org/gnu/mpfr/mpfr-2.4.2.tar.bz2',),
     sha256='1fpjphja2ridy1wfc53mcbavj4axl28ibvnawj1217flm045mry7',
   ),
   origin(
     name='mpc',
-    url='https://gcc.gnu.org/pub/gcc/infrastructure/mpc-0.8.1.tar.gz',
+    url='https://mirrors.kernel.org/gnu/mpc/mpc-0.8.1.tar.gz',
+    urls=('https://gcc.gnu.org/pub/gcc/infrastructure/mpc-0.8.1.tar.gz',),
     sha256='1r73zqw8lnf0bkfsxn0znbwbfyacg94pd0l4aaixh7r5awvn0r76',
   ),
 )
@@ -350,7 +355,8 @@ gcc_4_9 = Package(
 
 _GCC5_SOURCE = origin(
   name='gcc-5.5.0.tar.xz',
-  url='https://ftp.gnu.org/gnu/gcc/gcc-5.5.0/gcc-5.5.0.tar.xz',
+  url='https://mirrors.kernel.org/gnu/gcc/gcc-5.5.0/gcc-5.5.0.tar.xz',
+  urls=('https://ftp.gnu.org/gnu/gcc/gcc-5.5.0/gcc-5.5.0.tar.xz',),
   sha256='11zd1hgzkli3b2v70qsm2hyqppngd4616qc96lmm9zl2kl9yl32k',
 )
 
@@ -381,24 +387,28 @@ gcc_5 = Package(
 
 _GCC7_SOURCE = origin(
   name='gcc-7.5.0.tar.xz',
-  url='https://ftp.gnu.org/gnu/gcc/gcc-7.5.0/gcc-7.5.0.tar.xz',
+  url='https://mirrors.kernel.org/gnu/gcc/gcc-7.5.0/gcc-7.5.0.tar.xz',
+  urls=('https://ftp.gnu.org/gnu/gcc/gcc-7.5.0/gcc-7.5.0.tar.xz',),
   sha256='0qg6kqc5l72hpnj4vr6l0p69qav0rh4anlkk3y55540zy3klc6dq',
 )
 
 _GCC7_PREREQUISITES = (
   origin(
     name='gmp',
-    url='https://gcc.gnu.org/pub/gcc/infrastructure/gmp-6.1.0.tar.bz2',
+    url='https://mirrors.kernel.org/gnu/gmp/gmp-6.1.0.tar.bz2',
+    urls=('https://gcc.gnu.org/pub/gcc/infrastructure/gmp-6.1.0.tar.bz2',),
     sha256='1s3kddydvngqrpc6i1vbz39raya2jdcl042wi0ksbszgjjllk129',
   ),
   origin(
     name='mpfr',
-    url='https://gcc.gnu.org/pub/gcc/infrastructure/mpfr-3.1.4.tar.bz2',
+    url='https://mirrors.kernel.org/gnu/mpfr/mpfr-3.1.4.tar.bz2',
+    urls=('https://gcc.gnu.org/pub/gcc/infrastructure/mpfr-3.1.4.tar.bz2',),
     sha256='0xbpgwwwqqnnx9jilxygs690qknhpv21hdhzb3nhf95drn03l46k',
   ),
   origin(
     name='mpc',
-    url='https://gcc.gnu.org/pub/gcc/infrastructure/mpc-1.0.3.tar.gz',
+    url='https://mirrors.kernel.org/gnu/mpc/mpc-1.0.3.tar.gz',
+    urls=('https://gcc.gnu.org/pub/gcc/infrastructure/mpc-1.0.3.tar.gz',),
     sha256='1hzci2zrrd7v3g1jk35qindq05hbl0bhjcyyisq9z209xb3fqzb1',
   ),
 )
@@ -429,24 +439,28 @@ gcc_7 = Package(
 
 _GCC10_SOURCE = origin(
   name='gcc-10.5.0.tar.xz',
-  url='https://ftp.gnu.org/gnu/gcc/gcc-10.5.0/gcc-10.5.0.tar.xz',
+  url='https://mirrors.kernel.org/gnu/gcc/gcc-10.5.0/gcc-10.5.0.tar.xz',
+  urls=('https://ftp.gnu.org/gnu/gcc/gcc-10.5.0/gcc-10.5.0.tar.xz',),
   sha256='1h87lcfaga0ydsf4pkhwlnjr8mky5ix8npbv6iy3jvzlzm1ra415',
 )
 
 _GCC10_PREREQUISITES = (
   origin(
     name='gmp',
-    url='https://gcc.gnu.org/pub/gcc/infrastructure/gmp-6.1.0.tar.bz2',
+    url='https://mirrors.kernel.org/gnu/gmp/gmp-6.1.0.tar.bz2',
+    urls=('https://gcc.gnu.org/pub/gcc/infrastructure/gmp-6.1.0.tar.bz2',),
     sha256='1s3kddydvngqrpc6i1vbz39raya2jdcl042wi0ksbszgjjllk129',
   ),
   origin(
     name='mpfr',
-    url='https://gcc.gnu.org/pub/gcc/infrastructure/mpfr-3.1.6.tar.bz2',
+    url='https://mirrors.kernel.org/gnu/mpfr/mpfr-3.1.6.tar.bz2',
+    urls=('https://gcc.gnu.org/pub/gcc/infrastructure/mpfr-3.1.6.tar.bz2',),
     sha256='0s20x7h7n24rr21ng2a1ix7bpfr5cxxhgj3q1s19xdxbh0nlnkyg',
   ),
   origin(
     name='mpc',
-    url='https://gcc.gnu.org/pub/gcc/infrastructure/mpc-1.0.3.tar.gz',
+    url='https://mirrors.kernel.org/gnu/mpc/mpc-1.0.3.tar.gz',
+    urls=('https://gcc.gnu.org/pub/gcc/infrastructure/mpc-1.0.3.tar.gz',),
     sha256='1hzci2zrrd7v3g1jk35qindq05hbl0bhjcyyisq9z209xb3fqzb1',
   ),
 )
@@ -483,24 +497,28 @@ gcc_10 = Package(
 
 _GCC12_SOURCE = origin(
   name='gcc-12.5.0.tar.xz',
-  url='https://ftp.gnu.org/gnu/gcc/gcc-12.5.0/gcc-12.5.0.tar.xz',
+  url='https://mirrors.kernel.org/gnu/gcc/gcc-12.5.0/gcc-12.5.0.tar.xz',
+  urls=('https://ftp.gnu.org/gnu/gcc/gcc-12.5.0/gcc-12.5.0.tar.xz',),
   sha256='1cv282mipca0s9f64c3vza7a1hd4q54lvcdmqmk5wq841wykgkbi',
 )
 
 _GCC12_PREREQUISITES = (
   origin(
     name='gmp',
-    url='https://gcc.gnu.org/pub/gcc/infrastructure/gmp-6.2.1.tar.bz2',
+    url='https://mirrors.kernel.org/gnu/gmp/gmp-6.2.1.tar.bz2',
+    urls=('https://gcc.gnu.org/pub/gcc/infrastructure/gmp-6.2.1.tar.bz2',),
     sha256='0z2ddfiwgi0xbf65z4fg4hqqzlhv0cc6hdcswf3c6n21xdmk5sga',
   ),
   origin(
     name='mpfr',
-    url='https://gcc.gnu.org/pub/gcc/infrastructure/mpfr-4.1.0.tar.bz2',
+    url='https://mirrors.kernel.org/gnu/mpfr/mpfr-4.1.0.tar.bz2',
+    urls=('https://gcc.gnu.org/pub/gcc/infrastructure/mpfr-4.1.0.tar.bz2',),
     sha256='09n91qgpyghksrzjh19dq2ab1wlgzk9zx2d2by09fnnx63ad5kpy',
   ),
   origin(
     name='mpc',
-    url='https://gcc.gnu.org/pub/gcc/infrastructure/mpc-1.2.1.tar.gz',
+    url='https://mirrors.kernel.org/gnu/mpc/mpc-1.2.1.tar.gz',
+    urls=('https://gcc.gnu.org/pub/gcc/infrastructure/mpc-1.2.1.tar.gz',),
     sha256='0n846hqfqvmsmim7qdlms0qr86f1hck19p12nq3g3z2x74n3sl0p',
   ),
 )

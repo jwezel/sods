@@ -1129,8 +1129,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-472 tests pass, 45 network tests when selected (the seed oracle needs
-alpha.gnu.org), 1 QEMU test is skipped,
+475 tests pass, 45 network tests pass when selected, 1 QEMU test is skipped,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
 Deferred: the Guile/builder-closure decision and a matching store root.

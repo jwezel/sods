@@ -252,7 +252,8 @@ The repository is green and the local, multi-user, importer, profile, substitute
 and daemon milestones are implemented.
 
 - **Bootstrap chain:** complete from the fully seeded userland through
-  Python 3.11.
+  Python 3.11.  Seed origins fall back to Guix substitute NARs, so the
+  chain survives an `alpha.gnu.org` outage.
 - **Bootable image:** rootfs/initrd/ISO assembly, a source-built Linux kernel,
   binutils, and source-built Kconfig/libelf tools exist; the image boots under
   QEMU, prints `SODS_BOOT_OK`, and `/init` starts enabled services from

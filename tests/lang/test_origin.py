@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import lzma
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
@@ -46,6 +47,46 @@ def test_missing_local_source_is_an_origin_error(
   )
   with pytest.raises(OriginError, match='cannot read source'):
     ensure_origin(store, value)
+
+
+def test_origin_falls_back_to_a_substitute_nar(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  payload = b'substitute payload\n'
+  payload_file = tmp_path / 'payload'
+  payload_file.write_bytes(payload)
+  nar_file = tmp_path / 'payload.nar.lz'
+  nar_file.write_bytes(lzma.compress(dump_path(payload_file), format=lzma.FORMAT_ALONE))
+  value = origin(
+    'nar-demo-1.0',
+    sha256(payload),
+    url='file:///definitely/not/here',
+    nar_urls=(f'file://{nar_file}',),
+  )
+  path = ensure_origin(store, value)
+  assert store.is_valid_path(path)
+  assert Path(path.path).read_bytes() == payload
+
+
+def test_recursive_origin_falls_back_to_a_substitute_nar(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  tree = tmp_path / 'tree'
+  tree.mkdir()
+  (tree / 'file.txt').write_text('nar tree\n', encoding='utf-8')
+  nar_file = tmp_path / 'tree.nar.lz'
+  nar_file.write_bytes(lzma.compress(dump_path(tree), format=lzma.FORMAT_ALONE))
+  value = origin(
+    'nar-tree-1.0',
+    sha256(dump_path(tree)),
+    url='file:///definitely/not/here',
+    nar_urls=(f'file://{nar_file}',),
+    recursive=True,
+    directory=True,
+  )
+  path = ensure_origin(store, value)
+  assert store.is_valid_path(path)
+  assert (Path(path.path) / 'file.txt').read_text() == 'nar tree\n'
 
 
 def test_origin_fetch_failure_is_an_origin_error(store: LocalStore) -> None:

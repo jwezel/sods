@@ -36,6 +36,13 @@ def _tarball(path: Path, name: str, payload: bytes) -> None:
     archive.addfile(info, io.BytesIO(payload))
 
 
+def test_sources_offer_substitute_nars() -> None:
+  for source in bootstrap_sources():
+    urls = source.origin().nar_urls
+    assert len(urls) == 1
+    assert urls[0].startswith('https://bordeaux.guix.gnu.org/nar/lzip/')
+
+
 def test_sources_are_pinned_to_guix() -> None:
   assert GUIX_COMMIT == '9c91d4c7849d4436b08ac07b28ad185cbd53575c'
   sources = bootstrap_sources()

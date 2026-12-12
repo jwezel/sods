@@ -311,11 +311,14 @@ topic; append rather than rewrite.
   when the store happened to live under `/tmp` (because the store parent dirs
   created `/tmp`), and failed for a store under `/home`.
 - `ftp.gnu.org` is occasionally unreachable from this environment even though
-  other hosts work.  GNU package sources and the network tests now try
-  `mirrors.kernel.org/gnu/...` first and keep `ftp.gnu.org` as a fallback; the
-  fixed-output hashes are unchanged.  The 2013 Guix bootstrap
-  `static-binaries.tar.xz` is only on `alpha.gnu.org`, so the seed network
-  oracle fails during an alpha outage.
+  other hosts work.  GNU package sources, the bootstrap chain, and the network
+  tests now try `mirrors.kernel.org/gnu/...` first and keep `ftp.gnu.org` as a
+  fallback; the fixed-output hashes are unchanged.
+- The seed origins also advertise a Guix substitute NAR on
+  `https://bordeaux.guix.gnu.org/nar/lzip/<store-path>`.  `ensure_origin` tries
+  those NARs first (lzip decompress, `parse_nar`, `restore_node`), so the seed
+  and the full network suite survive both `alpha.gnu.org` and `ftp.gnu.org`
+  outages.  The NAR is content-addressed and hash-checked like a tarball.
 - `xz` 5.4.5 follows the zlib pattern: it declares `("out" "static")`, moves
   `liblzma.a` into the static output after install, and clears
   `old_library='liblzma.a'` in `liblzma.la`.  Upstream tests run and pass.

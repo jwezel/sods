@@ -78,14 +78,23 @@ class BootstrapSource:
 
   def origin(self) -> Origin:
     '''Return a flat fixed-output origin for the tarball.'''
+    from sods.core.storepath import fixed_output_path
     from sods.pkgs.origin import Origin
 
+    recursive = self.kind == 'executable'
+    store_path = fixed_output_path(
+      self.filename,
+      self.hash(),
+      recursive=recursive,
+      store_dir='/gnu/store',
+    )
     return Origin(
       name=self.name,
       sha256=self.hash(),
       urls=self.urls(),
-      recursive=self.kind == 'executable',
-      executable=self.kind == 'executable',
+      nar_urls=(f'https://bordeaux.guix.gnu.org/nar/lzip/{store_path.basename}',),
+      recursive=recursive,
+      executable=recursive,
     )
 
   @property
