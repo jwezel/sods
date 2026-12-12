@@ -18,6 +18,7 @@ from sods.pkgs.packages.gzip import gzip
 from sods.pkgs.packages.bzip2 import bzip2
 from sods.pkgs.packages.diffutils import diffutils
 from sods.pkgs.packages.ed import ed
+from sods.pkgs.packages.file import file
 from sods.pkgs.packages.findutils import findutils
 from sods.pkgs.packages.grep import grep
 from sods.pkgs.packages.hello import hello
@@ -38,6 +39,7 @@ PACKAGES: Map[str, Package] = Map(
     ('bzip2', bzip2),
     ('diffutils', diffutils),
     ('ed', ed),
+    ('file', file),
     ('findutils', findutils),
     ('grep', grep),
     ('gzip', gzip),
@@ -82,6 +84,7 @@ __all__ = [
   'copy_build_system',
   'diffutils',
   'ed',
+  'file',
   'findutils',
   'gnu_build_system',
   'grep',

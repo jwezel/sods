@@ -23,6 +23,7 @@ PACKAGES = (
   'bzip2',
   'diffutils',
   'ed',
+  'file',
   'findutils',
   'grep',
   'gzip',
@@ -89,6 +90,24 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
         check=True,
       )
       assert target.read_text() == 'goodbye\n'
+    elif name == 'file':
+      run = subprocess.run(
+        [str(output / 'bin/file'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert 'file' in run.stdout.lower()
+      payload = tmp_path / 'payload.txt'
+      payload.write_text('plain text\n', encoding='utf-8')
+      guessed = subprocess.run(
+        [str(output / 'bin/file'), str(payload)],
+        capture_output=True,
+        text=True,
+        check=True,
+      )
+      assert 'text' in guessed.stdout.lower()
     elif name == 'findutils':
       run = subprocess.run(
         [str(output / 'bin/find'), '--version'],

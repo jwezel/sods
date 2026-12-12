@@ -20,6 +20,7 @@ PACKAGES = (
   'bzip2',
   'diffutils',
   'ed',
+  'file',
   'findutils',
   'grep',
   'gzip',
