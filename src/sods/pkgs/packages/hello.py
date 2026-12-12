@@ -11,7 +11,8 @@ hello = package(
   version='2.12.3',
   source=origin(
     name='hello-2.12.3.tar.gz',
-    url='https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz',
+    url='https://mirrors.kernel.org/gnu/hello/hello-2.12.3.tar.gz',
+    urls=('https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz',),
     sha256='183a6rxnhixiyykd7qis0y9g9cfqhpkk872a245y3zl28can0pqd',
   ),
   impure_host_toolchain=True,

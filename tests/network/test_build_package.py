@@ -25,6 +25,7 @@ PACKAGES = (
   'gzip',
   'hello',
   'sed',
+  'which',
   'xz',
   'zlib',
   'sqlite',
@@ -124,6 +125,15 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
       static = Path(result.outputs['static'].path)
       assert (static / 'lib/libsqlite3.a').exists()
       assert not (output / 'lib/libsqlite3.a').exists()
+    elif name == 'which':
+      run = subprocess.run(
+        [str(output / 'bin/which'), 'sh'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert run.stdout.strip().endswith('/sh')
     elif name == 'xz':
       run = subprocess.run(
         [str(output / 'bin/xz'), '--version'],

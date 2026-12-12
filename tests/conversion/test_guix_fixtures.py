@@ -22,6 +22,7 @@ PACKAGES = (
   'gzip',
   'hello',
   'sed',
+  'which',
   'xz',
   'zlib',
   'sqlite',

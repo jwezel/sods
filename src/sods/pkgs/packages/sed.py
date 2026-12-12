@@ -11,7 +11,8 @@ sed = package(
   version='4.9',
   source=origin(
     name='sed-4.9.tar.gz',
-    url='https://ftp.gnu.org/gnu/sed/sed-4.9.tar.gz',
+    url='https://mirrors.kernel.org/gnu/sed/sed-4.9.tar.gz',
+    urls=('https://ftp.gnu.org/gnu/sed/sed-4.9.tar.gz',),
     sha256='0bi808vfkg3szmpy9g5wc7jnn2yk6djiz412d30km9rky0c8liyi',
   ),
   impure_host_toolchain=True,

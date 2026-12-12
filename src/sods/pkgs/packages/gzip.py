@@ -16,7 +16,8 @@ gzip = package(
   version='1.14',
   source=origin(
     name='gzip-1.14.tar.xz',
-    url='https://ftp.gnu.org/gnu/gzip/gzip-1.14.tar.xz',
+    url='https://mirrors.kernel.org/gnu/gzip/gzip-1.14.tar.xz',
+    urls=('https://ftp.gnu.org/gnu/gzip/gzip-1.14.tar.xz',),
     sha256='1ihaii7d3vznvj9vk1fkmpvd7pqbz0c8fyzr2pvgs2r2pn0vi9q1',
   ),
   impure_host_toolchain=True,

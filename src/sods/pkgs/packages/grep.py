@@ -39,7 +39,8 @@ grep = package(
   version='3.11',
   source=origin(
     name='grep-3.11.tar.xz',
-    url='https://ftp.gnu.org/gnu/grep/grep-3.11.tar.xz',
+    url='https://mirrors.kernel.org/gnu/grep/grep-3.11.tar.xz',
+    urls=('https://ftp.gnu.org/gnu/grep/grep-3.11.tar.xz',),
     sha256='1avf4x8skxbqrjp5j2qr9sp5vlf8jkw2i5bdn51fl3cxx3fsxchx',
   ),
   impure_host_toolchain=True,

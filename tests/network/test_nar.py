@@ -17,7 +17,7 @@ pytestmark = pytest.mark.network
 
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'nix'
 NARINFO = FIXTURES / 'hello-2.12.3.tar.gz.narinfo'
-TARBALL_URL = 'https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz'
+TARBALL_URL = 'https://mirrors.kernel.org/gnu/hello/hello-2.12.3.tar.gz'
 NAR_URL = (
   'https://cache.nixos.org/nar/'
   '0fsxp2bgcinx2wmqw6w5x82j2bmsvl87ls3szxvffn4f5za9ipyi.nar.zst'

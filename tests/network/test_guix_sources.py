@@ -26,6 +26,7 @@ FLAT_PACKAGES = (
   'gzip',
   'hello',
   'sed',
+  'which',
   'xz',
   'zlib',
   'sqlite',
@@ -36,10 +37,18 @@ def load(package: str) -> dict[str, Any]:
   return json.loads((FIXTURES / f'{package}.json').read_text(encoding='utf-8'))
 
 
+def mirror_url(url: str) -> str:
+  '''Prefer a working GNU mirror when the canonical host is down.'''
+  prefix = 'https://ftp.gnu.org/gnu/'
+  if url.startswith(prefix):
+    return url.replace(prefix, 'https://mirrors.kernel.org/gnu/', 1)
+  return url
+
+
 @pytest.mark.parametrize('package', FLAT_PACKAGES)
 def test_flat_source_hash_matches_guix(package: str) -> None:
   source = load(package)['source']
-  with urllib.request.urlopen(source['fetch_url'], timeout=120) as response:
+  with urllib.request.urlopen(mirror_url(source['fetch_url']), timeout=120) as response:
     payload = response.read()
   assert sha256(payload).base32() == source['sha256_base32']
 

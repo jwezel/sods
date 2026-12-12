@@ -15,6 +15,7 @@ from sods.pkgs import (
   python_attrs,
   sed,
   sqlite,
+  which,
   xz,
   zlib,
 )
@@ -27,6 +28,7 @@ PACKAGES: dict[str, Package] = {
   'grep': grep,
   'gzip': gzip,
   'hello': hello,
+  'which': which,
   'xz': xz,
   'zlib': zlib,
   'sed': sed,
@@ -39,6 +41,7 @@ GNU_PACKAGES = (
   'gzip',
   'hello',
   'sed',
+  'which',
   'xz',
   'zlib',
   'sqlite',

@@ -282,6 +282,14 @@ topic; append rather than rewrite.
 - `diffutils` 3.12 is a plain GNU build whose upstream tests run and pass in
   the sandbox.  `patch` 2.8 was considered but deferred: Guix's tests need
   `ed`, which the host does not provide.
+- `which` 2.21 is a plain GNU build with upstream tests; on this host
+  `which sh` resolves to `/usr/bin/sh`.
+- `ftp.gnu.org` is occasionally unreachable from this environment even though
+  other hosts work.  GNU package sources and the network tests now try
+  `mirrors.kernel.org/gnu/...` first and keep `ftp.gnu.org` as a fallback; the
+  fixed-output hashes are unchanged.  The 2013 Guix bootstrap
+  `static-binaries.tar.xz` is only on `alpha.gnu.org`, so the seed network
+  oracle fails during an alpha outage.
 - `xz` 5.4.5 follows the zlib pattern: it declares `("out" "static")`, moves
   `liblzma.a` into the static output after install, and clears
   `old_library='liblzma.a'` in `liblzma.la`.  Upstream tests run and pass.

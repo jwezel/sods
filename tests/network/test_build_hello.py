@@ -23,7 +23,7 @@ from sods.store.store import LocalStore
 
 pytestmark = [pytest.mark.network, pytest.mark.slow]
 
-HELLO_URL = 'https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz'
+HELLO_URL = 'https://mirrors.kernel.org/gnu/hello/hello-2.12.3.tar.gz'
 HELLO_SHA256 = '183a6rxnhixiyykd7qis0y9g9cfqhpkk872a245y3zl28can0pqd'
 
 SCRIPT = '''

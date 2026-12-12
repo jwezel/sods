@@ -21,6 +21,7 @@ from sods.pkgs.packages.hello import hello
 from sods.pkgs.packages.python_attrs import python_attrs
 from sods.pkgs.packages.sed import sed
 from sods.pkgs.packages.sqlite import sqlite
+from sods.pkgs.packages.which import which
 from sods.pkgs.packages.xz import xz
 from sods.pkgs.packages.zlib import zlib
 from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
@@ -34,6 +35,7 @@ PACKAGES: Map[str, Package] = Map(
     ('python-attrs', python_attrs),
     ('sed', sed),
     ('sqlite', sqlite),
+    ('which', which),
     ('xz', xz),
     ('zlib', zlib),
   ]
@@ -78,6 +80,7 @@ __all__ = [
   'sed',
   'sqlite',
   'trivial_build_system',
+  'which',
   'xz',
   'zlib',
 ]

@@ -11,7 +11,7 @@ import pytest
 
 from sods.core.hashing import sha256
 
-HELLO_URL = 'https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz'
+HELLO_URL = 'https://mirrors.kernel.org/gnu/hello/hello-2.12.3.tar.gz'
 GUIX_HELLO_SHA256 = '183a6rxnhixiyykd7qis0y9g9cfqhpkk872a245y3zl28can0pqd'
 
 pytestmark = pytest.mark.network

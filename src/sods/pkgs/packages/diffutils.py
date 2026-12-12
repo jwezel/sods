@@ -11,7 +11,8 @@ diffutils = package(
   version='3.12',
   source=origin(
     name='diffutils-3.12.tar.xz',
-    url='https://ftp.gnu.org/gnu/diffutils/diffutils-3.12.tar.xz',
+    url='https://mirrors.kernel.org/gnu/diffutils/diffutils-3.12.tar.xz',
+    urls=('https://ftp.gnu.org/gnu/diffutils/diffutils-3.12.tar.xz',),
     sha256='1zbxf8vv7z18ypddwqgzj51n426k959fiv4wxbyl34b0r2gpz2vw',
   ),
   impure_host_toolchain=True,
