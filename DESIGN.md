@@ -1073,7 +1073,9 @@ bridge), and `file` 5.46, and `coreutils` 9.1 (with host-bridge skips for group/
 the full locale set), and `bash` 5.2.37 (37 hash-pinned patches vendored; GNU89 mode for the GCC 14
 build helpers; tests disabled as in Guix), and `bison` 3.8.2 (gnulib compatibility defines; upstream tests), and `flex`
 2.6.4 (host bison/m4; upstream tests), and `m4` 1.4.19 (GNU17 mode for the GCC 16 gnulib attribute change; one signal
-test disabled as in Guix), `bc` 1.07.1 (the kernel-tool version, with the converted ed as its libmath
+test disabled as in Guix), The first pure conversion is `hello`: its builder is the static seed bash,
+its compiler/make/binutils/headers are seed-chain store inputs, and it links
+the store glibc without the host toolchain.  `bc` 1.07.1 (the kernel-tool version, with the converted ed as its libmath
 post-processor), `ncurses` 6.2.20210619 (wide-character libraries and
 compatibility links), `readline` 8.2.13 (13 vendored patches; bash now
 links the store readline and ncurses instead of the host libraries), and
@@ -1178,7 +1180,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-544 tests pass, 65 network tests pass when selected, 7 QEMU tests are skipped
+545 tests pass, 65 network tests pass when selected, 7 QEMU tests are skipped
 offline,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 

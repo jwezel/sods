@@ -188,6 +188,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] gcc-7 built from source with gcc-5
 - [x] gcc-10 built from source with gcc-7
 - [x] gcc-12 built from source with gcc-10
+- [x] first converted package built purely: `hello` uses the seeded bash,
+      gcc-12, make, binutils, headers, and store glibc with no host `/usr`
 - [x] Python 3.11 built from source with gcc-12
 - [x] replace the one impure seed extraction with a fully seeded `tar`/`xz`
 - [x] NAR export/import and `sods copy` daemon-to-store transport
@@ -403,15 +405,18 @@ inputs   23 derivations
 sources  2
 ```
 
-SODS's `hello` derivation is:
+SODS's `hello` derivation is now a pure seed build:
 
 ```
-builder  /bin/sh
+builder  /sods/store/...-bootstrap-binaries-20131110/bin/bash
 args     2 (-c and the SODS phase script)
-env      6 SODS_* keys
-inputs   0 (impure host toolchain)
+env      SODS_* keys; PATH contains only store directories
+inputs   7 (seed bash/binutils/glibc/headers/sysroot, gnu-make, gcc-12)
 sources  1
 ```
+The binary requests the store `bootstrap-sysroot` loader and `ldd` resolves
+only store paths.  Strict C4 equality is no longer the target; the release
+gate is SODS-native reproducibility plus host independence.
 
 Reproducing Guix's builder therefore requires **Guile**, which the seed
 deliberately excludes, plus the full glibc/gcc/bash/coreutils closure and
@@ -422,9 +427,10 @@ SODS-native builders.
 
 ## Immediate next actions
 
-1. Emit Guix-equivalent derivations: reproduce the builder script, arguments,
-   environment, and input closure for `hello`, `zlib`, and `sqlite`.
-2. Build those derivations with the source bootstrap in a matching store root.
-3. Broader Guix conversion set beyond the current five packages.
-4. Bootable system image: grow the source-built init/userland and add a
-   bootloader-managed `/run/current-system`.
+1. Build a modern glibc, Linux headers, binutils, and gcc in `/sods/store`,
+   then rebuild `hello` against that glibc.
+2. Turn the base package set pure: coreutils, bash, sed, grep, gawk, tar,
+   gzip, xz, zstd, pkgconf, openssl, and Python.
+3. Prove a profile is host-independent in a container with no host `/usr`
+   development files.
+4. Publish a signed remote cache so a fresh host needs only the seed.

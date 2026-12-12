@@ -34,7 +34,7 @@ PACKAGES = (
   'findutils',
   'grep',
   'gzip',
-  'hello',
+  # hello is pure and builds the whole bootstrap chain; it has its own test
   'lzip',
   'm4',
   'ncurses',

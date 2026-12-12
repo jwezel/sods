@@ -136,6 +136,15 @@ topic; append rather than rewrite.
   placeholder, rename the staging directory into place, then register.
 - Use `--clearenv` plus `--setenv` for the sandbox environment, and pass
   `env={}` to the bubblewrap process itself.
+- `hello` 2.12.3 is the first pure converted package: builder is
+  `bootstrap-binaries`, inputs are the seed bash/binutils/glibc/headers/
+  sysroot plus `gnu-make` and `gcc-12`, and the sandbox has no host `/usr`.
+  Its interpreter is the store `bootstrap-sysroot` loader and `ldd` resolves
+  only store paths.  The seed has no `diff`, so the upstream check suite is
+  replaced by a direct `Hello, world!`/`--version` check; the full suite can
+  return once a pure diffutils exists.  The generic package build test no
+  longer includes `hello` because it would rebuild the whole bootstrap chain;
+  `tests/network/test_build_hello_pure.py` uses a prepared store instead.
 - The host bridge requires `impure_host_toolchain=True` and
   `substitutable=False`; the engine rejects the combination with a substitutable
   derivation. It exposes the host root read-only, so it is explicitly not

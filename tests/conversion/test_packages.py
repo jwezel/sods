@@ -37,6 +37,7 @@ from sods.pkgs import (
   zlib,
   zstd,
 )
+from sods.pkgs.bootstrap import bootstrap_binaries
 from sods.pkgs.package import Package
 from sods.pkgs.phases import Shell
 
@@ -148,7 +149,12 @@ def test_c0_metadata_matches_the_guix_fixture(name: str) -> None:
   assert package.source is not None
   assert package.source.sha256 == Hash.from_base32(metadata['source']['sha256_base32'])
   assert package.build_system.name == metadata['build_system']
-  assert package.impure_host_toolchain is True
+  if name == 'hello':
+    # The first pure conversion draws its toolchain from the seed chain.
+    assert package.impure_host_toolchain is False
+    assert package.builder is not None
+  else:
+    assert package.impure_host_toolchain is True
 
 
 @pytest.mark.parametrize('name', GNU_PACKAGES)
@@ -222,6 +228,24 @@ def test_zstd_matches_the_guix_arguments() -> None:
 
 def test_m4_matches_the_guix_arguments() -> None:
   assert 'disable-test' in m4.effective_phases.names()
+
+
+def test_hello_is_a_pure_bootstrap_build() -> None:
+  assert hello.impure_host_toolchain is False
+  assert hello.builder is bootstrap_binaries
+  inputs = {package.name for package in hello.inputs}
+  assert {
+    'bootstrap-binaries',
+    'bootstrap-binutils',
+    'bootstrap-glibc',
+    'bootstrap-linux-headers',
+    'bootstrap-sysroot',
+    'gnu-make',
+    'gcc',
+  } <= inputs
+  check = hello.effective_phases.get('check').steps[0]
+  assert isinstance(check, Shell)
+  assert 'Hello, world!' in check.script.value
 
 
 def test_bash_matches_the_guix_arguments() -> None:
