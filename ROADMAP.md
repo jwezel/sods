@@ -261,7 +261,9 @@ and daemon milestones are implemented.
   `SODS_BOOT_OK`, and `/init` starts enabled services from
   `/etc/sods/services` before reporting `SODS_SERVICES_OK`.  `system image
   --config DIR` merges a `sods system build` tree into the image, and
-  `--os CONFIG.py` builds the config and merges it in one step.  Services
+  `--os CONFIG.py` builds the config and merges it in one step.  `--init
+  FILE` replaces the shell init with a supplied binary; a freestanding C
+  init compiled by the source-built gcc-12 boots under QEMU.  Services
   may request restart, and the parent reaps them continuously.  Dependencies
   are written in topological order at config-build time.
 - **C4 measurements:** the harness has run against real Guix for `hello`,
@@ -385,4 +387,5 @@ SODS-native builders.
    environment, and input closure for `hello`, `zlib`, and `sqlite`.
 2. Build those derivations with the source bootstrap in a matching store root.
 3. Broader Guix conversion set beyond the current five packages.
-4. Bootable system image: add a source-built userland.
+4. Bootable system image: grow the source-built init/userland and add a
+   bootloader-managed `/run/current-system`.

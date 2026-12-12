@@ -119,7 +119,7 @@ def _cpio_entries(root: Path) -> bytes:
   return b''.join(chunks)
 
 
-def _assemble_rootfs(source: Path, destination: Path) -> None:
+def _assemble_rootfs(source: Path, destination: Path, init: Path | None = None) -> None:
   if not source.is_dir():
     raise ImageError(f'rootfs source is not a directory: {source}')
   destination.mkdir(parents=True)
@@ -134,9 +134,12 @@ def _assemble_rootfs(source: Path, destination: Path) -> None:
   source_etc = source / 'etc'
   if source_etc.is_dir():
     shutil.copytree(source_etc, destination / 'etc', dirs_exist_ok=True)
-  init = destination / 'init'
-  init.write_text(_INIT, encoding='utf-8')
-  init.chmod(0o755)
+  init_path = destination / 'init'
+  if init is not None:
+    shutil.copyfile(init, init_path)
+  else:
+    init_path.write_text(_INIT, encoding='utf-8')
+  init_path.chmod(0o755)
 
 
 def _grub_config() -> str:
@@ -156,6 +159,7 @@ def build_image(
   kernel: Path | str,
   rootfs: Path | str,
   config: Path | str | None = None,
+  init: Path | str | None = None,
   make_iso: bool = True,
 ) -> ImageResult:
   '''Build ``rootfs``, ``initrd.cpio.gz``, and optionally ``sods.iso``.
@@ -173,7 +177,7 @@ def build_image(
   destination = output_path / 'rootfs'
   if destination.exists():
     shutil.rmtree(destination)
-  _assemble_rootfs(rootfs_source, destination)
+  _assemble_rootfs(rootfs_source, destination, Path(init) if init is not None else None)
   if config is not None:
     config_root = Path(config)
     if not config_root.is_dir():

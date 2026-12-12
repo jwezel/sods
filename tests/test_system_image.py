@@ -147,6 +147,21 @@ def test_cli_builds_an_image_from_an_os_config(tmp_path: Path) -> None:
   )
 
 
+def test_image_uses_a_custom_init(tmp_path: Path) -> None:
+  custom = tmp_path / 'custom-init'
+  custom.write_bytes(b'#!/bin/sh\necho custom init\n')
+  custom.chmod(0o755)
+  result = build_image(
+    output=tmp_path / 'image',
+    kernel=_kernel(tmp_path),
+    rootfs=_rootfs(tmp_path),
+    init=custom,
+    make_iso=False,
+  )
+  entries = _cpio_names(gzip.decompress(Path(result.initrd).read_bytes()))
+  assert entries['init'][1] == custom.read_bytes()
+
+
 def test_cli_builds_the_image_without_iso(tmp_path: Path) -> None:
   output = tmp_path / 'out'
   config = tmp_path / 'config'
@@ -431,3 +446,86 @@ def test_qemu_runs_an_os_config_service(tmp_path: Path) -> None:
   assert 'SODS_SERVICE_STARTED greet' in text, text[-2000:]
   assert 'SODS_SERVICES_OK' in text, text[-2000:]
   assert text.count('SODS_OS_SERVICE_RAN') >= 2, text[-2000:]
+
+
+@pytest.mark.skipif(
+  shutil.which('qemu-system-x86_64') is None,
+  reason='qemu-system-x86_64 is required',
+)
+def test_qemu_boots_a_source_built_c_init(tmp_path: Path) -> None:
+  cc = os.environ.get('SODS_TEST_CC')
+  kernel = os.environ.get('SODS_TEST_KERNEL')
+  if not cc or not kernel:
+    pytest.skip('set SODS_TEST_CC and SODS_TEST_KERNEL')
+  source = tmp_path / 'cinit.c'
+  source.write_text(
+    'static long syscall3(long n, long a, long b, long c) {\n'
+    '  long ret;\n'
+    '  __asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b),\n'
+    '                   "d"(c) : "rcx", "r11", "memory");\n'
+    '  return ret;\n'
+    '}\n'
+    'static const char banner[] = "SODS_BOOT_OK\\nSODS_C_INIT\\n";\n'
+    'void _start(void) {\n'
+    '  syscall3(1, 1, (long)banner, sizeof(banner) - 1);\n'
+    '  for (;;) syscall3(34, 0, 0, 0);\n'
+    '}\n',
+    encoding='utf-8',
+  )
+  init = tmp_path / 'cinit'
+  subprocess.run(
+    [
+      cc,
+      '-nostdlib',
+      '-static',
+      '-fno-pie',
+      '-no-pie',
+      '-fno-stack-protector',
+      '-o',
+      str(init),
+      str(source),
+    ],
+    check=True,
+    capture_output=True,
+  )
+  rootfs = tmp_path / 'rootfs'
+  rootfs.mkdir()
+  result = build_image(
+    output=tmp_path / 'image',
+    kernel=kernel,
+    rootfs=rootfs,
+    init=init,
+    make_iso=False,
+  )
+  command = [
+    'qemu-system-x86_64',
+    '-m',
+    '256M',
+    '-display',
+    'none',
+    '-monitor',
+    'none',
+    '-serial',
+    'stdio',
+    '-no-reboot',
+    '-kernel',
+    result.kernel,
+    '-initrd',
+    result.initrd,
+    '-append',
+    'console=ttyS0 rdinit=/init panic=-1',
+  ]
+  try:
+    completed = subprocess.run(
+      command,
+      capture_output=True,
+      stdin=subprocess.DEVNULL,
+      check=False,
+      timeout=15,
+    )
+    serial = completed.stdout
+  except subprocess.TimeoutExpired as error:
+    serial = error.stdout or b''
+  text = serial.decode('utf-8', 'replace')
+  assert 'SODS_BOOT_OK' in text, text[-2000:]
+  assert 'SODS_C_INIT' in text, text[-2000:]

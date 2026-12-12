@@ -904,6 +904,8 @@ order.  With no enabled services it falls back to an interactive shell.
 `system image --config DIR` merges a `sods system build` tree (its `etc`)
 over the assembled rootfs; `--os CONFIG.py` builds that tree first, so the
 declarative hostname and service list reach the initrd in one command.
+`--init FILE` replaces the shell `/init` with a supplied binary; the test
+compiles a freestanding C init with the source-built gcc-12 and boots it.
 The GRUB ISO path is also booted under QEMU, not just assembled.  `linux`
 builds a 6.6.30 `bzImage` with gcc-12; the
 kernel Kconfig toolchain and objtool currently come from the host.  The
@@ -1143,7 +1145,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-500 tests pass, 51 network tests pass when selected, 4 QEMU tests are skipped
+506 tests pass, 51 network tests pass when selected, 5 QEMU tests are skipped
 offline,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 

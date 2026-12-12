@@ -46,6 +46,12 @@ def add_system_parser(
   image.add_argument('--rootfs', required=True, metavar='DIR')
   image.add_argument('--output', required=True, metavar='DIR')
   image.add_argument(
+    '--init',
+    default=None,
+    metavar='FILE',
+    help='use this init binary instead of the shell init',
+  )
+  image.add_argument(
     '--os',
     default=None,
     metavar='CONFIG.py',
@@ -128,6 +134,7 @@ def run_system_command(arguments: argparse.Namespace) -> int:
         kernel=arguments.kernel,
         rootfs=arguments.rootfs,
         config=config,
+        init=arguments.init,
         make_iso=not arguments.no_iso,
       )
       print(f'rootfs {result.rootfs}')
