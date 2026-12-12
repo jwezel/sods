@@ -42,6 +42,7 @@ PACKAGES = (
   'sqlite',
   'tar',
   'python-attrs',
+  'readline',
 )
 PINNED_COMMIT = '9c91d4c7849d4436b08ac07b28ad185cbd53575c'
 

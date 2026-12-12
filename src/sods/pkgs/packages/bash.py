@@ -6,6 +6,7 @@ from sods.core.text import Text
 from sods.pkgs.buildsystems import gnu_build_system
 from sods.pkgs.origin import origin
 from sods.pkgs.package import package
+from sods.pkgs.packages.readline import readline
 from sods.pkgs.phases import Phase, Shell
 
 _pgrp_patch = r'''Unconditionally enable PGRP_PIPE on Linux (the kernel), regardless of
@@ -280,6 +281,18 @@ _patch_series = (
   ),
 )
 
+_configure_bash = Shell(
+  Text(r'''readline=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^readline-8.2.13=//p')
+if [ -z "$readline" ]; then
+  echo "bash needs the readline input" >&2
+  exit 1
+fi
+export CPPFLAGS="-DDEFAULT_PATH_VALUE='\"/no-such-path\"' -DSTANDARD_UTILS_PATH='\"/no-such-path\"' -DNON_INTERACTIVE_LOGIN_SHELLS -DSSH_SOURCE_BASHRC -DSYS_BASHRC='\"/etc/bashrc\"' -I$readline/include"
+export CFLAGS="-O2 -g -std=gnu89 -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=incompatible-pointer-types"
+export LDFLAGS="-L$readline/lib -Wl,-rpath,$readline/lib -Wl,-rpath,/usr/lib"
+./configure --prefix="$out" --without-bash-malloc --with-installed-readline''')
+)
+
 bash = package(
   name='bash',
   version='5.2.37',
@@ -291,31 +304,16 @@ bash = package(
   ),
   impure_host_toolchain=True,
   build_system=gnu_build_system,
+  native_inputs=(readline,),
   sources=_patch_series,
-  phases=gnu_build_system.phases.after(
-    'unpack', Phase('apply-bash-patches', (_apply_bash_patches,))
-  )
+  phases=gnu_build_system.phases.replace('configure', (_configure_bash,))
+  .after('unpack', Phase('apply-bash-patches', (_apply_bash_patches,)))
   .skip('check')
   .after(
     'install',
     Phase(
       'install-sh-symlink',
       (Shell(Text('ln -sf bash "$out/bin/sh"')),),
-    ),
-  ),
-  configure_flags=(
-    Text('--without-bash-malloc'),
-    Text('--with-installed-readline'),
-    Text(
-      'CPPFLAGS=-DDEFAULT_PATH_VALUE=\'"/no-such-path"\' '
-      '-DSTANDARD_UTILS_PATH=\'"/no-such-path"\' '
-      '-DNON_INTERACTIVE_LOGIN_SHELLS -DSSH_SOURCE_BASHRC '
-      '-DSYS_BASHRC=\'"/etc/bashrc"\''
-    ),
-    Text('LDFLAGS=-Wl,-rpath,/usr/lib'),
-    Text(
-      'CFLAGS=-O2 -g -std=gnu89 -Wno-error=implicit-function-declaration '
-      '-Wno-error=implicit-int -Wno-error=incompatible-pointer-types'
     ),
   ),
   synopsis='The GNU Bourne-Again SHell',

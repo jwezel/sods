@@ -27,6 +27,7 @@ from sods.pkgs import (
   make,
   patch,
   python_attrs,
+  readline,
   sed,
   sqlite,
   tar,
@@ -35,6 +36,7 @@ from sods.pkgs import (
   zlib,
 )
 from sods.pkgs.package import Package
+from sods.pkgs.phases import Shell
 
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 
@@ -64,6 +66,7 @@ PACKAGES: dict[str, Package] = {
   'sqlite': sqlite,
   'tar': tar,
   'python-attrs': python_attrs,
+  'readline': readline,
 }
 GNU_PACKAGES = (
   'bash',
@@ -84,6 +87,7 @@ GNU_PACKAGES = (
   'm4',
   'make',
   'patch',
+  'readline',
   'sed',
   'which',
   'xz',
@@ -103,6 +107,7 @@ GUIX_PACKAGE_PHASES = frozenset(
     'adjust-test-infrastructure',
     'apply-localstatedir-patch',
     'apply-make-patch',
+    'apply-readline-patches',
     'apply-tar-patches',
     'build-shared-lib',
     'fix-egrep-and-fgrep',
@@ -173,6 +178,11 @@ def test_patch_matches_the_guix_arguments() -> None:
   assert patch.configure_flags == ()
 
 
+def test_readline_matches_the_guix_arguments() -> None:
+  assert len(readline.sources) == 13
+  assert 'apply-readline-patches' in readline.effective_phases.names()
+
+
 def test_bc_matches_the_guix_arguments() -> None:
   assert [package.name for package in bc.native_inputs] == ['ed']
   assert [flag.value for flag in bc.configure_flags] == ['--without-readline']
@@ -184,9 +194,12 @@ def test_m4_matches_the_guix_arguments() -> None:
 
 def test_bash_matches_the_guix_arguments() -> None:
   assert len(bash.sources) == 37
-  flags = [flag.value for flag in bash.configure_flags]
-  assert '--without-bash-malloc' in flags
-  assert '--with-installed-readline' in flags
+  assert [package.name for package in bash.native_inputs] == ['readline']
+  configure = bash.effective_phases.get('configure').steps[0]
+  assert isinstance(configure, Shell)
+  assert '--without-bash-malloc' in configure.script.value
+  assert '--with-installed-readline' in configure.script.value
+  assert 'readline-8.2.13' in configure.script.value
   names = bash.effective_phases.names()
   assert 'apply-bash-patches' in names
   assert 'install-sh-symlink' in names

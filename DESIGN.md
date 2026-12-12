@@ -707,8 +707,8 @@ under several `PYTHONHASHSEED` values and compares its canonical bytes.
 - **Outputs**: `out` by default; multiple outputs are ordinary values.
 - **Conversions**: `bash`, `bc`, `bison`, `bzip2`, `coreutils`, `diffutils`,
   `ed`, `file`, `findutils`, `flex`, `gawk`, `grep`, `gzip`, `hello`,
-  `lzip`, `m4`, `make`, `patch`, `sed`, `tar`, `which`, `xz`, `zlib`, and
-  `sqlite` pass C0, C1, and C3s with the host-toolchain bridge.
+  `lzip`, `m4`, `make`, `patch`, `readline`, `sed`, `tar`, `which`, `xz`,
+  `zlib`, and `sqlite` pass C0, C1, and C3s with the host-toolchain bridge.
   `python-attrs` passes C0/C1; its C3s build needs a host Python with
   pip/build backends and is deferred.
 
@@ -998,9 +998,9 @@ ELF/ar stripping, a dynamic linker cache, licence installation under
 `share/info/dir` removal, and declared static outputs.  With those in place the
 `bash`, `bc`, `bison`, `bzip2`, `coreutils`, `diffutils`, `ed`, `file`,
 `findutils`, `flex`, `gawk`, `grep`, `gzip`, `hello`, `lzip`, `m4`, `make`,
-`patch`, `sed`, `tar`, `which`, `xz`, `zlib`, and `sqlite` trees match Guix
-except for their binaries, generated scripts, and the store prefix recorded
-in `.pc` and `.la` files.
+`patch`, `readline`, `sed`, `tar`, `which`, `xz`, `zlib`, and `sqlite`
+trees match Guix except for their binaries, generated scripts, and the
+store prefix recorded in `.pc` and `.la` files.
 
 Named outputs were also measured: the `static` outputs of `zlib`,
 `sqlite`, `xz`, and `bzip2` all differ for the same prefix/toolchain reasons
@@ -1053,8 +1053,9 @@ bridge), and `file` 5.46, and `coreutils` 9.1 (with host-bridge skips for group/
 the full locale set), and `bash` 5.2.37 (37 hash-pinned patches vendored; GNU89 mode for the GCC 14
 build helpers; tests disabled as in Guix), and `bison` 3.8.2 (gnulib compatibility defines; upstream tests), and `flex`
 2.6.4 (host bison/m4; upstream tests), and `m4` 1.4.19 (GNU17 mode for the GCC 16 gnulib attribute change; one signal
-test disabled as in Guix), and `bc` 1.07.1 (the kernel-tool version, with
-the converted ed as its libmath post-processor).
+test disabled as in Guix), `bc` 1.07.1 (the kernel-tool version, with the converted ed as its libmath
+post-processor), and `readline` 8.2.13 (13 vendored patches; bash now links
+the store readline instead of the host library).
 
 Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 
@@ -1130,7 +1131,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `Package`, `Origin`, `BuildSystem`, immutable `Phases`, `Shell`/`Run`/`Copy`
 - Guix-faithful GNU phases: strip, linker cache, licences, documentation
   compression, and static output splitting
-- `PackagePlan`, purity gate, hash-seed sweep, twenty-five Guix conversions
+- `PackagePlan`, purity gate, hash-seed sweep, twenty-six Guix conversions
 - profile manifests, generations, atomic switch, rollback, GC roots
 - `sods install/remove/upgrade/list-generations/roll-back/delete-generations/gc/size/graph/describe`
 - narinfo, Ed25519 signatures, local binary cache, `sods substitute`
@@ -1152,7 +1153,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-523 tests pass, 57 network tests pass when selected, 5 QEMU tests are skipped
+529 tests pass, 59 network tests pass when selected, 5 QEMU tests are skipped
 offline,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 

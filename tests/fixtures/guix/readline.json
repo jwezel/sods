@@ -1,0 +1,38 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "readline",
+  "name": "readline",
+  "version": "8.2.13",
+  "source_version": "8.2",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/readline/readline-8.2.tar.gz",
+    "fetch_url": "https://ftp.gnu.org/gnu/readline/readline-8.2.tar.gz",
+    "sha256_base32": "0dbw02ai0z8x6d9s14pl0hnaa2g1kdxnv8qqra1fx13ay5qp3srz",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": [
+    "out"
+  ],
+  "inputs": [
+    "ncurses"
+  ],
+  "native_inputs": [],
+  "patches": [
+    "readline82-001",
+    "readline82-002",
+    "readline82-003",
+    "readline82-004",
+    "readline82-005",
+    "readline82-006",
+    "readline82-007",
+    "readline82-008",
+    "readline82-009",
+    "readline82-010",
+    "readline82-011",
+    "readline82-012",
+    "readline82-013",
+    "readline-link-ncurses.patch"
+  ]
+}

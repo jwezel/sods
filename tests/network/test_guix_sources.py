@@ -39,6 +39,7 @@ FLAT_PACKAGES = (
   'm4',
   'make',
   'patch',
+  'readline',
   'sed',
   'which',
   'xz',

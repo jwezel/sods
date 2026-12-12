@@ -314,6 +314,10 @@ topic; append rather than rewrite.
 - `file` 5.46 is a plain GNU build with upstream tests.  Its source is on
   `astron.com`, not a GNU mirror; prefer `https://astron.com/pub/file/...` and
   keep `ftp.astron.com` as a fallback.
+- `readline` 8.2.13 applies the 13 Guix patches (vendored with hashes) plus
+  the link-ncurses patch.  It builds against the host ncurses with an rpath,
+  and bash now takes it as a `native_inputs` entry, so bash links the store
+  `libreadline.so` instead of the host library.
 - `bc` 1.07.1 is the kernel-tool version, not the pinned Guix `bc` 1.08.2.
   Its `fix-libmath_h` script calls `ed`, so the converted `ed` package is a
   native input and the plan puts its `bin` on PATH.  C4 against pinned Guix is

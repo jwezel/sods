@@ -39,6 +39,7 @@ PACKAGES = (
   'm4',
   'make',
   'patch',
+  'readline',
   'sed',
   'which',
   'xz',
@@ -269,6 +270,9 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
         check=True,
       )
       assert target.read_text() == 'goodbye\n'
+    elif name == 'readline':
+      assert (output / 'lib/libreadline.so').exists()
+      assert (output / 'include/readline/readline.h').exists()
     elif name == 'sed':
       run = subprocess.run(
         [str(output / 'bin/sed'), '--version'],

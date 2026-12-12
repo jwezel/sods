@@ -33,6 +33,7 @@ from sods.pkgs.packages.m4 import m4
 from sods.pkgs.packages.make import make
 from sods.pkgs.packages.patch import patch
 from sods.pkgs.packages.python_attrs import python_attrs
+from sods.pkgs.packages.readline import readline
 from sods.pkgs.packages.sed import sed
 from sods.pkgs.packages.sqlite import sqlite
 from sods.pkgs.packages.tar import tar
@@ -62,6 +63,7 @@ PACKAGES: Map[str, Package] = Map(
     ('hello', hello),
     ('patch', patch),
     ('python-attrs', python_attrs),
+    ('readline', readline),
     ('sed', sed),
     ('sqlite', sqlite),
     ('tar', tar),
@@ -120,6 +122,7 @@ __all__ = [
   'package_scope',
   'patch',
   'pyproject_build_system',
+  'readline',
   'python_attrs',
   'sed',
   'sqlite',
