@@ -398,6 +398,16 @@ topic; append rather than rewrite.
   `SODS_C_SERVICES_DONE`.  A `restart=1` service gets a supervisor child that
   loops the command with a one-second `nanosleep`; the QEMU test sees repeated
   output.
+- `sods system image --userland DIR` (repeatable) copies a converted
+  package's `bin`/`sbin` over the seeded rootfs and installs the `ldd`
+  closure.  Binaries keep their symlinks (`bin/sh -> bash`); libraries are
+  copied by content under the SONAME the binary requested, because
+  preserving the store symlink alone leaves a broken link.  Libraries go to
+  `/usr/lib` with `/lib -> usr/lib`; the host glibc 2.44 default search path
+  is `/usr/lib`, not `/lib`.  The C init now passes `PATH=/bin`, and the
+  QEMU test boots converted bash plus coreutils with a decoy seeded `bin/sh`
+  that must never print `SEED_SHELL_RAN`.  `-cpu max` is required for that
+  test because the host loader uses instructions outside QEMU's default CPU.
 - The generated GRUB `sods.iso` boots under QEMU (`-cdrom ... -boot d`) and
   reaches `SODS_BOOT_OK` with the source-built 6.6.30 kernel.  The test is
   gated on `grub-mkrescue` and `qemu-system-x86_64`.

@@ -203,6 +203,9 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] source-built flex, bc, findutils, zlib, and libelf for the kernel
 - [x] source-built bison for the kernel (with gnulib compatibility defines)
 - [x] QEMU boot verification (source kernel prints `SODS_BOOT_OK`)
+- [x] `system image --userland DIR` installs converted package binaries,
+      copies their ELF library closure into `/usr/lib`, and boots a C init
+      whose `/bin/sh` is the converted bash with coreutils services
 - [x] C4 comparison harness (`sods c4 compare`)
 - [x] actual C4 measurements for bash, bison, bzip2, coreutils, diffutils, ed,
       file, findutils, flex, gawk, grep, gzip, hello, lzip, m4, make,
@@ -268,7 +271,13 @@ and daemon milestones are implemented.
   FILE` replaces the shell init with a supplied binary; the freestanding C
   init in `src/sods/init.c`, compiled by the source-built gcc-12, reads
   `/etc/sods/services`, runs commands through `/bin/sh -c`, and restarts
-  services marked `restart=1` under QEMU.
+  services marked `restart=1` under QEMU.  `--userland DIR` (repeatable)
+  overlays converted package outputs on the seeded rootfs: their `bin` and
+  `sbin` files are copied, `ldd` is used to collect the shared-library
+  closure, and the libraries land in `/usr/lib` with `/lib` as a symlink.
+  The QEMU test boots the C init with converted bash and coreutils as
+  `/bin/sh` and `/bin/uname`; the seeded `bin/sh` is never executed, and
+  the service prints both `Linux` and `CONVERTED_USERLAND`.
   Services
   may request restart, and the parent reaps them continuously.  Dependencies
   are written in topological order at config-build time.

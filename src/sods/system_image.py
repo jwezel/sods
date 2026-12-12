@@ -7,6 +7,7 @@ import os
 import shutil
 import stat
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 
 from sods.core.errors import SodsError
@@ -119,7 +120,93 @@ def _cpio_entries(root: Path) -> bytes:
   return b''.join(chunks)
 
 
-def _assemble_rootfs(source: Path, destination: Path, init: Path | None = None) -> None:
+def _is_elf(path: Path) -> bool:
+  try:
+    with path.open('rb') as handle:
+      return handle.read(4) == b'\x7fELF'
+  except OSError:
+    return False
+
+
+def _shared_libraries(binary: Path) -> dict[str, Path]:
+  '''Return the destination-relative library name -> host path for ``binary``.'''
+  completed = subprocess.run(
+    ['ldd', str(binary)], capture_output=True, text=True, check=False
+  )
+  if completed.returncode != 0:
+    return {}
+  libraries: dict[str, Path] = {}
+  for raw in completed.stdout.splitlines():
+    line = raw.strip()
+    if '=>' in line:
+      left, rest = line.split('=>', 1)
+      left = left.strip()
+      target = rest.split(' (', 1)[0].strip()
+      if target == 'not found':
+        raise ImageError(f'{binary} needs a library that is not installed: {left}')
+      if not target.startswith('/'):
+        continue
+      destination = left.lstrip('/') if left.startswith('/') else f'usr/lib/{left}'
+      libraries[destination] = Path(target)
+    elif line.startswith('/') and ' (' in line:
+      target = line.split(' (', 1)[0].strip()
+      destination = target.lstrip('/')
+      libraries[destination] = Path(target)
+  return libraries
+
+
+def _copy_entry(source: Path, destination: Path) -> None:
+  destination.parent.mkdir(parents=True, exist_ok=True)
+  if source.is_symlink():
+    if destination.exists() or destination.is_symlink():
+      destination.unlink()
+    destination.symlink_to(os.readlink(source))
+    return
+  shutil.copy2(source, destination)
+  destination.chmod(stat.S_IMODE(source.stat().st_mode))
+
+
+def _install_userland(package: Path, destination: Path) -> list[Path]:
+  '''Copy ``bin``/``sbin`` from a package output and return the ELF files.'''
+  if not package.is_dir():
+    raise ImageError(f'userland package is not a directory: {package}')
+  binaries: list[Path] = []
+  for subdirectory in ('bin', 'sbin'):
+    source = package / subdirectory
+    if not source.is_dir():
+      continue
+    for entry in sorted(source.iterdir()):
+      if not (entry.is_file() or entry.is_symlink()):
+        continue
+      target = destination / subdirectory / entry.name
+      _copy_entry(entry, target)
+      resolved = target.resolve()
+      if resolved.is_file() and _is_elf(resolved):
+        binaries.append(target)
+  terminfo = package / 'share/terminfo'
+  if terminfo.is_dir():
+    shutil.copytree(terminfo, destination / 'share/terminfo', dirs_exist_ok=True)
+  return binaries
+
+
+def _install_libraries(binaries: Iterable[Path], destination: Path) -> None:
+  libraries: dict[str, Path] = {}
+  for binary in binaries:
+    libraries.update(_shared_libraries(binary.resolve()))
+  for name, source in sorted(libraries.items()):
+    target = destination / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    resolved = source.resolve()
+    shutil.copy2(resolved, target)
+    target.chmod(stat.S_IMODE(resolved.stat().st_mode))
+
+
+def _assemble_rootfs(
+  source: Path,
+  destination: Path,
+  init: Path | None = None,
+  userland: Iterable[Path] = (),
+) -> None:
   if not source.is_dir():
     raise ImageError(f'rootfs source is not a directory: {source}')
   destination.mkdir(parents=True)
@@ -131,6 +218,14 @@ def _assemble_rootfs(source: Path, destination: Path, init: Path | None = None) 
       target = destination / 'bin' / name
       shutil.copy2(candidate, target)
       target.chmod(0o755)
+  binaries: list[Path] = []
+  for package in userland:
+    binaries.extend(_install_userland(Path(package), destination))
+  if binaries:
+    _install_libraries(binaries, destination)
+    lib = destination / 'lib'
+    if (destination / 'usr/lib').is_dir() and not lib.exists() and not lib.is_symlink():
+      lib.symlink_to('usr/lib')
   source_etc = source / 'etc'
   if source_etc.is_dir():
     shutil.copytree(source_etc, destination / 'etc', dirs_exist_ok=True)
@@ -160,13 +255,16 @@ def build_image(
   rootfs: Path | str,
   config: Path | str | None = None,
   init: Path | str | None = None,
+  userland: Iterable[Path | str] = (),
   make_iso: bool = True,
 ) -> ImageResult:
   '''Build ``rootfs``, ``initrd.cpio.gz``, and optionally ``sods.iso``.
 
   ``config`` optionally names a `sods system build` tree; its ``etc``
   directory is merged over the assembled rootfs so the declarative hostname,
-  locale, and service list reach the image.
+  locale, and service list reach the image.  ``userland`` names converted
+  package outputs whose ``bin``/``sbin`` files are installed over the seeded
+  rootfs, together with the shared-library closure those binaries need.
   '''
   output_path = Path(output)
   kernel_path = Path(kernel)
@@ -177,7 +275,12 @@ def build_image(
   destination = output_path / 'rootfs'
   if destination.exists():
     shutil.rmtree(destination)
-  _assemble_rootfs(rootfs_source, destination, Path(init) if init is not None else None)
+  _assemble_rootfs(
+    rootfs_source,
+    destination,
+    Path(init) if init is not None else None,
+    tuple(Path(package) for package in userland),
+  )
   if config is not None:
     config_root = Path(config)
     if not config_root.is_dir():

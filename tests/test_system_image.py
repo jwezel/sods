@@ -147,6 +147,60 @@ def test_cli_builds_an_image_from_an_os_config(tmp_path: Path) -> None:
   )
 
 
+def test_image_installs_a_userland_closure(tmp_path: Path) -> None:
+  executable = shutil.which('true')
+  if executable is None:
+    pytest.skip('a host true binary is required')
+  if Path(executable).read_bytes()[:4] != b'\x7fELF':
+    pytest.skip('the host true binary is not an ELF file')
+  package = tmp_path / 'userland-package'
+  (package / 'bin').mkdir(parents=True)
+  shutil.copy2(executable, package / 'bin' / 'sh')
+  (package / 'bin' / 'sh').chmod(0o755)
+  result = build_image(
+    output=tmp_path / 'image',
+    kernel=_kernel(tmp_path),
+    rootfs=_rootfs(tmp_path),
+    userland=[package],
+    make_iso=False,
+  )
+  entries = _cpio_names(gzip.decompress(Path(result.initrd).read_bytes()))
+  assert entries['bin/sh'][1][:4] == b'\x7fELF'
+  assert any(name.startswith('usr/lib/') and 'libc.so' in name for name in entries)
+  assert any('ld-linux' in name for name in entries)
+
+
+def test_cli_accepts_a_userland_package(tmp_path: Path) -> None:
+  executable = shutil.which('true')
+  if executable is None:
+    pytest.skip('a host true binary is required')
+  package = tmp_path / 'userland-package'
+  (package / 'bin').mkdir(parents=True)
+  shutil.copy2(executable, package / 'bin' / 'sh')
+  output = tmp_path / 'out'
+  assert (
+    main(
+      [
+        'system',
+        'image',
+        '--kernel',
+        str(_kernel(tmp_path)),
+        '--rootfs',
+        str(_rootfs(tmp_path)),
+        '--output',
+        str(output),
+        '--userland',
+        str(package),
+        '--no-iso',
+      ]
+    )
+    == 0
+  )
+  assert (output / 'rootfs' / 'bin' / 'sh').read_bytes()[:4] == b'\x7fELF'
+  assert (output / 'rootfs' / 'usr' / 'lib').is_dir()
+  assert (output / 'rootfs' / 'lib').is_symlink()
+
+
 def test_image_uses_a_custom_init(tmp_path: Path) -> None:
   custom = tmp_path / 'custom-init'
   custom.write_bytes(b'#!/bin/sh\necho custom init\n')
@@ -523,4 +577,93 @@ def test_qemu_boots_a_source_built_c_init(tmp_path: Path) -> None:
   assert 'SODS_BOOT_OK' in text, text[-2000:]
   assert 'SODS_C_INIT' in text, text[-2000:]
   assert text.count('SODS_C_SERVICE') >= 2, text[-2000:]
+  assert 'SODS_C_SERVICES_DONE' in text, text[-2000:]
+
+
+@pytest.mark.skipif(
+  shutil.which('qemu-system-x86_64') is None,
+  reason='qemu-system-x86_64 is required',
+)
+def test_qemu_runs_services_from_converted_userland(tmp_path: Path) -> None:
+  cc = os.environ.get('SODS_TEST_CC')
+  kernel = os.environ.get('SODS_TEST_KERNEL')
+  userland = os.environ.get('SODS_TEST_USERLAND')
+  if not cc or not kernel or not userland:
+    pytest.skip('set SODS_TEST_CC, SODS_TEST_KERNEL, and SODS_TEST_USERLAND')
+  packages = [Path(item) for item in userland.split(os.pathsep) if item]
+  init = tmp_path / 'cinit'
+  subprocess.run(
+    [
+      cc,
+      '-nostdlib',
+      '-static',
+      '-fno-pie',
+      '-no-pie',
+      '-fno-stack-protector',
+      '-ffreestanding',
+      '-O2',
+      '-o',
+      str(init),
+      str(Path(__file__).parents[1] / 'src/sods/init.c'),
+    ],
+    check=True,
+    capture_output=True,
+  )
+  minimal = tmp_path / 'rootfs'
+  (minimal / 'bin').mkdir(parents=True)
+  (minimal / 'bin' / 'sh').write_text(
+    '#!/bin/sh\necho SEED_SHELL_RAN\nexit 1\n', encoding='utf-8'
+  )
+  (minimal / 'bin' / 'sh').chmod(0o755)
+  config = tmp_path / 'config'
+  (config / 'etc/sods').mkdir(parents=True)
+  (config / 'etc/sods/services').write_text(
+    '1|probe|1|uname -s; echo CONVERTED_USERLAND\n', encoding='utf-8'
+  )
+  result = build_image(
+    output=tmp_path / 'image',
+    kernel=kernel,
+    rootfs=minimal,
+    config=config,
+    init=init,
+    userland=packages,
+    make_iso=False,
+  )
+  command = [
+    'qemu-system-x86_64',
+    '-cpu',
+    'max',
+    '-m',
+    '512M',
+    '-display',
+    'none',
+    '-monitor',
+    'none',
+    '-serial',
+    'stdio',
+    '-no-reboot',
+    '-kernel',
+    result.kernel,
+    '-initrd',
+    result.initrd,
+    '-append',
+    'console=ttyS0 rdinit=/init panic=-1',
+  ]
+  try:
+    completed = subprocess.run(
+      command,
+      capture_output=True,
+      stdin=subprocess.DEVNULL,
+      check=False,
+      timeout=20,
+    )
+    serial = completed.stdout
+  except subprocess.TimeoutExpired as error:
+    serial = error.stdout or b''
+  text = serial.decode('utf-8', 'replace')
+  assert 'SODS_BOOT_OK' in text, text[-2000:]
+  assert 'SODS_C_INIT' in text, text[-2000:]
+  assert 'SEED_SHELL_RAN' not in text, text[-2000:]
+  assert text.count('CONVERTED_USERLAND') >= 1, text[-2000:]
+  assert 'Linux' in text, text[-2000:]
   assert 'SODS_C_SERVICES_DONE' in text, text[-2000:]

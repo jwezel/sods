@@ -905,13 +905,24 @@ order.  With no enabled services it falls back to an interactive shell.
 `system image --config DIR` merges a `sods system build` tree (its `etc`)
 over the assembled rootfs; `--os CONFIG.py` builds that tree first, so the
 declarative hostname and service list reach the initrd in one command.
+`--userland DIR` (repeatable) overlays a converted package output on the
+seeded rootfs: `bin` and `sbin` entries are copied (symlinks preserved),
+`ldd` supplies the shared-library closure, and each library is installed
+under its requested SONAME in `/usr/lib` with `/lib -> usr/lib` so the
+host glibc's default search path and any leftover store RUNPATH both work.
+The resulting image boots converted `bash` as `/bin/sh` plus coreutils
+commands under the C init, with no seeded shell in the path.
 `--init FILE` replaces the shell `/init` with a supplied binary.  The
 freestanding `src/sods/init.c` is compiled with the source-built gcc-12,
 aligns its own stack, reads `/etc/sods/services`, and forks `/bin/sh -c`
 for each enabled command.  A `restart=1` service gets a supervisor child
 that loops the command with a one-second `nanosleep`.  The test boots a
 restarting service under QEMU and checks repeated output plus
-`SODS_C_SERVICES_DONE`.
+`SODS_C_SERVICES_DONE`.  It exports `PATH=/bin` to `/bin/sh -c`, so
+converted coreutils are found without a host PATH.  The converted-userland
+test adds `SODS_TEST_USERLAND` (colon-separated package outputs) and boots
+with `-cpu max`, because the host glibc/loader is built for a newer x86-64
+ISA than QEMU's default CPU.
 The GRUB ISO path is also booted under QEMU, not just assembled.  `linux`
 builds a 6.6.30 `bzImage` with gcc-12; the
 kernel Kconfig toolchain and objtool currently come from the host.  The
@@ -1161,7 +1172,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-541 tests pass, 65 network tests pass when selected, 5 QEMU tests are skipped
+543 tests pass, 65 network tests pass when selected, 6 QEMU tests are skipped
 offline,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 

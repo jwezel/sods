@@ -52,6 +52,13 @@ def add_system_parser(
     help='use this init binary instead of the shell init',
   )
   image.add_argument(
+    '--userland',
+    action='append',
+    default=[],
+    metavar='DIR',
+    help='install bin/sbin from this package output and its library closure',
+  )
+  image.add_argument(
     '--os',
     default=None,
     metavar='CONFIG.py',
@@ -135,6 +142,7 @@ def run_system_command(arguments: argparse.Namespace) -> int:
         rootfs=arguments.rootfs,
         config=config,
         init=arguments.init,
+        userland=arguments.userland,
         make_iso=not arguments.no_iso,
       )
       print(f'rootfs {result.rootfs}')
