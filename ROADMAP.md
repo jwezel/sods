@@ -262,8 +262,10 @@ and daemon milestones are implemented.
   `/etc/sods/services` before reporting `SODS_SERVICES_OK`.  `system image
   --config DIR` merges a `sods system build` tree into the image, and
   `--os CONFIG.py` builds the config and merges it in one step.  `--init
-  FILE` replaces the shell init with a supplied binary; a freestanding C
-  init compiled by the source-built gcc-12 boots under QEMU.  Services
+  FILE` replaces the shell init with a supplied binary; the freestanding C
+  init in `src/sods/init.c`, compiled by the source-built gcc-12, reads
+  `/etc/sods/services` and runs commands through `/bin/sh -c` under QEMU.
+  Services
   may request restart, and the parent reaps them continuously.  Dependencies
   are written in topological order at config-build time.
 - **C4 measurements:** the harness has run against real Guix for `hello`,

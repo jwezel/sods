@@ -455,23 +455,10 @@ def test_qemu_runs_an_os_config_service(tmp_path: Path) -> None:
 def test_qemu_boots_a_source_built_c_init(tmp_path: Path) -> None:
   cc = os.environ.get('SODS_TEST_CC')
   kernel = os.environ.get('SODS_TEST_KERNEL')
-  if not cc or not kernel:
-    pytest.skip('set SODS_TEST_CC and SODS_TEST_KERNEL')
-  source = tmp_path / 'cinit.c'
-  source.write_text(
-    'static long syscall3(long n, long a, long b, long c) {\n'
-    '  long ret;\n'
-    '  __asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b),\n'
-    '                   "d"(c) : "rcx", "r11", "memory");\n'
-    '  return ret;\n'
-    '}\n'
-    'static const char banner[] = "SODS_BOOT_OK\\nSODS_C_INIT\\n";\n'
-    'void _start(void) {\n'
-    '  syscall3(1, 1, (long)banner, sizeof(banner) - 1);\n'
-    '  for (;;) syscall3(34, 0, 0, 0);\n'
-    '}\n',
-    encoding='utf-8',
-  )
+  rootfs = os.environ.get('SODS_TEST_ROOTFS')
+  if not cc or not kernel or not rootfs:
+    pytest.skip('set SODS_TEST_CC, SODS_TEST_KERNEL, and SODS_TEST_ROOTFS')
+  source = Path(__file__).parents[1] / 'src/sods/init.c'
   init = tmp_path / 'cinit'
   subprocess.run(
     [
@@ -481,6 +468,8 @@ def test_qemu_boots_a_source_built_c_init(tmp_path: Path) -> None:
       '-fno-pie',
       '-no-pie',
       '-fno-stack-protector',
+      '-ffreestanding',
+      '-O2',
       '-o',
       str(init),
       str(source),
@@ -488,12 +477,16 @@ def test_qemu_boots_a_source_built_c_init(tmp_path: Path) -> None:
     check=True,
     capture_output=True,
   )
-  rootfs = tmp_path / 'rootfs'
-  rootfs.mkdir()
+  config = tmp_path / 'config'
+  (config / 'etc/sods').mkdir(parents=True)
+  (config / 'etc/sods/services').write_text(
+    '1|greet|0|echo SODS_C_SERVICE\n', encoding='utf-8'
+  )
   result = build_image(
     output=tmp_path / 'image',
     kernel=kernel,
     rootfs=rootfs,
+    config=config,
     init=init,
     make_iso=False,
   )
@@ -529,3 +522,5 @@ def test_qemu_boots_a_source_built_c_init(tmp_path: Path) -> None:
   text = serial.decode('utf-8', 'replace')
   assert 'SODS_BOOT_OK' in text, text[-2000:]
   assert 'SODS_C_INIT' in text, text[-2000:]
+  assert 'SODS_C_SERVICE' in text, text[-2000:]
+  assert 'SODS_C_SERVICES_DONE' in text, text[-2000:]

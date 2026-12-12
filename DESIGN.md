@@ -904,8 +904,11 @@ order.  With no enabled services it falls back to an interactive shell.
 `system image --config DIR` merges a `sods system build` tree (its `etc`)
 over the assembled rootfs; `--os CONFIG.py` builds that tree first, so the
 declarative hostname and service list reach the initrd in one command.
-`--init FILE` replaces the shell `/init` with a supplied binary; the test
-compiles a freestanding C init with the source-built gcc-12 and boots it.
+`--init FILE` replaces the shell `/init` with a supplied binary.  The
+freestanding `src/sods/init.c` is compiled with the source-built gcc-12,
+aligns its own stack, reads `/etc/sods/services`, and forks `/bin/sh -c`
+for each enabled command; the test boots it under QEMU and checks both the
+service output and `SODS_C_SERVICES_DONE`.
 The GRUB ISO path is also booted under QEMU, not just assembled.  `linux`
 builds a 6.6.30 `bzImage` with gcc-12; the
 kernel Kconfig toolchain and objtool currently come from the host.  The

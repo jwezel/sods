@@ -336,10 +336,12 @@ topic; append rather than rewrite.
   runs (369 tests, 3 skipped).
 - `sods verify PACKAGE` builds, rebuilds with `check=True`, and reports the
   output paths plus `reproducible yes/no`; `--json` emits the same data.
-- `sods system image --init FILE` replaces the shell `/init` with a supplied
-  binary.  A freestanding C init (raw `write`/`pause` syscalls, no libc) built
-  by the source-built gcc-12 with `-nostdlib -static -fno-pie -no-pie` boots
-  under QEMU and prints `SODS_BOOT_OK` / `SODS_C_INIT`.
+- `sods system image --init FILE` replaces the shell `/init`.  `src/sods/init.c`
+  is a freestanding x86_64 init (raw syscalls, no libc) built by the
+  source-built gcc-12 with `-nostdlib -static -fno-pie -no-pie`.  It aligns
+  the stack before entering C, prints `SODS_BOOT_OK`/`SODS_C_INIT`, reads
+  `/etc/sods/services`, forks `/bin/sh -c` for each enabled command, and prints
+  `SODS_C_SERVICES_DONE`.  Restart policy remains in the shell init.
 - The generated GRUB `sods.iso` boots under QEMU (`-cdrom ... -boot d`) and
   reaches `SODS_BOOT_OK` with the source-built 6.6.30 kernel.  The test is
   gated on `grub-mkrescue` and `qemu-system-x86_64`.
