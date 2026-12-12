@@ -35,6 +35,7 @@ from sods.pkgs import (
   which,
   xz,
   zlib,
+  zstd,
 )
 from sods.pkgs.package import Package
 from sods.pkgs.phases import Shell
@@ -69,6 +70,7 @@ PACKAGES: dict[str, Package] = {
   'tar': tar,
   'python-attrs': python_attrs,
   'readline': readline,
+  'zstd': zstd,
 }
 GNU_PACKAGES = (
   'bash',
@@ -95,6 +97,7 @@ GNU_PACKAGES = (
   'which',
   'xz',
   'zlib',
+  'zstd',
   'sqlite',
   'tar',
 )
@@ -112,6 +115,7 @@ GUIX_PACKAGE_PHASES = frozenset(
     'apply-make-patch',
     'apply-readline-patches',
     'apply-rollup-patch',
+    'adjust-library-locations',
     'apply-tar-patches',
     'build-shared-lib',
     'fix-egrep-and-fgrep',
@@ -120,6 +124,7 @@ GUIX_PACKAGE_PHASES = frozenset(
     'move-static-lib',
     'link-wide-libraries',
     'move-static-library',
+    'patch-command-file-names',
     'patch-scripts',
     'patch-test-suite',
     'patch-timing-sensitive-test',
@@ -203,6 +208,16 @@ def test_ncurses_matches_the_guix_arguments() -> None:
   assert isinstance(configure, Shell)
   assert '--enable-widec' in configure.script.value
   assert '--mandir="$doc/share/man"' in configure.script.value
+
+
+def test_zstd_matches_the_guix_arguments() -> None:
+  assert zstd.outputs == ('out', 'lib', 'static')
+  names = zstd.effective_phases.names()
+  assert 'patch-command-file-names' in names
+  assert 'adjust-library-locations' in names
+  install = zstd.effective_phases.get('install').steps[0]
+  assert isinstance(install, Shell)
+  assert 'libdir="$lib/lib"' in install.script.value
 
 
 def test_m4_matches_the_guix_arguments() -> None:

@@ -314,6 +314,21 @@ topic; append rather than rewrite.
 - `file` 5.46 is a plain GNU build with upstream tests.  Its source is on
   `astron.com`, not a GNU mirror; prefer `https://astron.com/pub/file/...` and
   keep `ftp.astron.com` as a fallback.
+- `zstd` 1.5.7 has no configure script, so its build, check, and install
+  phases call make directly with `prefix=$out`, `libdir=$lib/lib`,
+  `includedir=$lib/include`, and `HAVE_LZMA=0 HAVE_LZ4=0 HAVE_ZLIB=0`.
+  Its static library moves to the `static` output with `cp` rather than
+  Guix's hardlink: each output is a separate bind mount, so hardlinks fail
+  with EXDEV.  The pkg-config prefix is retargeted at the `lib` output and
+  the upstream test suite passes.  The pinned Guix checkout also defines
+  1.5.6, but `guix` resolves the package name to 1.5.7, so SODS converts
+  1.5.7 to keep the C4 measurement version-matched.
+- The documentation phase prefers a converted `zstd-*` directory found in
+  `SODS_INPUTS`, then falls back to host zstd, then gzip.  To use the
+  converted zstd for a package, add it to `native_inputs`.  Guix itself has
+  no zstd in the default build environment, so the long-term parity plan is
+  to drop the host-zstd fallback and let packages request zstd explicitly;
+  the fallback stays until the existing package outputs are rebuilt.
 - `readline` 8.2.13 applies the 13 Guix patches (vendored with hashes) plus
   the link-ncurses patch.  It takes the converted `ncurses` as a native
   input and records the store ncurses directory in its RUNPATH.  Bash takes

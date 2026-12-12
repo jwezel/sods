@@ -41,6 +41,7 @@ from sods.pkgs.packages.tar import tar
 from sods.pkgs.packages.which import which
 from sods.pkgs.packages.xz import xz
 from sods.pkgs.packages.zlib import zlib
+from sods.pkgs.packages.zstd import zstd
 from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
 
 PACKAGES: Map[str, Package] = Map(
@@ -72,6 +73,7 @@ PACKAGES: Map[str, Package] = Map(
     ('which', which),
     ('xz', xz),
     ('zlib', zlib),
+    ('zstd', zstd),
   ]
 )
 
@@ -134,4 +136,5 @@ __all__ = [
   'which',
   'xz',
   'zlib',
+  'zstd',
 ]

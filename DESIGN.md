@@ -708,8 +708,8 @@ under several `PYTHONHASHSEED` values and compares its canonical bytes.
 - **Conversions**: `bash`, `bc`, `bison`, `bzip2`, `coreutils`, `diffutils`,
   `ed`, `file`, `findutils`, `flex`, `gawk`, `grep`, `gzip`, `hello`,
   `lzip`, `m4`, `make`, `ncurses`, `patch`, `readline`, `sed`, `tar`,
-  `which`, `xz`, `zlib`, and `sqlite` pass C0, C1, and C3s with the
-  host-toolchain bridge.
+  `which`, `xz`, `zlib`, `zstd`, and `sqlite` pass C0, C1, and C3s with
+  the host-toolchain bridge.
   `python-attrs` passes C0/C1; its C3s build needs a host Python with
   pip/build backends and is deferred.
 
@@ -1007,7 +1007,8 @@ Named outputs were also measured: the `static` outputs of `zlib`,
 `sqlite`, `xz`, and `bzip2` all differ for the same prefix/toolchain reasons
 after using `--output static`.  The starter set (`bzip2`, `coreutils`,
 `diffutils`, `ed`, `file`, `findutils`, `gawk`, `grep`, `gzip`, `hello`,
-`lzip`, `make`, `patch`, `sed`, `tar`, `which`, `xz`, `zlib`, `sqlite`) was
+`lzip`, `make`, `patch`, `sed`, `tar`, `which`, `xz`, `zlib`, `zstd`,
+`sqlite`) was
 measured against the
 pinned commit; none are equal.  The
 remaining differences come from the host toolchain and the `/tmp/sods-c4-store`
@@ -1056,8 +1057,10 @@ build helpers; tests disabled as in Guix), and `bison` 3.8.2 (gnulib compatibili
 2.6.4 (host bison/m4; upstream tests), and `m4` 1.4.19 (GNU17 mode for the GCC 16 gnulib attribute change; one signal
 test disabled as in Guix), `bc` 1.07.1 (the kernel-tool version, with the converted ed as its libmath
 post-processor), `ncurses` 6.2.20210619 (wide-character libraries and
-compatibility links), and `readline` 8.2.13 (13 vendored patches; bash now
-links the store readline and ncurses instead of the host libraries).
+compatibility links), `readline` 8.2.13 (13 vendored patches; bash now
+links the store readline and ncurses instead of the host libraries), and
+`zstd` 1.5.7 (three outputs, upstream tests, preferred by the documentation
+phase when declared as an input).
 
 Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 
@@ -1133,7 +1136,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `Package`, `Origin`, `BuildSystem`, immutable `Phases`, `Shell`/`Run`/`Copy`
 - Guix-faithful GNU phases: strip, linker cache, licences, documentation
   compression, and static output splitting
-- `PackagePlan`, purity gate, hash-seed sweep, twenty-seven Guix conversions
+- `PackagePlan`, purity gate, hash-seed sweep, twenty-eight Guix conversions
 - profile manifests, generations, atomic switch, rollback, GC roots
 - `sods install/remove/upgrade/list-generations/roll-back/delete-generations/gc/size/graph/describe`
 - narinfo, Ed25519 signatures, local binary cache, `sods substitute`
@@ -1155,7 +1158,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-535 tests pass, 63 network tests pass when selected, 5 QEMU tests are skipped
+541 tests pass, 65 network tests pass when selected, 5 QEMU tests are skipped
 offline,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 

@@ -1,0 +1,21 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "zstd",
+  "name": "zstd",
+  "version": "1.5.7",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
+    "fetch_url": "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
+    "sha256_base32": "18vgkvh7w6zw4jn2aj1mp0yv98m4fk52ay6da0wh4pm194gyaczb",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": [
+    "out",
+    "lib",
+    "static"
+  ],
+  "inputs": [],
+  "native_inputs": []
+}

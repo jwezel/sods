@@ -21,6 +21,8 @@ def test_gnu_phases_include_strip_and_documentation() -> None:
 def test_documentation_phase_compresses_man_and_info() -> None:
   script = COMPRESS_DOCUMENTATION_SCRIPT.value
   assert 'zstd -19' in script
+  assert 'zstd-[^=]*=//p' in script
+  assert '$zstd_input/bin/zstd' in script
   assert 'gzip --best --no-name' in script
   assert 'share/man' in script
   assert 'share/info/dir' in script

@@ -77,12 +77,12 @@ only needed for end-to-end runs. `add_text_to_store` trusts explicit references;
 - [x] C0 source fixtures for `bzip2`, `diffutils`, `ed`, `findutils`,
       `coreutils`, `file`, `gawk`, `grep`, `gzip`, `hello`, `lzip`,
       `make`, `ncurses`, `patch`, `readline`, `sed`, `tar`, `which`, `xz`,
-      `zlib`, `sqlite`, `python-attrs`
+      `zlib`, `zstd`, `sqlite`, `python-attrs`
 - [x] C0 network tests against the real upstream sources
 - [ ] `tools/convert.py` and the C1 checker (moved to M4)
 - [ ] pinned copy of Guix's `gnu-build-system.scm` phase list (M4)
 
-**Exit met:** the twenty-seven packages pass C0 without building anything; the same
+**Exit met:** the twenty-eight packages pass C0 without building anything; the same
 derivation built by two code paths has one hash and one set of paths; the hash
 is independent of the store directory; input derivation paths are replaced by
 hashes.
@@ -131,13 +131,13 @@ input-only root are M6.
 - [x] `bash`, `bc`, `bison`, `bzip2`, `coreutils`, `diffutils`, `ed`,
       `file`, `findutils`, `flex`, `gawk`, `grep`, `gzip`, `hello`,
       `lzip`, `m4`, `make`, `ncurses`, `patch`, `readline`, `sed`, `tar`,
-      `which`, `xz`, `zlib`, `sqlite` pass C0–C3s
+      `which`, `xz`, `zlib`, `zstd`, `sqlite` pass C0–C3s
 - [ ] `python-attrs` C3s (needs a host Python with pip/build backends; C0/C1
       pass)
 - [x] `sods verify <package>` (build, rebuild, and report C3s)
 - [x] `sods build hello`
 
-**Exit met for the host-toolchain packages:** the twenty-six C-level
+**Exit met for the host-toolchain packages:** the twenty-seven C-level
 packages build,
 run, and `--check`; the purity gate and hash-seed sweep pass.  Full package
 manager UX moves to M5.
@@ -206,8 +206,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] C4 comparison harness (`sods c4 compare`)
 - [x] actual C4 measurements for bash, bison, bzip2, coreutils, diffutils, ed,
       file, findutils, flex, gawk, grep, gzip, hello, lzip, m4, make,
-      ncurses, patch, readline, sed, tar, which, xz, zlib, and sqlite (all
-      non-equal)
+      ncurses, patch, readline, sed, tar, which, xz, zlib, zstd, and sqlite
+      (all non-equal)
 - [x] bc 1.07.1 measured against pinned Guix bc 1.08.2 (version mismatch)
 - [x] C4 phase/output fidelity: strip, docs, licences, linker cache, static outputs
 - [x] Guix-compatible derivation hash and output-path computation (`sods drv guix`)
@@ -309,6 +309,7 @@ built from source, and `guix hash -r` as the NAR oracle:
 | m4 1.4.19 | `1j4np4b5dji2jk8m11lkraq45f0w45vin354xdpcppzni5yr3kb0` | `0lzl9dzjzac3ay962hky08wchjqqnl0znrf9f5x7r811xjs3xqzj` | no |
 | readline 8.2.13 | `1hyfhngbn7py3sa2jvz1lpn0ka850ii90zwffyb4i0kg08sislmh` | `1pirr7hn9ccqfw636dmp6ibnp6f0issli2pbzgj6awixyi86rpby` | no |
 | ncurses 6.2.20210619 | `0z09ssqz1i6sj2iwpbcxj7h5pl8amgdp11snkmm18jrqb435nr3k` | `1f6pn5gnrf0yfcbqd8y7a94fc4y36cjk5rk0pfiy7yzch8l6wikh` | no |
+| zstd 1.5.7 | `13645x92hvrq78jqml6l5yd364kn8fhgy7i5gn3jdc8mldfwqi3b` | `0h51na6arnzxzmcx6nkh4m1l3f1s366qx7ak47qp4phzzslw4szw` | no |
 
 `bc` 1.07.1 tracks the kernel tool; the pinned Guix package is `bc` 1.08.2.
 Its comparison is therefore version-mismatched: SODS
@@ -324,6 +325,8 @@ Named outputs are measured with `--output static` (and `doc` for ncurses):
 | xz 5.4.5 static | `0ji7c9h3fiibp63ll6zpi0mvrcv52v7bwa9a4qszryc0l8kw3vzq` | `0z8zvqfh3qcs92brw705j513wsikm1hrcyza9vsy09fma95kmpv7` | no |
 | bzip2 1.0.8 static | `1l1xxalvzhs9yybfdp0z525fl12wc0jp11gfr2vgzhhmazsw3550` | `09gnn9qy1h9zimjp4qlvnnbwdyfzvjbwwqf8n86dw4icdj0cpzzj` | no |
 | ncurses 6.2.20210619 doc | `1mb1v54c6cl67j40dmr4mxjy9v7w3lc3v8m17p25nkddqf460r0x` | `1qkgb6d9a8byljvlf416y8vfgainpbn1w96nm2h4jp8adamw0c33` | no |
+| zstd 1.5.7 lib | `12ylyvg3940cy4f6w7xi76p44i7lxg6llcdr0fxrcvgqab9zpsrf` | `0yv6fcl7yrsc0nc0cx7zb6a3zrspa9p17i7al4l3ncdnk4yaa94g` | no |
+| zstd 1.5.7 static | `1xc1d8gs9lxq77scbaicirkksvspldncz21d3r8ff5yfdp7rfaf3` | `0j51i1kzf1ikwyd2a0fda295k9s4ynzzy2a6cv1hz8ck1liv6rvi` | no |
 
 The phase/output gaps are now closed.  A converted package strips ELF files
 and archives, writes a dynamic linker cache, installs licence files into

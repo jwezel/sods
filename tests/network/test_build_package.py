@@ -47,6 +47,7 @@ PACKAGES = (
   'zlib',
   'sqlite',
   'tar',
+  'zstd',
 )
 
 
@@ -271,6 +272,36 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
         check=True,
       )
       assert target.read_text() == 'goodbye\n'
+    elif name == 'zstd':
+      run = subprocess.run(
+        [str(output / 'bin/zstd'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert '1.5.7' in run.stdout
+      lib = Path(result.outputs['lib'].path)
+      static = Path(result.outputs['static'].path)
+      assert (lib / 'lib/libzstd.so').exists()
+      assert (lib / 'include/zstd.h').exists()
+      assert (static / 'lib/libzstd.a').exists()
+      pc = lib / 'lib/pkgconfig/libzstd.pc'
+      assert f'prefix={lib}/' in pc.read_text(encoding='utf-8')
+      payload = b'hello zstd\n'
+      packed = subprocess.run(
+        [str(output / 'bin/zstd'), '-q', '-c'],
+        input=payload,
+        capture_output=True,
+        check=True,
+      ).stdout
+      unpacked = subprocess.run(
+        [str(output / 'bin/zstd'), '-d', '-q', '-c'],
+        input=packed,
+        capture_output=True,
+        check=True,
+      ).stdout
+      assert unpacked == payload
     elif name == 'ncurses':
       assert (output / 'lib/libncursesw.so').exists()
       assert (output / 'lib/libncurses.so').exists()
