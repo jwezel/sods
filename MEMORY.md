@@ -326,6 +326,9 @@ topic; append rather than rewrite.
   runs (369 tests, 3 skipped).
 - `sods verify PACKAGE` builds, rebuilds with `check=True`, and reports the
   output paths plus `reproducible yes/no`; `--json` emits the same data.
+- The generated GRUB `sods.iso` boots under QEMU (`-cdrom ... -boot d`) and
+  reaches `SODS_BOOT_OK` with the source-built 6.6.30 kernel.  The test is
+  gated on `grub-mkrescue` and `qemu-system-x86_64`.
 - `sods system image --config DIR` merges the config tree's `etc` over the
   assembled rootfs.  `--os CONFIG.py` builds the operating-system value first
   (same package/manifest/GC-root path as `sods system build`) and merges its

@@ -239,6 +239,51 @@ def test_qemu_boots_the_initrd(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(
+  shutil.which('qemu-system-x86_64') is None or shutil.which('grub-mkrescue') is None,
+  reason='qemu-system-x86_64 and grub-mkrescue are required',
+)
+def test_qemu_boots_the_iso(tmp_path: Path) -> None:
+  kernel = os.environ.get('SODS_TEST_KERNEL')
+  rootfs = os.environ.get('SODS_TEST_ROOTFS')
+  if not kernel or not rootfs:
+    pytest.skip('set SODS_TEST_KERNEL and SODS_TEST_ROOTFS')
+  result = build_image(
+    output=tmp_path / 'image',
+    kernel=kernel,
+    rootfs=rootfs,
+  )
+  assert result.iso is not None
+  command = [
+    'qemu-system-x86_64',
+    '-m',
+    '256M',
+    '-display',
+    'none',
+    '-monitor',
+    'none',
+    '-serial',
+    'stdio',
+    '-no-reboot',
+    '-cdrom',
+    result.iso,
+    '-boot',
+    'd',
+  ]
+  try:
+    completed = subprocess.run(
+      command,
+      capture_output=True,
+      stdin=subprocess.DEVNULL,
+      check=False,
+      timeout=30,
+    )
+    output = completed.stdout
+  except subprocess.TimeoutExpired as error:
+    output = error.stdout or b''
+  assert b'SODS_BOOT_OK' in output, output.decode('utf-8', 'replace')[-2000:]
+
+
+@pytest.mark.skipif(
   shutil.which('qemu-system-x86_64') is None,
   reason='qemu-system-x86_64 is required',
 )

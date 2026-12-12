@@ -257,7 +257,8 @@ and daemon milestones are implemented.
   chain survives an `alpha.gnu.org` outage.
 - **Bootable image:** rootfs/initrd/ISO assembly, a source-built Linux kernel,
   binutils, and source-built Kconfig/libelf tools exist; the image boots under
-  QEMU, prints `SODS_BOOT_OK`, and `/init` starts enabled services from
+  QEMU (via both `-kernel`/`-initrd` and the GRUB ISO), prints
+  `SODS_BOOT_OK`, and `/init` starts enabled services from
   `/etc/sods/services` before reporting `SODS_SERVICES_OK`.  `system image
   --config DIR` merges a `sods system build` tree into the image, and
   `--os CONFIG.py` builds the config and merges it in one step.  Services
