@@ -15,6 +15,7 @@ from sods.pkgs import (
   python_attrs,
   sed,
   sqlite,
+  xz,
   zlib,
 )
 from sods.pkgs.package import Package
@@ -26,12 +27,22 @@ PACKAGES: dict[str, Package] = {
   'grep': grep,
   'gzip': gzip,
   'hello': hello,
+  'xz': xz,
   'zlib': zlib,
   'sed': sed,
   'sqlite': sqlite,
   'python-attrs': python_attrs,
 }
-GNU_PACKAGES = ('diffutils', 'grep', 'gzip', 'hello', 'sed', 'zlib', 'sqlite')
+GNU_PACKAGES = (
+  'diffutils',
+  'grep',
+  'gzip',
+  'hello',
+  'sed',
+  'xz',
+  'zlib',
+  'sqlite',
+)
 PYPROJECT_PHASES = ('unpack', 'build')
 
 # Phases a converted package adds on top of Guix's %standard-phases, as its
@@ -39,6 +50,7 @@ PYPROJECT_PHASES = ('unpack', 'build')
 GUIX_PACKAGE_PHASES = frozenset(
   {
     'fix-egrep-and-fgrep',
+    'move-static-lib',
     'move-static-library',
     'patch-timing-sensitive-test',
     'use-absolute-name-of-gzip',

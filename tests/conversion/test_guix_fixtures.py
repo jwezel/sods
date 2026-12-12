@@ -22,6 +22,7 @@ PACKAGES = (
   'gzip',
   'hello',
   'sed',
+  'xz',
   'zlib',
   'sqlite',
   'python-attrs',

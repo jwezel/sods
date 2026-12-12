@@ -282,6 +282,9 @@ topic; append rather than rewrite.
 - `diffutils` 3.12 is a plain GNU build whose upstream tests run and pass in
   the sandbox.  `patch` 2.8 was considered but deferred: Guix's tests need
   `ed`, which the host does not provide.
+- `xz` 5.4.5 follows the zlib pattern: it declares `("out" "static")`, moves
+  `liblzma.a` into the static output after install, and clears
+  `old_library='liblzma.a'` in `liblzma.la`.  Upstream tests run and pass.
 - The `/tmp` tmpfs has `nr_inodes=1048576`.  Repeated network suites (the seed
   chain plus gcc) exhaust inodes even with free bytes, and builds then fail with
   "No space left on device".  Run long suites with `TMPDIR` on the large

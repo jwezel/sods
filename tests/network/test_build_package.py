@@ -19,7 +19,16 @@ from sods.store.store import LocalStore
 
 pytestmark = [pytest.mark.network, pytest.mark.slow]
 
-PACKAGES = ('diffutils', 'grep', 'gzip', 'hello', 'sed', 'zlib', 'sqlite')
+PACKAGES = (
+  'diffutils',
+  'grep',
+  'gzip',
+  'hello',
+  'sed',
+  'xz',
+  'zlib',
+  'sqlite',
+)
 
 
 @pytest.mark.skipif(
@@ -115,6 +124,31 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
       static = Path(result.outputs['static'].path)
       assert (static / 'lib/libsqlite3.a').exists()
       assert not (output / 'lib/libsqlite3.a').exists()
+    elif name == 'xz':
+      run = subprocess.run(
+        [str(output / 'bin/xz'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert 'xz' in run.stdout.lower()
+      compressed = subprocess.run(
+        [str(output / 'bin/xz'), '-c'],
+        input=b'hello xz\n',
+        capture_output=True,
+        check=True,
+      )
+      restored = subprocess.run(
+        [str(output / 'bin/xz'), '-d', '-c'],
+        input=compressed.stdout,
+        capture_output=True,
+        check=True,
+      )
+      assert restored.stdout == b'hello xz\n'
+      static = Path(result.outputs['static'].path)
+      assert (static / 'lib/liblzma.a').exists()
+      assert not (output / 'lib/liblzma.a').exists()
     elif name == 'zlib':
       static = Path(result.outputs['static'].path)
       assert (static / 'lib/libz.a').exists()

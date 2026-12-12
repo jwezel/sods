@@ -705,8 +705,8 @@ under several `PYTHONHASHSEED` values and compares its canonical bytes.
 - **Dependency fields**: `inputs` and `native_inputs`.  `propagated_inputs` and
   `check_inputs` are reserved.
 - **Outputs**: `out` by default; multiple outputs are ordinary values.
-- **Conversions**: `diffutils`, `grep`, `gzip`, `hello`, `sed`, `zlib`, and
-  `sqlite` pass C0, C1, and C3s with the host-toolchain bridge.
+- **Conversions**: `diffutils`, `grep`, `gzip`, `hello`, `sed`, `xz`, `zlib`,
+  and `sqlite` pass C0, C1, and C3s with the host-toolchain bridge.
   `python-attrs` passes C0/C1; its C3s build needs a host Python with
   pip/build backends and is deferred.
 
@@ -975,11 +975,11 @@ The GNU build-system conversion now mirrors Guix's post-install phases:
 ELF/ar stripping, a dynamic linker cache, licence installation under
 `share/doc`, documentation compression (gzip for Info, zstd for man pages),
 `share/info/dir` removal, and declared static outputs.  With those in place the
-`diffutils`, `grep`, `gzip`, `hello`, `sed`, `zlib`, and `sqlite` trees match
-Guix except for their binaries, generated scripts, and the store prefix
-recorded in `.pc` and `.la` files.
+`diffutils`, `grep`, `gzip`, `hello`, `sed`, `xz`, `zlib`, and `sqlite` trees
+match Guix except for their binaries, generated scripts, and the store
+prefix recorded in `.pc` and `.la` files.
 
-The starter set (`diffutils`, `grep`, `gzip`, `hello`, `sed`, `zlib`,
+The starter set (`diffutils`, `grep`, `gzip`, `hello`, `sed`, `xz`, `zlib`,
 `sqlite`) was measured against the
 pinned commit; none are equal.  The
 remaining differences come from the host toolchain and the `/tmp/sods-c4-store`
@@ -1014,7 +1014,8 @@ Starter set: `hello` (GNU build system), `zlib` (C library, no deps), `sqlite`
 grown with `gzip` 1.14 (tests disabled, configure variable, absolute
 `gunzip`), `sed` 4.9 (upstream tests via Perl), and `grep` 3.11 (pcre2,
 `--enable-perl-regexp`, an inline timing-test patch, and absolute
-`egrep`/`fgrep`), and `diffutils` 3.12 (upstream tests).
+`egrep`/`fgrep`), `diffutils` 3.12 (upstream tests), and `xz` 5.4.5
+(upstream tests and a `static` output for `liblzma.a`).
 
 Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 
@@ -1090,7 +1091,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `Package`, `Origin`, `BuildSystem`, immutable `Phases`, `Shell`/`Run`/`Copy`
 - Guix-faithful GNU phases: strip, linker cache, licences, documentation
   compression, and static output splitting
-- `PackagePlan`, purity gate, hash-seed sweep, eight Guix conversions
+- `PackagePlan`, purity gate, hash-seed sweep, nine Guix conversions
 - profile manifests, generations, atomic switch, rollback, GC roots
 - `sods install/remove/upgrade/list-generations/roll-back/delete-generations/gc/size/graph/describe`
 - narinfo, Ed25519 signatures, local binary cache, `sods substitute`
@@ -1111,7 +1112,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-412 tests pass, 25 network tests pass when selected, 1 QEMU test is skipped,
+417 tests pass, 27 network tests pass when selected, 1 QEMU test is skipped,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
 Deferred: the Guile/builder-closure decision and a matching store root.

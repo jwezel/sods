@@ -1,0 +1,17 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "xz",
+  "name": "xz",
+  "version": "5.4.5",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "http://tukaani.org/xz/xz-5.4.5.tar.gz",
+    "fetch_url": "https://tukaani.org/xz/xz-5.4.5.tar.gz",
+    "sha256_base32": "1mmpwl4kg1vs6n653gkaldyn43dpbjh8gpk7sk0gps5f6jwr0p0k",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out", "static"],
+  "inputs": [],
+  "native_inputs": []
+}
