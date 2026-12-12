@@ -314,6 +314,12 @@ topic; append rather than rewrite.
 - `file` 5.46 is a plain GNU build with upstream tests.  Its source is on
   `astron.com`, not a GNU mirror; prefer `https://astron.com/pub/file/...` and
   keep `ftp.astron.com` as a fallback.
+- `bash` 5.2.37 uses the 5.2 tarball plus all 37 Guix patches, vendored under
+  `src/sods/pkgs/patches/bash-5.2/` with their hashes checked at definition
+  time.  The pgrp patch is inline and all patches apply with `-p0`.  GCC 14
+  needs `-std=gnu89` and the implicit-declaration pointer-cast downgrades;
+  tests are disabled as in Guix.  The build links the host readline/ncurses
+  and installs a `bin/sh -> bash` symlink.
 - `gawk` 5.3.0 needs `CFLAGS=-Wno-error=incompatible-pointer-types` for the
   intentional `io.c` function-pointer cast under GCC 14.  The test suite
   passes; the charset tests skip because the host lacks fr_FR/ru_RU/ja_JP

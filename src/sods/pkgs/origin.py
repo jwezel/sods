@@ -32,7 +32,7 @@ class Origin:
   recursive: bool = False
   directory: bool = False
   commit: str | None = None
-  path: Path | None = None
+  path: Path | str | None = None
   urls: tuple[str, ...] = ()
   nar_urls: tuple[str, ...] = ()
   executable: bool = False
@@ -78,7 +78,7 @@ def origin(
   recursive: bool = False,
   directory: bool = False,
   commit: str | None = None,
-  path: Path | None = None,
+  path: Path | str | None = None,
   urls: tuple[str, ...] = (),
   nar_urls: tuple[str, ...] = (),
   executable: bool = False,

@@ -36,6 +36,9 @@ Schema:
 }
 ```
 
+A package whose Guix version is a base plus a patch series may record
+`source_version` (the tarball version) for the `.scm` snapshot check.
+
 For `url-fetch`, `recursive` is false and `sha256_base32` is the flat file
 hash. For `git-fetch`, `recursive` is true and `sha256_base32` is the NAR hash
 of the checkout, so the network test clones the pinned commit and NAR-hashes

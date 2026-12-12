@@ -17,6 +17,7 @@ from sods.core.hashing import Hash
 
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 PACKAGES = (
+  'bash',
   'bzip2',
   'coreutils',
   'diffutils',
@@ -57,7 +58,7 @@ def test_fixture_hash_decodes_as_sha256(package: str) -> None:
 def test_source_snapshot_agrees_with_json(package: str) -> None:
   fixture = load(package)
   block = (FIXTURES / f'{package}.scm').read_text(encoding='utf-8')
-  assert fixture['version'] in block
+  assert fixture.get('source_version', fixture['version']) in block
   assert fixture['source']['sha256_base32'] in block
   assert fixture['guix_commit'] == PINNED_COMMIT
 

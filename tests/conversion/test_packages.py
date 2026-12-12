@@ -8,6 +8,7 @@ import pytest
 
 from sods.core.hashing import Hash
 from sods.pkgs import (
+  bash,
   bzip2,
   coreutils,
   diffutils,
@@ -34,6 +35,7 @@ from sods.pkgs.package import Package
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 
 PACKAGES: dict[str, Package] = {
+  'bash': bash,
   'bzip2': bzip2,
   'coreutils': coreutils,
   'diffutils': diffutils,
@@ -56,6 +58,7 @@ PACKAGES: dict[str, Package] = {
   'python-attrs': python_attrs,
 }
 GNU_PACKAGES = (
+  'bash',
   'bzip2',
   'coreutils',
   'diffutils',
@@ -83,6 +86,7 @@ PYPROJECT_PHASES = ('unpack', 'build')
 GUIX_PACKAGE_PHASES = frozenset(
   {
     'adjust-tests',
+    'apply-bash-patches',
     'adjust-test-infrastructure',
     'apply-localstatedir-patch',
     'apply-make-patch',
@@ -90,6 +94,7 @@ GUIX_PACKAGE_PHASES = frozenset(
     'build-shared-lib',
     'fix-egrep-and-fgrep',
     'install-shared-lib',
+    'install-sh-symlink',
     'move-static-lib',
     'move-static-library',
     'patch-scripts',
@@ -153,6 +158,16 @@ def test_make_matches_the_guix_arguments() -> None:
 def test_patch_matches_the_guix_arguments() -> None:
   assert [package.name for package in patch.native_inputs] == ['ed']
   assert patch.configure_flags == ()
+
+
+def test_bash_matches_the_guix_arguments() -> None:
+  assert len(bash.sources) == 37
+  flags = [flag.value for flag in bash.configure_flags]
+  assert '--without-bash-malloc' in flags
+  assert '--with-installed-readline' in flags
+  names = bash.effective_phases.names()
+  assert 'apply-bash-patches' in names
+  assert 'install-sh-symlink' in names
 
 
 def test_gawk_matches_the_guix_arguments() -> None:
