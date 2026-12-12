@@ -104,6 +104,49 @@ def test_image_merges_a_system_config(tmp_path: Path) -> None:
   assert entries['etc/hostname'][1] == b'demo\n'
 
 
+def test_cli_builds_an_image_from_an_os_config(tmp_path: Path) -> None:
+  config = tmp_path / 'system.py'
+  config.write_text(
+    'from sods.core.text import Text\n'
+    'from sods.system import OperatingSystem, Service\n'
+    '\n'
+    'OS = OperatingSystem(\n'
+    "    hostname='image-demo',\n"
+    "    services=(Service('greet', Text('echo hi')),),\n"
+    ')\n',
+    encoding='utf-8',
+  )
+  output = tmp_path / 'out'
+  assert (
+    main(
+      [
+        'system',
+        'image',
+        '--kernel',
+        str(_kernel(tmp_path)),
+        '--rootfs',
+        str(_rootfs(tmp_path)),
+        '--output',
+        str(output),
+        '--os',
+        str(config),
+        '--store-dir',
+        str(tmp_path / 'store'),
+        '--db',
+        str(tmp_path / 'db.sqlite'),
+        '--state-dir',
+        str(tmp_path / 'state'),
+        '--no-iso',
+      ]
+    )
+    == 0
+  )
+  assert (output / 'rootfs' / 'etc/hostname').read_text().strip() == 'image-demo'
+  assert (output / 'rootfs' / 'etc/sods/services').read_text().strip() == (
+    '1|greet|echo hi'
+  )
+
+
 def test_cli_builds_the_image_without_iso(tmp_path: Path) -> None:
   output = tmp_path / 'out'
   config = tmp_path / 'config'

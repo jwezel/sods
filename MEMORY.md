@@ -322,9 +322,11 @@ topic; append rather than rewrite.
 - `sods verify PACKAGE` builds, rebuilds with `check=True`, and reports the
   output paths plus `reproducible yes/no`; `--json` emits the same data.
 - `sods system image --config DIR` merges the config tree's `etc` over the
-  assembled rootfs, connecting `sods system build` to the boot image.  The
-  QEMU service test uses this path: the rootfs supplies only `bin/sh` and
-  `bin/sleep`, and the config supplies `/etc/sods/services`.
+  assembled rootfs.  `--os CONFIG.py` builds the operating-system value first
+  (same package/manifest/GC-root path as `sods system build`) and merges its
+  tree, so one command goes from a declarative config to a boot image.  The
+  QEMU service test uses the config path: the rootfs supplies only `bin/sh`
+  and `bin/sleep`, and the config supplies `/etc/sods/services`.
 - `sods system build` writes `/etc/sods/services` as
   `enabled|name|command` lines in addition to `services.json`.  The image
   `/init` starts enabled commands with `/bin/sh -c`, prints
