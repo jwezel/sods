@@ -897,7 +897,9 @@ service manager: it reads `enabled|name|command` lines from
 `/etc/sods/services`, starts each enabled command with `/bin/sh -c`, announces
 `SODS_SERVICE_STARTED <name>`, reports `SODS_SERVICES_OK`, and then reaps
 children.  With no enabled services it falls back to an interactive shell.
-`linux` builds a 6.6.30 `bzImage` with gcc-12; the
+`system image --config DIR` merges a `sods system build` tree (its `etc`)
+over the assembled rootfs, so the declarative hostname and service list reach
+the initrd.  `linux` builds a 6.6.30 `bzImage` with gcc-12; the
 kernel Kconfig toolchain and objtool currently come from the host.  The
 assembler and linker are source-built binutils 2.42; bison, flex, bc,
 findutils, zlib, and libelf are also source-built packages.  The image boots
@@ -1121,7 +1123,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-435 tests pass, 33 network tests pass when selected, 1 QEMU test is skipped,
+436 tests pass, 33 network tests pass when selected, 1 QEMU test is skipped,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
 Deferred: the Guile/builder-closure decision and a matching store root.

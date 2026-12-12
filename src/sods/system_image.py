@@ -141,9 +141,15 @@ def build_image(
   output: Path | str,
   kernel: Path | str,
   rootfs: Path | str,
+  config: Path | str | None = None,
   make_iso: bool = True,
 ) -> ImageResult:
-  '''Build ``rootfs``, ``initrd.cpio.gz``, and optionally ``sods.iso``.'''
+  '''Build ``rootfs``, ``initrd.cpio.gz``, and optionally ``sods.iso``.
+
+  ``config`` optionally names a `sods system build` tree; its ``etc``
+  directory is merged over the assembled rootfs so the declarative hostname,
+  locale, and service list reach the image.
+  '''
   output_path = Path(output)
   kernel_path = Path(kernel)
   rootfs_source = Path(rootfs)
@@ -154,6 +160,13 @@ def build_image(
   if destination.exists():
     shutil.rmtree(destination)
   _assemble_rootfs(rootfs_source, destination)
+  if config is not None:
+    config_root = Path(config)
+    if not config_root.is_dir():
+      raise ImageError(f'system config is not a directory: {config_root}')
+    config_etc = config_root / 'etc'
+    if config_etc.is_dir():
+      shutil.copytree(config_etc, destination / 'etc', dirs_exist_ok=True)
   initrd = output_path / 'initrd.cpio.gz'
   initrd.write_bytes(gzip.compress(_cpio_entries(destination), mtime=0))
   iso: Path | None = None

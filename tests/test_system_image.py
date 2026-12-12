@@ -87,8 +87,28 @@ def test_image_carries_the_service_file(tmp_path: Path) -> None:
   assert entries['etc/sods/services'][1] == b'1|greet|/bin/echo hello\n'
 
 
+def test_image_merges_a_system_config(tmp_path: Path) -> None:
+  config = tmp_path / 'config'
+  (config / 'etc/sods').mkdir(parents=True)
+  (config / 'etc/sods/services').write_text('1|greet|echo hello\n', encoding='utf-8')
+  (config / 'etc/hostname').write_text('demo\n', encoding='utf-8')
+  result = build_image(
+    output=tmp_path / 'image',
+    kernel=_kernel(tmp_path),
+    rootfs=_rootfs(tmp_path),
+    config=config,
+    make_iso=False,
+  )
+  entries = _cpio_names(gzip.decompress(Path(result.initrd).read_bytes()))
+  assert entries['etc/sods/services'][1] == b'1|greet|echo hello\n'
+  assert entries['etc/hostname'][1] == b'demo\n'
+
+
 def test_cli_builds_the_image_without_iso(tmp_path: Path) -> None:
   output = tmp_path / 'out'
+  config = tmp_path / 'config'
+  (config / 'etc/sods').mkdir(parents=True)
+  (config / 'etc/sods/services').write_text('1|greet|echo hi\n')
   assert (
     main(
       [
@@ -100,6 +120,8 @@ def test_cli_builds_the_image_without_iso(tmp_path: Path) -> None:
         str(_rootfs(tmp_path)),
         '--output',
         str(output),
+        '--config',
+        str(config),
         '--no-iso',
       ]
     )
@@ -107,6 +129,7 @@ def test_cli_builds_the_image_without_iso(tmp_path: Path) -> None:
   )
   assert (output / 'initrd.cpio.gz').is_file()
   assert (output / 'rootfs' / 'init').is_file()
+  assert (output / 'rootfs' / 'etc/sods/services').is_file()
 
 
 @pytest.mark.skipif(
@@ -186,14 +209,16 @@ def test_qemu_runs_the_service_manager(tmp_path: Path) -> None:
   (minimal / 'bin').mkdir(parents=True)
   for name in ('sh', 'sleep'):
     shutil.copy2(source / 'bin' / name, minimal / 'bin' / name)
-  (minimal / 'etc/sods').mkdir(parents=True)
-  (minimal / 'etc/sods/services').write_text(
+  config = tmp_path / 'config'
+  (config / 'etc/sods').mkdir(parents=True)
+  (config / 'etc/sods/services').write_text(
     '1|greet|echo SODS_SERVICE_RAN\n', encoding='utf-8'
   )
   result = build_image(
     output=tmp_path / 'image',
     kernel=kernel,
     rootfs=minimal,
+    config=config,
     make_iso=False,
   )
   command = [

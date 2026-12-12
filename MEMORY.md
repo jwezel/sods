@@ -294,6 +294,10 @@ topic; append rather than rewrite.
   (the install hook would create `/var`) and passes `--localstatedir=/var`.
   Upstream tests run and pass; `find`/`xargs` are exercised by the network
   build test.
+- `sods system image --config DIR` merges the config tree's `etc` over the
+  assembled rootfs, connecting `sods system build` to the boot image.  The
+  QEMU service test uses this path: the rootfs supplies only `bin/sh` and
+  `bin/sleep`, and the config supplies `/etc/sods/services`.
 - `sods system build` writes `/etc/sods/services` as
   `enabled|name|command` lines in addition to `services.json`.  The image
   `/init` starts enabled commands with `/bin/sh -c`, prints

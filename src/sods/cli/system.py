@@ -44,6 +44,12 @@ def add_system_parser(
   image.add_argument('--kernel', required=True, metavar='FILE')
   image.add_argument('--rootfs', required=True, metavar='DIR')
   image.add_argument('--output', required=True, metavar='DIR')
+  image.add_argument(
+    '--config',
+    default=None,
+    metavar='DIR',
+    help='merge a sods system build tree (its etc) into the rootfs',
+  )
   image.add_argument('--no-iso', action='store_true')
 
 
@@ -55,6 +61,7 @@ def run_system_command(arguments: argparse.Namespace) -> int:
         output=arguments.output,
         kernel=arguments.kernel,
         rootfs=arguments.rootfs,
+        config=arguments.config,
         make_iso=not arguments.no_iso,
       )
       print(f'rootfs {result.rootfs}')

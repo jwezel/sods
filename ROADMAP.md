@@ -254,7 +254,8 @@ and daemon milestones are implemented.
 - **Bootable image:** rootfs/initrd/ISO assembly, a source-built Linux kernel,
   binutils, and source-built Kconfig/libelf tools exist; the image boots under
   QEMU, prints `SODS_BOOT_OK`, and `/init` starts enabled services from
-  `/etc/sods/services` before reporting `SODS_SERVICES_OK`.
+  `/etc/sods/services` before reporting `SODS_SERVICES_OK`.  `system image
+  --config DIR` merges a `sods system build` tree into the image.
 - **C4 measurements:** the harness has run against real Guix for `hello`,
   `zlib`, and `sqlite`; all three differ, with the gaps recorded below.
 
