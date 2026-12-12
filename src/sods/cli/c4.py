@@ -26,6 +26,9 @@ def add_c4_parser(
   compare_parser.add_argument('--guix', default='guix', metavar='FILE')
   compare_parser.add_argument('--system', default='x86_64-linux')
   compare_parser.add_argument(
+    '--output', default='out', metavar='NAME', help='output name (default: out)'
+  )
+  compare_parser.add_argument(
     '--timeout', type=float, default=3600.0, metavar='SECONDS'
   )
   compare_parser.add_argument('--json', action='store_true')
@@ -49,6 +52,7 @@ def _compare(arguments: argparse.Namespace) -> int:
     arguments.package,
     arguments.path,
     system=arguments.system,
+    output=arguments.output,
     build_timeout=arguments.timeout,
   )
   if arguments.json:
@@ -56,6 +60,7 @@ def _compare(arguments: argparse.Namespace) -> int:
       json.dumps(
         {
           'package': result.package,
+          'output': result.output,
           'sod_path': result.sod_path,
           'guix_path': result.guix_path,
           'sod_hash': result.sod_hash.base32(),
@@ -67,7 +72,7 @@ def _compare(arguments: argparse.Namespace) -> int:
       )
     )
   else:
-    print(f'package {result.package}')
+    print(f'package {result.package} output {result.output}')
     print(f'sods {result.sod_path} {result.sod_hash.base32()}')
     print(f'guix {result.guix_path} {result.guix_hash.base32()}')
     print('equal yes' if result.equal else 'equal no')

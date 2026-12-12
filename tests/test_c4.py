@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from sods.c4 import C4Error, compare
+from sods.c4 import C4Error, compare, guix_output_path
 from sods.core.hashing import sha256
 from sods.cli.main import main
 from sods.store.nar import dump_path
@@ -102,6 +102,18 @@ def test_guix_output_path_prefers_the_primary_output(
   assert guix_output_path(str(fake), 'zlib') == '/gnu/store/out-package'
 
 
+def test_guix_output_path_selects_a_named_output(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  fake = _fake_guix(tmp_path)
+  monkeypatch.setenv(
+    'FAKE_GUIX_OUTPUT', '/gnu/store/out-package\n/gnu/store/out-package-static\n'
+  )
+  assert guix_output_path(str(fake), 'zlib', output='static') == (
+    '/gnu/store/out-package-static'
+  )
+
+
 def test_guix_nar_hash_parses_nix_base32(
   tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -111,6 +123,38 @@ def test_guix_nar_hash_parses_nix_base32(
   expected = sha256(b'some nar\n')
   monkeypatch.setenv('FAKE_GUIX_HASH', expected.base32())
   assert guix_nar_hash(str(fake), '/gnu/store/out-package') == expected
+
+
+def test_c4_cli_compares_a_named_output(
+  tmp_path: Path,
+  monkeypatch: pytest.MonkeyPatch,
+  capsys: pytest.CaptureFixture[str],
+) -> None:
+  sods_path = _sods_path(tmp_path)
+  fake = _fake_guix(tmp_path)
+  monkeypatch.setenv('FAKE_GUIX_OUTPUT', f'{sods_path}\n{sods_path}-static\n')
+  monkeypatch.setenv('FAKE_GUIX_HASH', sha256(dump_path(sods_path)).base32())
+  assert (
+    main(
+      [
+        'c4',
+        'compare',
+        '--package',
+        'zlib',
+        '--output',
+        'static',
+        '--path',
+        str(sods_path),
+        '--guix',
+        str(fake),
+        '--json',
+      ]
+    )
+    == 0
+  )
+  payload = json.loads(capsys.readouterr().out)
+  assert payload['output'] == 'static'
+  assert payload['guix_path'].endswith('-static')
 
 
 def test_c4_requires_guix(tmp_path: Path) -> None:

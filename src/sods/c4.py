@@ -25,6 +25,7 @@ class C4Comparison:
   '''The SODS and Guix NAR hashes for one package output.'''
 
   package: str
+  output: str
   sod_path: str
   guix_path: str
   sod_hash: Hash
@@ -66,9 +67,10 @@ def guix_output_path(
   package: str,
   *,
   system: str = 'x86_64-linux',
+  output: str = 'out',
   timeout: float = 3600.0,
 ) -> str:
-  '''Build ``package`` with Guix and return its output store path.'''
+  '''Build ``package`` with Guix and return the ``output`` store path.'''
   completed = _run(
     executable,
     ('build', '--no-grafts', f'--system={system}', package),
@@ -85,7 +87,13 @@ def guix_output_path(
   # guaranteed (make prints its ``debug`` output first).  The primary output
   # has the shortest basename: ``<hash>-<name>-<version>``; other outputs add
   # a suffix such as ``-static`` or ``-debug``.
-  return min(paths, key=lambda path: (len(path.rsplit('/', 1)[-1]), path))
+  if output == 'out':
+    return min(paths, key=lambda path: (len(path.rsplit('/', 1)[-1]), path))
+  suffix = f'-{output}'
+  for path in paths:
+    if path.rsplit('/', 1)[-1].endswith(suffix):
+      return path
+  raise C4Error(f'guix build produced no {output!r} output for {package}')
 
 
 def guix_nar_hash(executable: str, path: str, *, timeout: float = 3600.0) -> Hash:
@@ -118,19 +126,21 @@ def compare(
   sod_path: Path | str,
   *,
   system: str = 'x86_64-linux',
+  output: str = 'out',
   build_timeout: float = 3600.0,
 ) -> C4Comparison:
-  '''Compare ``sod_path`` with the Guix output for ``package``.'''
+  '''Compare ``sod_path`` with Guix's ``output`` for ``package``.'''
   path = Path(sod_path)
   if not path.exists():
     raise C4Error(f'SODS path does not exist: {path}')
   guix_path = guix_output_path(
-    executable, package, system=system, timeout=build_timeout
+    executable, package, system=system, output=output, timeout=build_timeout
   )
   guix_hash = guix_nar_hash(executable, guix_path, timeout=build_timeout)
   sod_hash = sha256(dump_path(path))
   return C4Comparison(
     package=package,
+    output=output,
     sod_path=str(path),
     guix_path=guix_path,
     sod_hash=sod_hash,

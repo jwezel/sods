@@ -230,7 +230,8 @@ topic; append rather than rewrite.
   starts with an eight-byte count and ends with a signature, so it is not a raw
   NAR.  `guix build` prints every output, but declaration order is not
   guaranteed (make prints `-debug` first), so take the shortest store basename
-  (`out`); other outputs add suffixes such as `-static` or `-debug`.  When several
+  for `out`; `--output NAME` selects a named output by its `-NAME` suffix.
+  When several
   packages share a name (`sqlite` vs `sqlite-next`), pin the version in the
   spec (`sqlite@3.39.3`).
 - Measured C4 against Guix commit `9c91d4c` for `hello` 2.12.3, `zlib` 1.3.1,

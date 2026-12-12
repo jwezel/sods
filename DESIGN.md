@@ -976,8 +976,9 @@ C3s requires a deterministic engine, C4 requires the bootstrap chain.
 
 `sods c4 compare --package NAME --path SODS_PATH` builds the package with
 Guix, hashes its recursive NAR with `guix hash -r --format=nix-base32`, and
-compares that with the SODS `dump_path` hash.  (`guix archive --export` is not
-used because its stream carries an eight-byte count and a trailing signature.)
+compares that with the SODS `dump_path` hash.  `--output NAME` selects a named
+output such as `static` or `debug`.  (`guix archive --export` is not used
+because its stream carries an eight-byte count and a trailing signature.)
 
 The GNU build-system conversion now mirrors Guix's post-install phases:
 ELF/ar stripping, a dynamic linker cache, licence installation under
@@ -1128,7 +1129,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-470 tests pass, 45 network tests when selected (the seed oracle needs
+472 tests pass, 45 network tests when selected (the seed oracle needs
 alpha.gnu.org), 1 QEMU test is skipped,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
