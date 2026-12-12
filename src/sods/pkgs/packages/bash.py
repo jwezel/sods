@@ -6,6 +6,7 @@ from sods.core.text import Text
 from sods.pkgs.buildsystems import gnu_build_system
 from sods.pkgs.origin import origin
 from sods.pkgs.package import package
+from sods.pkgs.packages.ncurses import ncurses
 from sods.pkgs.packages.readline import readline
 from sods.pkgs.phases import Phase, Shell
 
@@ -283,13 +284,14 @@ _patch_series = (
 
 _configure_bash = Shell(
   Text(r'''readline=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^readline-8.2.13=//p')
-if [ -z "$readline" ]; then
-  echo "bash needs the readline input" >&2
+ncurses=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^ncurses-6.2.20210619=//p')
+if [ -z "$readline" ] || [ -z "$ncurses" ]; then
+  echo "bash needs the readline and ncurses inputs" >&2
   exit 1
 fi
-export CPPFLAGS="-DDEFAULT_PATH_VALUE='\"/no-such-path\"' -DSTANDARD_UTILS_PATH='\"/no-such-path\"' -DNON_INTERACTIVE_LOGIN_SHELLS -DSSH_SOURCE_BASHRC -DSYS_BASHRC='\"/etc/bashrc\"' -I$readline/include"
+export CPPFLAGS="-DDEFAULT_PATH_VALUE='\"/no-such-path\"' -DSTANDARD_UTILS_PATH='\"/no-such-path\"' -DNON_INTERACTIVE_LOGIN_SHELLS -DSSH_SOURCE_BASHRC -DSYS_BASHRC='\"/etc/bashrc\"' -I$readline/include -I$ncurses/include"
 export CFLAGS="-O2 -g -std=gnu89 -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=incompatible-pointer-types"
-export LDFLAGS="-L$readline/lib -Wl,-rpath,$readline/lib -Wl,-rpath,/usr/lib"
+export LDFLAGS="-L$readline/lib -L$ncurses/lib -Wl,-rpath,$readline/lib -Wl,-rpath,$ncurses/lib"
 ./configure --prefix="$out" --without-bash-malloc --with-installed-readline''')
 )
 
@@ -304,7 +306,7 @@ bash = package(
   ),
   impure_host_toolchain=True,
   build_system=gnu_build_system,
-  native_inputs=(readline,),
+  native_inputs=(readline, ncurses),
   sources=_patch_series,
   phases=gnu_build_system.phases.replace('configure', (_configure_bash,))
   .after('unpack', Phase('apply-bash-patches', (_apply_bash_patches,)))

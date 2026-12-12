@@ -31,6 +31,7 @@ from sods.pkgs.packages.hello import hello
 from sods.pkgs.packages.lzip import lzip
 from sods.pkgs.packages.m4 import m4
 from sods.pkgs.packages.make import make
+from sods.pkgs.packages.ncurses import ncurses
 from sods.pkgs.packages.patch import patch
 from sods.pkgs.packages.python_attrs import python_attrs
 from sods.pkgs.packages.readline import readline
@@ -61,6 +62,7 @@ PACKAGES: Map[str, Package] = Map(
     ('m4', m4),
     ('make', make),
     ('hello', hello),
+    ('ncurses', ncurses),
     ('patch', patch),
     ('python-attrs', python_attrs),
     ('readline', readline),
@@ -120,6 +122,7 @@ __all__ = [
   'package',
   'package_by_name',
   'package_scope',
+  'ncurses',
   'patch',
   'pyproject_build_system',
   'readline',

@@ -1,0 +1,23 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "ncurses",
+  "name": "ncurses",
+  "version": "6.2.20210619",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/ncurses/ncurses-6.2.tar.gz",
+    "fetch_url": "https://ftp.gnu.org/gnu/ncurses/ncurses-6.2.tar.gz",
+    "sha256_base32": "17bcm2z1rdx5gmzj5fb8cp7f28aw5b4g2z4qvvqg3yg0fq66wc1h",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": [
+    "out",
+    "doc"
+  ],
+  "inputs": [],
+  "native_inputs": [
+    "pkg-config"
+  ],
+  "note": "rollup patch omitted in the host-bridge conversion"
+}

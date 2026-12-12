@@ -6,6 +6,7 @@ from sods.core.text import Text
 from sods.pkgs.buildsystems import gnu_build_system
 from sods.pkgs.origin import origin
 from sods.pkgs.package import package
+from sods.pkgs.packages.ncurses import ncurses
 from sods.pkgs.phases import Phase, Shell
 
 _link_patch = r'''This patch is to make sure that `libncurses' is among the `NEEDED'
@@ -121,6 +122,17 @@ _patch_series = (
   ),
 )
 
+_configure_readline = Shell(
+  Text(
+    r'''ncurses=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^ncurses-6.2.20210619=//p')
+if [ -z "$ncurses" ]; then
+  echo "readline needs the ncurses input" >&2
+  exit 1
+fi
+./configure --prefix="$out"   CPPFLAGS="-I$ncurses/include"   LDFLAGS="-L$ncurses/lib -Wl,-rpath,$ncurses/lib"'''
+  )
+)
+
 readline = package(
   name='readline',
   version='8.2.13',
@@ -132,11 +144,11 @@ readline = package(
   ),
   impure_host_toolchain=True,
   build_system=gnu_build_system,
+  native_inputs=(ncurses,),
   sources=_patch_series,
-  phases=gnu_build_system.phases.after(
+  phases=gnu_build_system.phases.replace('configure', (_configure_readline,)).after(
     'unpack', Phase('apply-readline-patches', (_apply_patches,))
   ),
-  configure_flags=(Text('LDFLAGS=-Wl,-rpath,/usr/lib'),),
   synopsis='GNU readline library',
   description='Readline provides command-line editing and history.',
   home_page='https://tiswww.cwru.edu/php/chet/readline/rltop.html',

@@ -37,6 +37,7 @@ PACKAGES = (
   'hello',
   'lzip',
   'm4',
+  'ncurses',
   'make',
   'patch',
   'readline',
@@ -270,6 +271,10 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
         check=True,
       )
       assert target.read_text() == 'goodbye\n'
+    elif name == 'ncurses':
+      assert (output / 'lib/libncursesw.so').exists()
+      assert (output / 'lib/libncurses.so').exists()
+      assert (output / 'include/curses.h').exists()
     elif name == 'readline':
       assert (output / 'lib/libreadline.so').exists()
       assert (output / 'include/readline/readline.h').exists()

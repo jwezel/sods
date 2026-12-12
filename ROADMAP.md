@@ -76,13 +76,13 @@ only needed for end-to-end runs. `add_text_to_store` trusts explicit references;
 - [x] `tools/guix_snapshot.py`: pinned Codeberg fetch → `.scm` snapshots
 - [x] C0 source fixtures for `bzip2`, `diffutils`, `ed`, `findutils`,
       `coreutils`, `file`, `gawk`, `grep`, `gzip`, `hello`, `lzip`,
-      `make`, `patch`, `sed`, `tar`, `which`, `xz`, `zlib`, `sqlite`,
-      `python-attrs`
+      `make`, `ncurses`, `patch`, `readline`, `sed`, `tar`, `which`, `xz`,
+      `zlib`, `sqlite`, `python-attrs`
 - [x] C0 network tests against the real upstream sources
 - [ ] `tools/convert.py` and the C1 checker (moved to M4)
 - [ ] pinned copy of Guix's `gnu-build-system.scm` phase list (M4)
 
-**Exit met:** the twenty-six packages pass C0 without building anything; the same
+**Exit met:** the twenty-seven packages pass C0 without building anything; the same
 derivation built by two code paths has one hash and one set of paths; the hash
 is independent of the store directory; input derivation paths are replaced by
 hashes.
@@ -130,14 +130,14 @@ input-only root are M6.
       list (ordered subset; full parity deferred)
 - [x] `bash`, `bc`, `bison`, `bzip2`, `coreutils`, `diffutils`, `ed`,
       `file`, `findutils`, `flex`, `gawk`, `grep`, `gzip`, `hello`,
-      `lzip`, `m4`, `make`, `patch`, `readline`, `sed`, `tar`, `which`,
-      `xz`, `zlib`, `sqlite` pass C0–C3s
+      `lzip`, `m4`, `make`, `ncurses`, `patch`, `readline`, `sed`, `tar`,
+      `which`, `xz`, `zlib`, `sqlite` pass C0–C3s
 - [ ] `python-attrs` C3s (needs a host Python with pip/build backends; C0/C1
       pass)
 - [x] `sods verify <package>` (build, rebuild, and report C3s)
 - [x] `sods build hello`
 
-**Exit met for the host-toolchain packages:** the twenty-five C-level
+**Exit met for the host-toolchain packages:** the twenty-six C-level
 packages build,
 run, and `--check`; the purity gate and hash-seed sweep pass.  Full package
 manager UX moves to M5.
@@ -206,7 +206,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] C4 comparison harness (`sods c4 compare`)
 - [x] actual C4 measurements for bash, bison, bzip2, coreutils, diffutils, ed,
       file, findutils, flex, gawk, grep, gzip, hello, lzip, m4, make,
-      patch, readline, sed, tar, which, xz, zlib, and sqlite (all non-equal)
+      ncurses, patch, readline, sed, tar, which, xz, zlib, and sqlite (all
+      non-equal)
 - [x] bc 1.07.1 measured against pinned Guix bc 1.08.2 (version mismatch)
 - [x] C4 phase/output fidelity: strip, docs, licences, linker cache, static outputs
 - [x] Guix-compatible derivation hash and output-path computation (`sods drv guix`)
@@ -302,11 +303,12 @@ built from source, and `guix hash -r` as the NAR oracle:
 | file 5.46 | `08xlssnfya5ljmfmci1743g6mxa37n5l1wlcjmlgb68c6banjb8z` | `0qjqq3x540yc2m17d3nmik7yx71mxc503mwl3gaymcxiryf936ms` | no |
 | coreutils 9.1 | `053vfn11vshyyp6brs833ya7ghadfjmivapc3qd1kq8sbsiqdvds` | `1pfp9jb9pras1ii85nyywxnymang8jxnk34jnr5yvysyg7rw93da` | no |
 | gawk 5.3.0 | `1p7401zk3vv04mqzj1vhbr47p9kqcdlh305rd1h7bpm61fd8rlpd` | `0k2pjaigb5p8ybwh0lkkzvmwllsww3y0j03429r8mzmyz273wxpd` | no |
-| bash 5.2.37 | `12ba28hgdlv75wkajkz1ybqxxs7nmmf56l0zni8vk4d90fyyyaph` | `045jlvj74z5rq69mg2gxgwm2hfpxyl5kwk4v07hwzskwasm1i30l` | no |
+| bash 5.2.37 | `0dvi27a8wqa1iv394v1198l3f4pgp2rnjj2acj01s3w20zxrb0l8` | `045jlvj74z5rq69mg2gxgwm2hfpxyl5kwk4v07hwzskwasm1i30l` | no |
 | bison 3.8.2 | `1jll496rknx09yby866v7b9vyrzmv949a87hs8gdv8bi76dg5j8n` | `1hp6ai6m4wb4y6q5c524cygdcv9m6cjijcqx26wb2h8g3jwpxa33` | no |
 | flex 2.6.4 | `0sa97v8v5ixz7abahz8zbjwa1137kh5hn2ysnaa3sgx8s358v4zr` | `15qsgcgi1afvfi6k1sb4p0g1xk69q4qj3659ajp0wfwj7n5rkyg1` | no |
 | m4 1.4.19 | `1j4np4b5dji2jk8m11lkraq45f0w45vin354xdpcppzni5yr3kb0` | `0lzl9dzjzac3ay962hky08wchjqqnl0znrf9f5x7r811xjs3xqzj` | no |
-| readline 8.2.13 | `1yk7q27vx2sdfy9k873nqc2y47wkc32jszgdgy3ax4r18nw3f903` | `1pirr7hn9ccqfw636dmp6ibnp6f0issli2pbzgj6awixyi86rpby` | no |
+| readline 8.2.13 | `0pd6b3rs05wbizfmdqvfvfpjr25lhzp737a8pzdba9nfwg76d6s3` | `1pirr7hn9ccqfw636dmp6ibnp6f0issli2pbzgj6awixyi86rpby` | no |
+| ncurses 6.2.20210619 | `0j5n9y9s2bjcj594j82r0dh24926djl8qbqhvys62vh0fjvwngcb` | `1f6pn5gnrf0yfcbqd8y7a94fc4y36cjk5rk0pfiy7yzch8l6wikh` | no |
 
 `bc` 1.07.1 tracks the kernel tool; the pinned Guix package is `bc` 1.08.2.
 Its comparison is therefore version-mismatched: SODS

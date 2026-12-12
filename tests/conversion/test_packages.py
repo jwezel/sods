@@ -25,6 +25,7 @@ from sods.pkgs import (
   lzip,
   m4,
   make,
+  ncurses,
   patch,
   python_attrs,
   readline,
@@ -57,6 +58,7 @@ PACKAGES: dict[str, Package] = {
   'hello': hello,
   'lzip': lzip,
   'm4': m4,
+  'ncurses': ncurses,
   'make': make,
   'patch': patch,
   'which': which,
@@ -86,6 +88,7 @@ GNU_PACKAGES = (
   'lzip',
   'm4',
   'make',
+  'ncurses',
   'patch',
   'readline',
   'sed',
@@ -114,6 +117,7 @@ GUIX_PACKAGE_PHASES = frozenset(
     'install-shared-lib',
     'install-sh-symlink',
     'move-static-lib',
+    'link-wide-libraries',
     'move-static-library',
     'patch-scripts',
     'patch-test-suite',
@@ -188,13 +192,20 @@ def test_bc_matches_the_guix_arguments() -> None:
   assert [flag.value for flag in bc.configure_flags] == ['--without-readline']
 
 
+def test_ncurses_matches_the_guix_arguments() -> None:
+  assert 'link-wide-libraries' in ncurses.effective_phases.names()
+  configure = ncurses.effective_phases.get('configure').steps[0]
+  assert isinstance(configure, Shell)
+  assert '--enable-widec' in configure.script.value
+
+
 def test_m4_matches_the_guix_arguments() -> None:
   assert 'disable-test' in m4.effective_phases.names()
 
 
 def test_bash_matches_the_guix_arguments() -> None:
   assert len(bash.sources) == 37
-  assert [package.name for package in bash.native_inputs] == ['readline']
+  assert [package.name for package in bash.native_inputs] == ['readline', 'ncurses']
   configure = bash.effective_phases.get('configure').steps[0]
   assert isinstance(configure, Shell)
   assert '--without-bash-malloc' in configure.script.value

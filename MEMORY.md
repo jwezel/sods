@@ -315,9 +315,19 @@ topic; append rather than rewrite.
   `astron.com`, not a GNU mirror; prefer `https://astron.com/pub/file/...` and
   keep `ftp.astron.com` as a fallback.
 - `readline` 8.2.13 applies the 13 Guix patches (vendored with hashes) plus
-  the link-ncurses patch.  It builds against the host ncurses with an rpath,
-  and bash now takes it as a `native_inputs` entry, so bash links the store
-  `libreadline.so` instead of the host library.
+  the link-ncurses patch.  It takes the converted `ncurses` as a native
+  input and records the store ncurses directory in its RUNPATH.  Bash takes
+  both `readline` and `ncurses` as native inputs, so `libreadline`,
+  `libhistory`, and `libncursesw` all resolve inside the store.
+- `ncurses` 6.2.20210619 is the wide-character build (`--enable-widec`,
+  `--includedir=$out/include`, `--enable-overwrite`) with Guix's
+  non-wide compatibility links (`libncurses.so` is an `INPUT (-lncursesw)`
+  linker script).  The C++ binding and Ada binding are disabled because the
+  host GCC 16 headers break the 2021 C++ binding; only the `out` output is
+  produced (Guix also has `doc`).  Its man pages arrive pre-gzipped with
+  build timestamps, so a local `reset-gzip-timestamps` phase zeroes the
+  embedded mtime before `compress-documentation`; without it the output is
+  not reproducible.  `make-dynamic-linker-cache` is skipped, matching Guix.
 - `bc` 1.07.1 is the kernel-tool version, not the pinned Guix `bc` 1.08.2.
   Its `fix-libmath_h` script calls `ed`, so the converted `ed` package is a
   native input and the plan puts its `bin` on PATH.  C4 against pinned Guix is
@@ -335,8 +345,8 @@ topic; append rather than rewrite.
   `src/sods/pkgs/patches/bash-5.2/` with their hashes checked at definition
   time.  The pgrp patch is inline and all patches apply with `-p0`.  GCC 14
   needs `-std=gnu89` and the implicit-declaration pointer-cast downgrades;
-  tests are disabled as in Guix.  The build links the host readline/ncurses
-  and installs a `bin/sh -> bash` symlink.
+  tests are disabled as in Guix.  The build links the converted readline and
+  ncurses from the store and installs a `bin/sh -> bash` symlink.
 - `gawk` 5.3.0 needs `CFLAGS=-Wno-error=incompatible-pointer-types` for the
   intentional `io.c` function-pointer cast under GCC 14.  The test suite
   passes; the charset tests skip because the host lacks fr_FR/ru_RU/ja_JP

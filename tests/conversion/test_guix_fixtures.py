@@ -33,6 +33,7 @@ PACKAGES = (
   'hello',
   'lzip',
   'm4',
+  'ncurses',
   'make',
   'patch',
   'sed',
