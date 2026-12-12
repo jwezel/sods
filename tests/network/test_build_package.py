@@ -275,6 +275,11 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
       assert (output / 'lib/libncursesw.so').exists()
       assert (output / 'lib/libncurses.so').exists()
       assert (output / 'include/curses.h').exists()
+      assert (output / 'bin/ncursesw6-config').exists()
+      doc = Path(result.outputs['doc'].path)
+      man = doc / 'share/man'
+      assert man.is_dir()
+      assert any(path.is_file() for path in man.rglob('*'))
     elif name == 'readline':
       assert (output / 'lib/libreadline.so').exists()
       assert (output / 'include/readline/readline.h').exists()

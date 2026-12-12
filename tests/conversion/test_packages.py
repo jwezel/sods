@@ -111,6 +111,7 @@ GUIX_PACKAGE_PHASES = frozenset(
     'apply-localstatedir-patch',
     'apply-make-patch',
     'apply-readline-patches',
+    'apply-rollup-patch',
     'apply-tar-patches',
     'build-shared-lib',
     'fix-egrep-and-fgrep',
@@ -122,6 +123,7 @@ GUIX_PACKAGE_PHASES = frozenset(
     'patch-scripts',
     'patch-test-suite',
     'patch-timing-sensitive-test',
+    'remove-unneeded-shebang',
     'set-shell-file-name',
     'use-absolute-name-of-gzip',
   }
@@ -193,10 +195,14 @@ def test_bc_matches_the_guix_arguments() -> None:
 
 
 def test_ncurses_matches_the_guix_arguments() -> None:
-  assert 'link-wide-libraries' in ncurses.effective_phases.names()
+  names = ncurses.effective_phases.names()
+  assert 'link-wide-libraries' in names
+  assert 'apply-rollup-patch' in names
+  assert ncurses.outputs == ('out', 'doc')
   configure = ncurses.effective_phases.get('configure').steps[0]
   assert isinstance(configure, Shell)
   assert '--enable-widec' in configure.script.value
+  assert '--mandir="$doc/share/man"' in configure.script.value
 
 
 def test_m4_matches_the_guix_arguments() -> None:

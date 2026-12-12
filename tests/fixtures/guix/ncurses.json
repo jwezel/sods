@@ -19,5 +19,5 @@
   "native_inputs": [
     "pkg-config"
   ],
-  "note": "rollup patch omitted in the host-bridge conversion"
+  "note": "rollup patch applied at build time; the doc output holds the man pages"
 }

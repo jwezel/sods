@@ -319,15 +319,21 @@ topic; append rather than rewrite.
   input and records the store ncurses directory in its RUNPATH.  Bash takes
   both `readline` and `ncurses` as native inputs, so `libreadline`,
   `libhistory`, and `libncursesw` all resolve inside the store.
-- `ncurses` 6.2.20210619 is the wide-character build (`--enable-widec`,
-  `--includedir=$out/include`, `--enable-overwrite`) with Guix's
-  non-wide compatibility links (`libncurses.so` is an `INPUT (-lncursesw)`
-  linker script).  The C++ binding and Ada binding are disabled because the
-  host GCC 16 headers break the 2021 C++ binding; only the `out` output is
-  produced (Guix also has `doc`).  Its man pages arrive pre-gzipped with
-  build timestamps, so a local `reset-gzip-timestamps` phase zeroes the
-  embedded mtime before `compress-documentation`; without it the output is
-  not reproducible.  `make-dynamic-linker-cache` is skipped, matching Guix.
+- `ncurses` 6.2.20210619 starts from the 6.2 tarball and applies Guix's
+  upstream rollup patch (`ncurses-6.2-20210619-patch.sh.bz2`, fetched from
+  `invisible-mirror.net` with the pinned hash), so `ncursesw6-config
+  --version` reports 6.2.20210619.  It is the wide-character build
+  (`--enable-widec`, `--includedir=$out/include`, `--enable-overwrite`)
+  with Guix's non-wide compatibility links (`libncurses.so` is an
+  `INPUT (-lncursesw)` linker script).  The C++ binding and Ada binding are
+  disabled because the host GCC 16 headers break the 2021 C++ binding.
+  Man pages go to the separate `doc` output via `--mandir`; the
+  `remove-unneeded-shebang` phase keeps the doc path and bootstrap shell out
+  of `ncursesw6-config`.  Its man pages arrive pre-gzipped with build
+  timestamps, so a local `reset-gzip-timestamps` phase zeroes the embedded
+  mtime before `compress-documentation`; without it the output is not
+  reproducible.  Guix also disables the test suite (ncurses has no `check`
+  target), and `make-dynamic-linker-cache` is skipped to match it.
 - `bc` 1.07.1 is the kernel-tool version, not the pinned Guix `bc` 1.08.2.
   Its `fix-libmath_h` script calls `ed`, so the converted `ed` package is a
   native input and the plan puts its `bin` on PATH.  C4 against pinned Guix is

@@ -303,19 +303,19 @@ built from source, and `guix hash -r` as the NAR oracle:
 | file 5.46 | `08xlssnfya5ljmfmci1743g6mxa37n5l1wlcjmlgb68c6banjb8z` | `0qjqq3x540yc2m17d3nmik7yx71mxc503mwl3gaymcxiryf936ms` | no |
 | coreutils 9.1 | `053vfn11vshyyp6brs833ya7ghadfjmivapc3qd1kq8sbsiqdvds` | `1pfp9jb9pras1ii85nyywxnymang8jxnk34jnr5yvysyg7rw93da` | no |
 | gawk 5.3.0 | `1p7401zk3vv04mqzj1vhbr47p9kqcdlh305rd1h7bpm61fd8rlpd` | `0k2pjaigb5p8ybwh0lkkzvmwllsww3y0j03429r8mzmyz273wxpd` | no |
-| bash 5.2.37 | `0dvi27a8wqa1iv394v1198l3f4pgp2rnjj2acj01s3w20zxrb0l8` | `045jlvj74z5rq69mg2gxgwm2hfpxyl5kwk4v07hwzskwasm1i30l` | no |
+| bash 5.2.37 | `0b6vcavdkiv8sb0f4fa9zf314mcjsp45kbff3x29qp77wfbibf78` | `045jlvj74z5rq69mg2gxgwm2hfpxyl5kwk4v07hwzskwasm1i30l` | no |
 | bison 3.8.2 | `1jll496rknx09yby866v7b9vyrzmv949a87hs8gdv8bi76dg5j8n` | `1hp6ai6m4wb4y6q5c524cygdcv9m6cjijcqx26wb2h8g3jwpxa33` | no |
 | flex 2.6.4 | `0sa97v8v5ixz7abahz8zbjwa1137kh5hn2ysnaa3sgx8s358v4zr` | `15qsgcgi1afvfi6k1sb4p0g1xk69q4qj3659ajp0wfwj7n5rkyg1` | no |
 | m4 1.4.19 | `1j4np4b5dji2jk8m11lkraq45f0w45vin354xdpcppzni5yr3kb0` | `0lzl9dzjzac3ay962hky08wchjqqnl0znrf9f5x7r811xjs3xqzj` | no |
-| readline 8.2.13 | `0pd6b3rs05wbizfmdqvfvfpjr25lhzp737a8pzdba9nfwg76d6s3` | `1pirr7hn9ccqfw636dmp6ibnp6f0issli2pbzgj6awixyi86rpby` | no |
-| ncurses 6.2.20210619 | `0j5n9y9s2bjcj594j82r0dh24926djl8qbqhvys62vh0fjvwngcb` | `1f6pn5gnrf0yfcbqd8y7a94fc4y36cjk5rk0pfiy7yzch8l6wikh` | no |
+| readline 8.2.13 | `1hyfhngbn7py3sa2jvz1lpn0ka850ii90zwffyb4i0kg08sislmh` | `1pirr7hn9ccqfw636dmp6ibnp6f0issli2pbzgj6awixyi86rpby` | no |
+| ncurses 6.2.20210619 | `0z09ssqz1i6sj2iwpbcxj7h5pl8amgdp11snkmm18jrqb435nr3k` | `1f6pn5gnrf0yfcbqd8y7a94fc4y36cjk5rk0pfiy7yzch8l6wikh` | no |
 
 `bc` 1.07.1 tracks the kernel tool; the pinned Guix package is `bc` 1.08.2.
 Its comparison is therefore version-mismatched: SODS
 `1p9frsj6gvk7vam75y0xzs3ai91grdwnxk93r9iqp8xnjkglq6di` vs Guix
 `0kl6pa86isvyvyzxxh3mcbdsj9kd6lcj1b83sixd7glzjqz0x1vf` (not equal).
 
-Named outputs are measured with `--output static`:
+Named outputs are measured with `--output static` (and `doc` for ncurses):
 
 | Package | SODS NAR | Guix NAR | Equal |
 |---|---|---|---|
@@ -323,6 +323,7 @@ Named outputs are measured with `--output static`:
 | sqlite 3.39.3 static | `1rmyycfqda5mqh9cgikcfsw2s3rw0fv6v43w9n6va4kqncas23cg` | `1rh3q8x3y1scw97n518m97i6wmsymbgwzkj38zxmn2p5daisi98v` | no |
 | xz 5.4.5 static | `0ji7c9h3fiibp63ll6zpi0mvrcv52v7bwa9a4qszryc0l8kw3vzq` | `0z8zvqfh3qcs92brw705j513wsikm1hrcyza9vsy09fma95kmpv7` | no |
 | bzip2 1.0.8 static | `1l1xxalvzhs9yybfdp0z525fl12wc0jp11gfr2vgzhhmazsw3550` | `09gnn9qy1h9zimjp4qlvnnbwdyfzvjbwwqf8n86dw4icdj0cpzzj` | no |
+| ncurses 6.2.20210619 doc | `1mb1v54c6cl67j40dmr4mxjy9v7w3lc3v8m17p25nkddqf460r0x` | `1qkgb6d9a8byljvlf416y8vfgainpbn1w96nm2h4jp8adamw0c33` | no |
 
 The phase/output gaps are now closed.  A converted package strips ELF files
 and archives, writes a dynamic linker cache, installs licence files into

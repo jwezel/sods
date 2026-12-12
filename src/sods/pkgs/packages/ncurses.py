@@ -8,11 +8,42 @@ from sods.pkgs.origin import origin
 from sods.pkgs.package import package
 from sods.pkgs.phases import Phase, Shell
 
-_configure_ncurses = Shell(Text('''./configure --prefix="$out" \
-  --with-shared --without-debug --enable-widec \
-  --without-cxx-binding --without-ada \
-  --enable-pc-files --with-pkg-config-libdir="$out/lib/pkgconfig" \
-  --includedir="$out/include" --enable-overwrite \
+_rollup_patch = origin(
+  name='ncurses-6.2-20210619-patch.sh.bz2',
+  url='https://invisible-mirror.net/archives/ncurses/6.2/'
+  'ncurses-6.2-20210619-patch.sh.bz2',
+  sha256='1b6522cvi4066bgh9lp93q8lk93zcjjssvnw1512z447xvazy2y6',
+)
+
+# Guix patches the release tarball up to 20210619 with the upstream rollup
+# script.  The script patches itself with `patch -p1 -i $0`.
+_apply_rollup_patch = Shell(
+  Text(
+    '''rollup=$(printf '%s\\n' "$SODS_SOURCES" | sed -n 's/^ncurses-6.2-20210619-patch.sh.bz2=//p')
+if [ -z "$rollup" ]; then
+  echo "ncurses needs the rollup patch" >&2
+  exit 1
+fi
+bzip2 -dc "$rollup" > "$TMPDIR/rollup-patch.sh"
+sh "$TMPDIR/rollup-patch.sh"'''
+  )
+)
+
+# Do not retain references to the doc output (or a bootstrap shell) from the
+# installed ncursesw6-config script, as in Guix.
+_remove_unneeded_shebang = Shell(Text('''sed -i \\
+  -e '1s|^#!@SHELL@$|# No shebang here, use /bin/sh!|' \\
+  -e 's|@SHELL@ $0|$0|g' \\
+  -e 's|^mandir=.*$|mandir=share/man|' \\
+  misc/ncurses-config.in'''))
+
+_configure_ncurses = Shell(Text('''./configure --prefix="$out" \\
+  --mandir="$doc/share/man" \\
+  --with-shared --without-debug --enable-widec \\
+  --without-cxx-binding --without-ada \\
+  --enable-pc-files --with-pkg-config-libdir="$out/lib/pkgconfig" \\
+  --includedir="$out/include" --enable-overwrite \\
+  cf_cv_ld_searchpath=/no-ld-searchpath \\
   LDFLAGS="-Wl,-rpath,$out/lib"'''))
 
 # Guix creates non-wide compatibility links backed by the wide libraries.
@@ -50,9 +81,16 @@ ncurses = package(
   ),
   impure_host_toolchain=True,
   build_system=gnu_build_system,
+  sources=(_rollup_patch,),
+  outputs=('out', 'doc'),
   phases=gnu_build_system.phases.replace('configure', (_configure_ncurses,))
   .skip('check')
   .skip('make-dynamic-linker-cache')
+  .after('unpack', Phase('apply-rollup-patch', (_apply_rollup_patch,)))
+  .after(
+    'apply-rollup-patch',
+    Phase('remove-unneeded-shebang', (_remove_unneeded_shebang,)),
+  )
   .after('install', Phase('link-wide-libraries', (_link_wide_libraries,)))
   .before(
     'compress-documentation',
