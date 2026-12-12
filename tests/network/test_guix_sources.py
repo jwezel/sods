@@ -20,7 +20,7 @@ from sods.store.nar import dump_path
 pytestmark = pytest.mark.network
 
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
-FLAT_PACKAGES = ('grep', 'gzip', 'hello', 'sed', 'zlib', 'sqlite')
+FLAT_PACKAGES = ('diffutils', 'grep', 'gzip', 'hello', 'sed', 'zlib', 'sqlite')
 
 
 def load(package: str) -> dict[str, Any]:

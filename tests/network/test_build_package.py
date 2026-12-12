@@ -19,7 +19,7 @@ from sods.store.store import LocalStore
 
 pytestmark = [pytest.mark.network, pytest.mark.slow]
 
-PACKAGES = ('grep', 'gzip', 'hello', 'sed', 'zlib', 'sqlite')
+PACKAGES = ('diffutils', 'grep', 'gzip', 'hello', 'sed', 'zlib', 'sqlite')
 
 
 @pytest.mark.skipif(
@@ -45,7 +45,16 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
     assert checked.built is True
     assert checked.outputs == result.outputs
 
-    if name == 'grep':
+    if name == 'diffutils':
+      run = subprocess.run(
+        [str(output / 'bin/diff'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert 'diff' in run.stdout.lower()
+    elif name == 'grep':
       run = subprocess.run(
         [str(output / 'bin/grep'), '--version'],
         capture_output=True,

@@ -16,7 +16,16 @@ import pytest
 from sods.core.hashing import Hash
 
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
-PACKAGES = ('grep', 'gzip', 'hello', 'sed', 'zlib', 'sqlite', 'python-attrs')
+PACKAGES = (
+  'diffutils',
+  'grep',
+  'gzip',
+  'hello',
+  'sed',
+  'zlib',
+  'sqlite',
+  'python-attrs',
+)
 PINNED_COMMIT = '9c91d4c7849d4436b08ac07b28ad185cbd53575c'
 
 

@@ -7,12 +7,22 @@ from typing import Any
 import pytest
 
 from sods.core.hashing import Hash
-from sods.pkgs import grep, gzip, hello, python_attrs, sed, sqlite, zlib
+from sods.pkgs import (
+  diffutils,
+  grep,
+  gzip,
+  hello,
+  python_attrs,
+  sed,
+  sqlite,
+  zlib,
+)
 from sods.pkgs.package import Package
 
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 
 PACKAGES: dict[str, Package] = {
+  'diffutils': diffutils,
   'grep': grep,
   'gzip': gzip,
   'hello': hello,
@@ -21,7 +31,7 @@ PACKAGES: dict[str, Package] = {
   'sqlite': sqlite,
   'python-attrs': python_attrs,
 }
-GNU_PACKAGES = ('grep', 'gzip', 'hello', 'sed', 'zlib', 'sqlite')
+GNU_PACKAGES = ('diffutils', 'grep', 'gzip', 'hello', 'sed', 'zlib', 'sqlite')
 PYPROJECT_PHASES = ('unpack', 'build')
 
 # Phases a converted package adds on top of Guix's %standard-phases, as its

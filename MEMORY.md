@@ -279,6 +279,14 @@ topic; append rather than rewrite.
   unpack (the old hunk still applies with fuzz 2) and `fix-egrep-and-fgrep`,
   which rewrites `exec grep` to the absolute `$out/bin/grep`.  Keeping the
   patch inline avoids file IO in the pure package module.
+- `diffutils` 3.12 is a plain GNU build whose upstream tests run and pass in
+  the sandbox.  `patch` 2.8 was considered but deferred: Guix's tests need
+  `ed`, which the host does not provide.
+- The `/tmp` tmpfs has `nr_inodes=1048576`.  Repeated network suites (the seed
+  chain plus gcc) exhaust inodes even with free bytes, and builds then fail with
+  "No space left on device".  Run long suites with `TMPDIR` on the large
+  `/home` filesystem, and clear stale `/tmp/pytest-of-*` trees (sudo is
+  available) before a full run.
 - Client calls use a short `timeout` for queries, a longer
   `operation_timeout` for path addition, verification, GC, and the full path
   listing, and `build_timeout` for builds. Malformed responses are wrapped as
