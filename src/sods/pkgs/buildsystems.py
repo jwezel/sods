@@ -113,6 +113,7 @@ COMPRESS_DOCUMENTATION_SCRIPT = Text('''compress_man() {
     compressor="gzip --best --no-name"
     extension=.gz
   fi
+  echo "compressing man pages in $directory with $compressor" >&2
   find "$directory/share/man" -type f | while IFS= read -r file; do
     case "$file" in *.gz|*.zst) continue ;; esac
     case "${file##*/}" in

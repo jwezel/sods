@@ -294,7 +294,7 @@ built from source, and `guix hash -r` as the NAR oracle:
 | xz 5.4.5 | `0p92aylj0pv8nagjmnzdcki2j5ysqr25v7wassx0i2gdilnjngfk` | `04c15c8p32vdipidq80pqjq35mp2d25jz1d6niz1x19x2a4qk8wd` | no |
 | which 2.21 | `06j72s6v3my9d5cljdyy8350ag06g93r439jpyb3wk6yw2wgdfn9` | `1kp2m6cwp966vl4wg11j9wgd3mwhvhb7hb7pdiizkkq9agij843r` | no |
 | findutils 4.10.0 | `02qdivzzl05r51h870zvxc2gsh7pfgcdbd0vd4afjsz3li348cx0` | `16sddacl5jrsq2mxqmbfi4qcacij9a2zbzaqcqpv3xa4qhsmbhqf` | no |
-| tar 1.35 | `01nbwskh0fmsl271y9cgswp3gd18vhc5gv8mcqf9lx38id6bnyra` | `18ibpjc494v4fn7z8fxc29wdi0aj8kqpsnwfi2d32k446zsy6jml` | no |
+| tar 1.35 | `0cyjpnls63mk30iabygidvhch1yd3pwrkj2df9w7c3nvls9y5vz7` | `18ibpjc494v4fn7z8fxc29wdi0aj8kqpsnwfi2d32k446zsy6jml` | no |
 | lzip 1.25 | `147l93f7b9fb91v8m5jv7hb1yv35wqrff0x3gxc198nnci44gn3h` | `0r4995fh8lsiaifr4w47hb5svcybpp402wmnw0klz960m7yj14fh` | no |
 | ed 1.21 | `0sm4605gd1bi3xvn7xhwabvyb52dnb8xyi6gv431jqdzyp0p2prd` | `1xwgcinjx6kwqy7zdw2cjbrj41rygqrjl0v40ld3kkyaqhjw86cl` | no |
 | patch 2.8 | `0h090inxmnr6k57l12q97winhm4mdfyr0hjir2fsaagpvr8qxsal` | `02hd5c0kd687h5kxrpz0pg0wh4li1sm8wg2phyd7wklz8w90zv6z` | no |
@@ -336,7 +336,10 @@ and archives, writes a dynamic linker cache, installs licence files into
 `flex`, `gawk`, `gzip`, `hello`, `lzip`, `m4`, `make`, `patch`, `readline`,
 `sed`, `tar`, `which`, `xz`, `zlib`, and `sqlite` trees now match Guix
 exactly except for their binaries, generated scripts, and the store prefix
-embedded in `.pc` and `.la` files.
+embedded in `.pc` and `.la` files.  `tar` is the first converted package to
+take the converted `zstd` as a native input, so its man page is compressed
+by the store `zstd` 1.5.7; this is a wiring demonstration, not a Guix recipe
+change (Guix's tar does not take zstd as an input).
 
 That residue is structural: SODS hosts the conversions under
 `/tmp/sods-c4-store` and links against the host toolchain, so executables keep

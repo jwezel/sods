@@ -324,11 +324,18 @@ topic; append rather than rewrite.
   1.5.6, but `guix` resolves the package name to 1.5.7, so SODS converts
   1.5.7 to keep the C4 measurement version-matched.
 - The documentation phase prefers a converted `zstd-*` directory found in
-  `SODS_INPUTS`, then falls back to host zstd, then gzip.  To use the
-  converted zstd for a package, add it to `native_inputs`.  Guix itself has
-  no zstd in the default build environment, so the long-term parity plan is
-  to drop the host-zstd fallback and let packages request zstd explicitly;
-  the fallback stays until the existing package outputs are rebuilt.
+  `SODS_INPUTS`, then falls back to host zstd, then gzip.  `tar` now declares
+  `native_inputs=(zstd,)` and its build log records
+  `compressing man pages ... with /tmp/sods-c4-store/...-zstd-1.5.7/bin/zstd`;
+  its `tar.1.zst` is byte-identical to recompressing the decompressed page
+  with that store binary.  This is a deliberate wiring demonstration: Guix's
+  tar recipe does not take zstd, so its build would use gzip there.
+  Decision: drop the host-zstd fallback for Guix parity, but do it as a
+  dedicated batch rebuild.  Removing the fallback changes the builder script
+  for every GNU package, which changes every derivation (and therefore every
+  self-referential store path and C4 hash) even where the installed man pages
+  are identical.  Until that batch is run, the fallback keeps existing outputs
+  and their recorded C4 hashes consistent with the host tool.
 - `readline` 8.2.13 applies the 13 Guix patches (vendored with hashes) plus
   the link-ncurses patch.  It takes the converted `ncurses` as a native
   input and records the store ncurses directory in its RUNPATH.  Bash takes

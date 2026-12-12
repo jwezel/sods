@@ -270,6 +270,7 @@ def test_ed_matches_the_guix_arguments() -> None:
 
 def test_tar_matches_the_guix_arguments() -> None:
   assert [flag.value for flag in tar.configure_flags] == ['--disable-acl']
+  assert [package.name for package in tar.native_inputs] == ['zstd']
   names = tar.effective_phases.names()
   assert 'apply-tar-patches' in names
   assert 'set-shell-file-name' in names

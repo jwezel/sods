@@ -6,6 +6,7 @@ from sods.core.text import Text
 from sods.pkgs.buildsystems import gnu_build_system
 from sods.pkgs.origin import origin
 from sods.pkgs.package import package
+from sods.pkgs.packages.zstd import zstd
 from sods.pkgs.phases import Phase, Shell
 
 # Guix applies both patches during unpack.  Keep them inline so the package
@@ -136,6 +137,7 @@ tar = package(
   ),
   impure_host_toolchain=True,
   build_system=gnu_build_system,
+  native_inputs=(zstd,),
   phases=gnu_build_system.phases.after(
     'unpack',
     Phase(

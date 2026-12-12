@@ -1060,7 +1060,8 @@ post-processor), `ncurses` 6.2.20210619 (wide-character libraries and
 compatibility links), `readline` 8.2.13 (13 vendored patches; bash now
 links the store readline and ncurses instead of the host libraries), and
 `zstd` 1.5.7 (three outputs, upstream tests, preferred by the documentation
-phase when declared as an input).
+phase when declared as an input).  `tar` is the first package to declare
+that input, so its man page is compressed by the converted zstd.
 
 Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 

@@ -349,6 +349,8 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
       assert (static / 'lib/libsqlite3.a').exists()
       assert not (output / 'lib/libsqlite3.a').exists()
     elif name == 'tar':
+      man = output / 'share/man/man1'
+      assert any(path.suffix == '.zst' for path in man.iterdir())
       run = subprocess.run(
         [str(output / 'bin/tar'), '--version'],
         capture_output=True,
