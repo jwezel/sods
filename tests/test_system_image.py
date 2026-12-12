@@ -480,7 +480,7 @@ def test_qemu_boots_a_source_built_c_init(tmp_path: Path) -> None:
   config = tmp_path / 'config'
   (config / 'etc/sods').mkdir(parents=True)
   (config / 'etc/sods/services').write_text(
-    '1|greet|0|echo SODS_C_SERVICE\n', encoding='utf-8'
+    '1|greet|1|echo SODS_C_SERVICE\n', encoding='utf-8'
   )
   result = build_image(
     output=tmp_path / 'image',
@@ -522,5 +522,5 @@ def test_qemu_boots_a_source_built_c_init(tmp_path: Path) -> None:
   text = serial.decode('utf-8', 'replace')
   assert 'SODS_BOOT_OK' in text, text[-2000:]
   assert 'SODS_C_INIT' in text, text[-2000:]
-  assert 'SODS_C_SERVICE' in text, text[-2000:]
+  assert text.count('SODS_C_SERVICE') >= 2, text[-2000:]
   assert 'SODS_C_SERVICES_DONE' in text, text[-2000:]

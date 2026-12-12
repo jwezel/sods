@@ -18,6 +18,15 @@ static long syscall1(long number, long a) {
   return result;
 }
 
+static long syscall2(long number, long a, long b) {
+  long result;
+  __asm__ volatile("syscall"
+                   : "=a"(result)
+                   : "a"(number), "D"(a), "S"(b)
+                   : "rcx", "r11", "memory");
+  return result;
+}
+
 static long syscall3(long number, long a, long b, long c) {
   long result;
   __asm__ volatile("syscall"
@@ -61,6 +70,16 @@ static long sys_wait4(long pid) { return syscall4(61, pid, 0, 0, 0); }
 
 static long sys_pause(void) { return syscall1(34, 0); }
 
+struct timespec {
+  long seconds;
+  long nanoseconds;
+};
+
+static void sleep_one(void) {
+  struct timespec delay = {1, 0};
+  syscall2(35, (long)&delay, 0);
+}
+
 static void sys_exit(long status) {
   __asm__ volatile("syscall" : : "a"(60L), "D"(status) : "rcx", "r11", "memory");
   for (;;) sys_pause();
@@ -93,18 +112,34 @@ static void run_services(void) {
     start = index + 1;
     if (line[0] != '1') continue;
     char *command = 0;
+    char *restart = 0;
     int bars = 0;
     for (char *cursor = line; *cursor != 0; cursor++) {
       if (*cursor != '|') continue;
       *cursor = 0;
       bars++;
-      if (bars == 2) command = cursor + 1;
+      if (bars == 2) restart = cursor + 1;
       if (bars == 3) {
         command = cursor + 1;
         break;
       }
     }
-    if (bars >= 2 && command != 0 && command[0] != 0) run_command(command);
+    if (bars == 2) {
+      command = restart;
+      restart = 0;
+    }
+    if (bars < 2 || command == 0 || command[0] == 0) continue;
+    if (restart != 0 && restart[0] == '1') {
+      long supervisor = sys_fork();
+      if (supervisor == 0) {
+        for (;;) {
+          run_command(command);
+          sleep_one();
+        }
+      }
+    } else {
+      run_command(command);
+    }
   }
 }
 

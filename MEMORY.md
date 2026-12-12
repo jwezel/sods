@@ -341,7 +341,9 @@ topic; append rather than rewrite.
   source-built gcc-12 with `-nostdlib -static -fno-pie -no-pie`.  It aligns
   the stack before entering C, prints `SODS_BOOT_OK`/`SODS_C_INIT`, reads
   `/etc/sods/services`, forks `/bin/sh -c` for each enabled command, and prints
-  `SODS_C_SERVICES_DONE`.  Restart policy remains in the shell init.
+  `SODS_C_SERVICES_DONE`.  A `restart=1` service gets a supervisor child that
+  loops the command with a one-second `nanosleep`; the QEMU test sees repeated
+  output.
 - The generated GRUB `sods.iso` boots under QEMU (`-cdrom ... -boot d`) and
   reaches `SODS_BOOT_OK` with the source-built 6.6.30 kernel.  The test is
   gated on `grub-mkrescue` and `qemu-system-x86_64`.

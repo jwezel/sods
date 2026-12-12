@@ -264,7 +264,8 @@ and daemon milestones are implemented.
   `--os CONFIG.py` builds the config and merges it in one step.  `--init
   FILE` replaces the shell init with a supplied binary; the freestanding C
   init in `src/sods/init.c`, compiled by the source-built gcc-12, reads
-  `/etc/sods/services` and runs commands through `/bin/sh -c` under QEMU.
+  `/etc/sods/services`, runs commands through `/bin/sh -c`, and restarts
+  services marked `restart=1` under QEMU.
   Services
   may request restart, and the parent reaps them continuously.  Dependencies
   are written in topological order at config-build time.
