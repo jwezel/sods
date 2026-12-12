@@ -1,0 +1,18 @@
+{
+  "guix_commit": "kernel-tool",
+  "package": "bc",
+  "name": "bc",
+  "version": "1.07.1",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/bc/bc-1.07.1.tar.gz",
+    "fetch_url": "https://ftp.gnu.org/gnu/bc/bc-1.07.1.tar.gz",
+    "sha256_base32": "0amh9ik44jfg66csyvf4zz1l878c4755kjndq9j0270akflgrbb2",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out"],
+  "inputs": [],
+  "native_inputs": ["ed"],
+  "note": "tracks the kernel tool bc 1.07.1; pinned Guix bc is 1.08.2"
+}

@@ -22,6 +22,7 @@ pytestmark = pytest.mark.network
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 FLAT_PACKAGES = (
   'bash',
+  'bc',
   'bison',
   'bzip2',
   'coreutils',

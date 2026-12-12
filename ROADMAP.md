@@ -82,7 +82,7 @@ only needed for end-to-end runs. `add_text_to_store` trusts explicit references;
 - [ ] `tools/convert.py` and the C1 checker (moved to M4)
 - [ ] pinned copy of Guix's `gnu-build-system.scm` phase list (M4)
 
-**Exit met:** the twenty-four packages pass C0 without building anything; the same
+**Exit met:** the twenty-five packages pass C0 without building anything; the same
 derivation built by two code paths has one hash and one set of paths; the hash
 is independent of the store directory; input derivation paths are replaced by
 hashes.
@@ -128,16 +128,16 @@ input-only root are M6.
 - [x] `tools/convert.py`: Guix fixture → Python skeleton
 - [x] phase-name/flag C1 contract against the pinned Guix `%standard-phases`
       list (ordered subset; full parity deferred)
-- [x] `bash`, `bison`, `bzip2`, `coreutils`, `diffutils`, `ed`, `file`,
-      `findutils`, `flex`, `gawk`, `grep`, `gzip`, `hello`, `lzip`, `m4`,
-      `make`, `patch`, `sed`, `tar`, `which`, `xz`, `zlib`, `sqlite` pass
-      C0–C3s
+- [x] `bash`, `bc`, `bison`, `bzip2`, `coreutils`, `diffutils`, `ed`,
+      `file`, `findutils`, `flex`, `gawk`, `grep`, `gzip`, `hello`,
+      `lzip`, `m4`, `make`, `patch`, `sed`, `tar`, `which`, `xz`, `zlib`,
+      `sqlite` pass C0–C3s
 - [ ] `python-attrs` C3s (needs a host Python with pip/build backends; C0/C1
       pass)
 - [x] `sods verify <package>` (build, rebuild, and report C3s)
 - [x] `sods build hello`
 
-**Exit met for the host-toolchain packages:** the twenty-three C-level
+**Exit met for the host-toolchain packages:** the twenty-four C-level
 packages build,
 run, and `--check`; the purity gate and hash-seed sweep pass.  Full package
 manager UX moves to M5.
@@ -207,6 +207,7 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] actual C4 measurements for bash, bison, bzip2, coreutils, diffutils, ed,
       file, findutils, flex, gawk, grep, gzip, hello, lzip, m4, make, patch,
       sed, tar, which, xz, zlib, and sqlite (all non-equal)
+- [x] bc 1.07.1 measured against pinned Guix bc 1.08.2 (version mismatch)
 - [x] C4 phase/output fidelity: strip, docs, licences, linker cache, static outputs
 - [x] Guix-compatible derivation hash and output-path computation (`sods drv guix`)
 - [x] byte-exact ATerm emission and round-trip (`sods drv guix --emit`)
@@ -306,6 +307,11 @@ built from source, and `guix hash -r` as the NAR oracle:
 | flex 2.6.4 | `0sa97v8v5ixz7abahz8zbjwa1137kh5hn2ysnaa3sgx8s358v4zr` | `15qsgcgi1afvfi6k1sb4p0g1xk69q4qj3659ajp0wfwj7n5rkyg1` | no |
 | m4 1.4.19 | `1j4np4b5dji2jk8m11lkraq45f0w45vin354xdpcppzni5yr3kb0` | `0lzl9dzjzac3ay962hky08wchjqqnl0znrf9f5x7r811xjs3xqzj` | no |
 
+`bc` 1.07.1 tracks the kernel tool; the pinned Guix package is `bc` 1.08.2.
+Its comparison is therefore version-mismatched: SODS
+`1p9frsj6gvk7vam75y0xzs3ai91grdwnxk93r9iqp8xnjkglq6di` vs Guix
+`0kl6pa86isvyvyzxxh3mcbdsj9kd6lcj1b83sixd7glzjqz0x1vf` (not equal).
+
 Named outputs are measured with `--output static`:
 
 | Package | SODS NAR | Guix NAR | Equal |
@@ -319,11 +325,11 @@ The phase/output gaps are now closed.  A converted package strips ELF files
 and archives, writes a dynamic linker cache, installs licence files into
 `share/doc`, compresses Info pages with gzip and man pages with zstd, removes
 `share/info/dir`, and splits a declared `static` output.  `diffutils`, `grep`,
-`bash`, `bison`, `bzip2`, `coreutils`, `ed`, `file`, `findutils`, `flex`,
-`gawk`, `gzip`, `hello`, `lzip`, `m4`, `make`, `patch`, `sed`, `tar`,
-`which`, `xz`, `zlib`, and `sqlite` trees now match Guix exactly except for
-their binaries, generated scripts, and the store prefix embedded in `.pc`
-and `.la` files.
+`bash`, `bc`, `bison`, `bzip2`, `coreutils`, `ed`, `file`, `findutils`,
+`flex`, `gawk`, `gzip`, `hello`, `lzip`, `m4`, `make`, `patch`, `sed`,
+`tar`, `which`, `xz`, `zlib`, and `sqlite` trees now match Guix exactly
+except for their binaries, generated scripts, and the store prefix embedded
+in `.pc` and `.la` files.
 
 That residue is structural: SODS hosts the conversions under
 `/tmp/sods-c4-store` and links against the host toolchain, so executables keep

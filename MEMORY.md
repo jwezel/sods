@@ -314,6 +314,10 @@ topic; append rather than rewrite.
 - `file` 5.46 is a plain GNU build with upstream tests.  Its source is on
   `astron.com`, not a GNU mirror; prefer `https://astron.com/pub/file/...` and
   keep `ftp.astron.com` as a fallback.
+- `bc` 1.07.1 is the kernel-tool version, not the pinned Guix `bc` 1.08.2.
+  Its `fix-libmath_h` script calls `ed`, so the converted `ed` package is a
+  native input and the plan puts its `bin` on PATH.  C4 against pinned Guix is
+  therefore a version-mismatched measurement.
 - `m4` 1.4.19 needs `-std=gnu17` on GCC 16: the compiler defaults to C23, and
   gnulib's `[[nodiscard]]` placement in `gl_oset.h` is rejected.  Guix's test 5
   is disabled via `sed 's/4 5 6/4 6/'`; the rest of the suite passes.

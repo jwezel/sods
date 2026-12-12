@@ -22,6 +22,7 @@ pytestmark = [pytest.mark.network, pytest.mark.slow]
 
 PACKAGES = (
   'bash',
+  'bc',
   'bison',
   'bzip2',
   'coreutils',

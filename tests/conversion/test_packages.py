@@ -9,6 +9,7 @@ import pytest
 from sods.core.hashing import Hash
 from sods.pkgs import (
   bash,
+  bc,
   bison,
   bzip2,
   coreutils,
@@ -39,6 +40,7 @@ FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 
 PACKAGES: dict[str, Package] = {
   'bash': bash,
+  'bc': bc,
   'bison': bison,
   'bzip2': bzip2,
   'coreutils': coreutils,
@@ -65,6 +67,7 @@ PACKAGES: dict[str, Package] = {
 }
 GNU_PACKAGES = (
   'bash',
+  'bc',
   'bison',
   'bzip2',
   'coreutils',
@@ -168,6 +171,11 @@ def test_make_matches_the_guix_arguments() -> None:
 def test_patch_matches_the_guix_arguments() -> None:
   assert [package.name for package in patch.native_inputs] == ['ed']
   assert patch.configure_flags == ()
+
+
+def test_bc_matches_the_guix_arguments() -> None:
+  assert [package.name for package in bc.native_inputs] == ['ed']
+  assert [flag.value for flag in bc.configure_flags] == ['--without-readline']
 
 
 def test_m4_matches_the_guix_arguments() -> None:

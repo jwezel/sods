@@ -16,6 +16,7 @@ from sods.pkgs.origin import Origin, origin
 from sods.pkgs.package import Package, call_package, package, package_scope
 from sods.pkgs.packages.gzip import gzip
 from sods.pkgs.packages.bash import bash
+from sods.pkgs.packages.bc import bc
 from sods.pkgs.packages.bison import bison
 from sods.pkgs.packages.bzip2 import bzip2
 from sods.pkgs.packages.coreutils import coreutils
@@ -43,6 +44,7 @@ from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
 PACKAGES: Map[str, Package] = Map(
   [
     ('bash', bash),
+    ('bc', bc),
     ('bison', bison),
     ('bzip2', bzip2),
     ('coreutils', coreutils),
@@ -91,6 +93,7 @@ __all__ = [
   'Step',
   'call_package',
   'bash',
+  'bc',
   'bison',
   'bzip2',
   'cargo_build_system',
