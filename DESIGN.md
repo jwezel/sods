@@ -993,9 +993,12 @@ ELF/ar stripping, a dynamic linker cache, licence installation under
 `xz`, `zlib`, and `sqlite` trees match Guix except for their binaries,
 generated scripts, and the store prefix recorded in `.pc` and `.la` files.
 
-The starter set (`bzip2`, `coreutils`, `diffutils`, `ed`, `file`,
-`findutils`, `gawk`, `grep`, `gzip`, `hello`, `lzip`, `make`, `patch`, `sed`,
-`tar`, `which`, `xz`, `zlib`, `sqlite`) was measured against the
+Named outputs were also measured: the `static` outputs of `zlib`,
+`sqlite`, `xz`, and `bzip2` all differ for the same prefix/toolchain reasons
+after using `--output static`.  The starter set (`bzip2`, `coreutils`,
+`diffutils`, `ed`, `file`, `findutils`, `gawk`, `grep`, `gzip`, `hello`,
+`lzip`, `make`, `patch`, `sed`, `tar`, `which`, `xz`, `zlib`, `sqlite`) was
+measured against the
 pinned commit; none are equal.  The
 remaining differences come from the host toolchain and the `/tmp/sods-c4-store`
 root: executables keep the host interpreter and build id, and path-recording

@@ -295,6 +295,15 @@ built from source, and `guix hash -r` as the NAR oracle:
 | coreutils 9.1 | `053vfn11vshyyp6brs833ya7ghadfjmivapc3qd1kq8sbsiqdvds` | `1pfp9jb9pras1ii85nyywxnymang8jxnk34jnr5yvysyg7rw93da` | no |
 | gawk 5.3.0 | `1p7401zk3vv04mqzj1vhbr47p9kqcdlh305rd1h7bpm61fd8rlpd` | `0k2pjaigb5p8ybwh0lkkzvmwllsww3y0j03429r8mzmyz273wxpd` | no |
 
+Named outputs are measured with `--output static`:
+
+| Package | SODS NAR | Guix NAR | Equal |
+|---|---|---|---|
+| zlib 1.3.1 static | `1gka4jvqjd92qxg2fxccf223f7vkiw8lkgnimx0gi6d12h5j5y3n` | `0iz6h5njmh5q45ahlc1fzw508y08miyf80b5in76w6mapq2g9imk` | no |
+| sqlite 3.39.3 static | `1rmyycfqda5mqh9cgikcfsw2s3rw0fv6v43w9n6va4kqncas23cg` | `1rh3q8x3y1scw97n518m97i6wmsymbgwzkj38zxmn2p5daisi98v` | no |
+| xz 5.4.5 static | `0ji7c9h3fiibp63ll6zpi0mvrcv52v7bwa9a4qszryc0l8kw3vzq` | `0z8zvqfh3qcs92brw705j513wsikm1hrcyza9vsy09fma95kmpv7` | no |
+| bzip2 1.0.8 static | `1l1xxalvzhs9yybfdp0z525fl12wc0jp11gfr2vgzhhmazsw3550` | `09gnn9qy1h9zimjp4qlvnnbwdyfzvjbwwqf8n86dw4icdj0cpzzj` | no |
+
 The phase/output gaps are now closed.  A converted package strips ELF files
 and archives, writes a dynamic linker cache, installs licence files into
 `share/doc`, compresses Info pages with gzip and man pages with zstd, removes
