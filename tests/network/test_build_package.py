@@ -21,10 +21,13 @@ pytestmark = [pytest.mark.network, pytest.mark.slow]
 
 PACKAGES = (
   'diffutils',
+  'ed',
   'findutils',
   'grep',
   'gzip',
   'hello',
+  'lzip',
+  'patch',
   'sed',
   'which',
   'xz',
@@ -66,6 +69,24 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
       )
       assert run.returncode == 0
       assert 'diff' in run.stdout.lower()
+    elif name == 'ed':
+      run = subprocess.run(
+        [str(output / 'bin/ed'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert 'ed' in run.stdout.lower()
+      target = tmp_path / 'edit.txt'
+      target.write_text('hello\n', encoding='utf-8')
+      subprocess.run(
+        [str(output / 'bin/ed'), '-s', str(target)],
+        input='1s/hello/goodbye/\nw\nq\n',
+        text=True,
+        check=True,
+      )
+      assert target.read_text() == 'goodbye\n'
     elif name == 'findutils':
       run = subprocess.run(
         [str(output / 'bin/find'), '--version'],
@@ -110,6 +131,50 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
       assert run.returncode == 0
       assert 'gzip' in run.stdout.lower()
       assert (output / 'bin/gunzip').exists()
+    elif name == 'lzip':
+      run = subprocess.run(
+        [str(output / 'bin/lzip'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert 'lzip' in run.stdout.lower()
+      compressed = subprocess.run(
+        [str(output / 'bin/lzip'), '-c'],
+        input=b'lzip payload\n',
+        capture_output=True,
+        check=True,
+      )
+      restored = subprocess.run(
+        [str(output / 'bin/lzip'), '-d', '-c'],
+        input=compressed.stdout,
+        capture_output=True,
+        check=True,
+      )
+      assert restored.stdout == b'lzip payload\n'
+    elif name == 'patch':
+      run = subprocess.run(
+        [str(output / 'bin/patch'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert 'patch' in run.stdout.lower()
+      target = tmp_path / 'file.txt'
+      target.write_text('hello\n', encoding='utf-8')
+      change = tmp_path / 'change.diff'
+      change.write_text(
+        '--- a/file.txt\n' '+++ b/file.txt\n' '@@ -1 +1 @@\n' '-hello\n' '+goodbye\n',
+        encoding='utf-8',
+      )
+      subprocess.run(
+        [str(output / 'bin/patch'), '-p1', '-i', str(change)],
+        cwd=tmp_path,
+        check=True,
+      )
+      assert target.read_text() == 'goodbye\n'
     elif name == 'sed':
       run = subprocess.run(
         [str(output / 'bin/sed'), '--version'],

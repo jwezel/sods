@@ -1,0 +1,17 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "patch",
+  "name": "patch",
+  "version": "2.8",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/patch/patch-2.8.tar.xz",
+    "fetch_url": "https://ftp.gnu.org/gnu/patch/patch-2.8.tar.xz",
+    "sha256_base32": "1qssgwgy3mfahkpgg99a35gl38vamlqb15m3c2zzrd62xrlywz7q",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out"],
+  "inputs": [],
+  "native_inputs": ["ed"]
+}

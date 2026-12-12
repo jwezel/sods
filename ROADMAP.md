@@ -74,14 +74,14 @@ only needed for end-to-end runs. `add_text_to_store` trusts explicit references;
 - [x] context coverage check: every `Text` reference appears in the inputs
 - [x] `sods drv show / path / hash`
 - [x] `tools/guix_snapshot.py`: pinned Codeberg fetch → `.scm` snapshots
-- [x] C0 source fixtures for `diffutils`, `findutils`, `grep`, `gzip`,
-      `hello`, `sed`, `tar`, `which`, `xz`, `zlib`, `sqlite`,
-      `python-attrs`
+- [x] C0 source fixtures for `diffutils`, `ed`, `findutils`, `grep`,
+      `gzip`, `hello`, `lzip`, `patch`, `sed`, `tar`, `which`, `xz`,
+      `zlib`, `sqlite`, `python-attrs`
 - [x] C0 network tests against the real upstream sources
 - [ ] `tools/convert.py` and the C1 checker (moved to M4)
 - [ ] pinned copy of Guix's `gnu-build-system.scm` phase list (M4)
 
-**Exit met:** the twelve packages pass C0 without building anything; the same
+**Exit met:** the fifteen packages pass C0 without building anything; the same
 derivation built by two code paths has one hash and one set of paths; the hash
 is independent of the store directory; input derivation paths are replaced by
 hashes.
@@ -127,14 +127,14 @@ input-only root are M6.
 - [x] `tools/convert.py`: Guix fixture → Python skeleton
 - [x] phase-name/flag C1 contract against the pinned Guix `%standard-phases`
       list (ordered subset; full parity deferred)
-- [x] `diffutils`, `findutils`, `grep`, `gzip`, `hello`, `sed`, `tar`,
-      `which`, `xz`, `zlib`, `sqlite` pass C0–C3s
+- [x] `diffutils`, `ed`, `findutils`, `grep`, `gzip`, `hello`, `lzip`,
+      `patch`, `sed`, `tar`, `which`, `xz`, `zlib`, `sqlite` pass C0–C3s
 - [ ] `python-attrs` C3s (needs a host Python with pip/build backends; C0/C1
       pass)
 - [ ] `sods verify <package>` (deferred)
 - [x] `sods build hello`
 
-**Exit met for the host-toolchain packages:** the eleven C-level packages
+**Exit met for the host-toolchain packages:** the fourteen C-level packages
 build,
 run, and `--check`; the purity gate and hash-seed sweep pass.  Full package
 manager UX and `sods verify` move to M5.
@@ -201,8 +201,8 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] source-built bison for the kernel (with gnulib compatibility defines)
 - [x] QEMU boot verification (source kernel prints `SODS_BOOT_OK`)
 - [x] C4 comparison harness (`sods c4 compare`)
-- [x] actual C4 measurements for diffutils, findutils, grep, gzip, hello,
-      sed, tar, which, xz, zlib, and sqlite (all non-equal)
+- [x] actual C4 measurements for diffutils, ed, findutils, grep, gzip, hello,
+      lzip, patch, sed, tar, which, xz, zlib, and sqlite (all non-equal)
 - [x] C4 phase/output fidelity: strip, docs, licences, linker cache, static outputs
 - [x] Guix-compatible derivation hash and output-path computation (`sods drv guix`)
 - [x] byte-exact ATerm emission and round-trip (`sods drv guix --emit`)
@@ -279,14 +279,18 @@ built from source, and `guix hash -r` as the NAR oracle:
 | which 2.21 | `06j72s6v3my9d5cljdyy8350ag06g93r439jpyb3wk6yw2wgdfn9` | `1kp2m6cwp966vl4wg11j9wgd3mwhvhb7hb7pdiizkkq9agij843r` | no |
 | findutils 4.10.0 | `02qdivzzl05r51h870zvxc2gsh7pfgcdbd0vd4afjsz3li348cx0` | `16sddacl5jrsq2mxqmbfi4qcacij9a2zbzaqcqpv3xa4qhsmbhqf` | no |
 | tar 1.35 | `01nbwskh0fmsl271y9cgswp3gd18vhc5gv8mcqf9lx38id6bnyra` | `18ibpjc494v4fn7z8fxc29wdi0aj8kqpsnwfi2d32k446zsy6jml` | no |
+| lzip 1.25 | `147l93f7b9fb91v8m5jv7hb1yv35wqrff0x3gxc198nnci44gn3h` | `0r4995fh8lsiaifr4w47hb5svcybpp402wmnw0klz960m7yj14fh` | no |
+| ed 1.21 | `0sm4605gd1bi3xvn7xhwabvyb52dnb8xyi6gv431jqdzyp0p2prd` | `1xwgcinjx6kwqy7zdw2cjbrj41rygqrjl0v40ld3kkyaqhjw86cl` | no |
+| patch 2.8 | `0h090inxmnr6k57l12q97winhm4mdfyr0hjir2fsaagpvr8qxsal` | `02hd5c0kd687h5kxrpz0pg0wh4li1sm8wg2phyd7wklz8w90zv6z` | no |
 
 The phase/output gaps are now closed.  A converted package strips ELF files
 and archives, writes a dynamic linker cache, installs licence files into
 `share/doc`, compresses Info pages with gzip and man pages with zstd, removes
 `share/info/dir`, and splits a declared `static` output.  `diffutils`, `grep`,
-`findutils`, `gzip`, `hello`, `sed`, `tar`, `which`, `xz`, `zlib`, and
-`sqlite` trees now match Guix exactly except for their binaries, generated
-scripts, and the store prefix embedded in `.pc` and `.la` files.
+`ed`, `findutils`, `gzip`, `hello`, `lzip`, `patch`, `sed`, `tar`, `which`,
+`xz`, `zlib`, and `sqlite` trees now match Guix exactly except for their
+binaries, generated scripts, and the store prefix embedded in `.pc` and
+`.la` files.
 
 That residue is structural: SODS hosts the conversions under
 `/tmp/sods-c4-store` and links against the host toolchain, so executables keep

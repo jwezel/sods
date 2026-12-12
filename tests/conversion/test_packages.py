@@ -9,10 +9,13 @@ import pytest
 from sods.core.hashing import Hash
 from sods.pkgs import (
   diffutils,
+  ed,
   findutils,
   grep,
   gzip,
   hello,
+  lzip,
+  patch,
   python_attrs,
   sed,
   sqlite,
@@ -27,10 +30,13 @@ FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 
 PACKAGES: dict[str, Package] = {
   'diffutils': diffutils,
+  'ed': ed,
   'findutils': findutils,
   'grep': grep,
   'gzip': gzip,
   'hello': hello,
+  'lzip': lzip,
+  'patch': patch,
   'which': which,
   'xz': xz,
   'zlib': zlib,
@@ -41,10 +47,13 @@ PACKAGES: dict[str, Package] = {
 }
 GNU_PACKAGES = (
   'diffutils',
+  'ed',
   'findutils',
   'grep',
   'gzip',
   'hello',
+  'lzip',
+  'patch',
   'sed',
   'which',
   'xz',
@@ -63,6 +72,7 @@ GUIX_PACKAGE_PHASES = frozenset(
     'fix-egrep-and-fgrep',
     'move-static-lib',
     'move-static-library',
+    'patch-test-suite',
     'patch-timing-sensitive-test',
     'set-shell-file-name',
     'use-absolute-name-of-gzip',
@@ -113,6 +123,17 @@ def test_gzip_matches_the_guix_arguments() -> None:
   assert names.index('use-absolute-name-of-gzip') > names.index('unpack')
   assert names.index('use-absolute-name-of-gzip') < names.index('configure')
   assert gzip.effective_phases.get('check').steps == ()
+
+
+def test_patch_matches_the_guix_arguments() -> None:
+  assert [package.name for package in patch.native_inputs] == ['ed']
+  assert patch.configure_flags == ()
+
+
+def test_ed_matches_the_guix_arguments() -> None:
+  assert [package.name for package in ed.native_inputs] == ['lzip']
+  assert [flag.value for flag in ed.configure_flags] == ['CC=gcc']
+  assert 'patch-test-suite' in ed.effective_phases.names()
 
 
 def test_tar_matches_the_guix_arguments() -> None:

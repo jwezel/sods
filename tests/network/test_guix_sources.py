@@ -22,10 +22,13 @@ pytestmark = pytest.mark.network
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 FLAT_PACKAGES = (
   'diffutils',
+  'ed',
   'findutils',
   'grep',
   'gzip',
   'hello',
+  'lzip',
+  'patch',
   'sed',
   'which',
   'xz',

@@ -10,7 +10,10 @@ UNPACK_SCRIPT = Text('''if [ "${SODS_SOURCE_KIND:-tarball}" = directory ]; then
   cp -a "$src/." .
   chmod -R u+w .
 else
-  tar xf "$src" --strip-components=1
+  case "$src" in
+    *.tar.lz) lzip -dc "$src" | tar xf - --strip-components=1 ;;
+    *) tar xf "$src" --strip-components=1 ;;
+  esac
 fi''')
 
 CONFIGURE_SCRIPT = Text('''set --

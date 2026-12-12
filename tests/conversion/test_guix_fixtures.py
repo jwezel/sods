@@ -18,10 +18,13 @@ from sods.core.hashing import Hash
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 PACKAGES = (
   'diffutils',
+  'ed',
   'findutils',
   'grep',
   'gzip',
   'hello',
+  'lzip',
+  'patch',
   'sed',
   'which',
   'xz',

@@ -16,9 +16,12 @@ from sods.pkgs.origin import Origin, origin
 from sods.pkgs.package import Package, call_package, package, package_scope
 from sods.pkgs.packages.gzip import gzip
 from sods.pkgs.packages.diffutils import diffutils
+from sods.pkgs.packages.ed import ed
 from sods.pkgs.packages.findutils import findutils
 from sods.pkgs.packages.grep import grep
 from sods.pkgs.packages.hello import hello
+from sods.pkgs.packages.lzip import lzip
+from sods.pkgs.packages.patch import patch
 from sods.pkgs.packages.python_attrs import python_attrs
 from sods.pkgs.packages.sed import sed
 from sods.pkgs.packages.sqlite import sqlite
@@ -31,10 +34,13 @@ from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
 PACKAGES: Map[str, Package] = Map(
   [
     ('diffutils', diffutils),
+    ('ed', ed),
     ('findutils', findutils),
     ('grep', grep),
     ('gzip', gzip),
+    ('lzip', lzip),
     ('hello', hello),
+    ('patch', patch),
     ('python-attrs', python_attrs),
     ('sed', sed),
     ('sqlite', sqlite),
@@ -70,16 +76,19 @@ __all__ = [
   'cmake_build_system',
   'copy_build_system',
   'diffutils',
+  'ed',
   'findutils',
   'gnu_build_system',
   'grep',
   'gzip',
   'haskell_build_system',
+  'lzip',
   'hello',
   'origin',
   'package',
   'package_by_name',
   'package_scope',
+  'patch',
   'pyproject_build_system',
   'python_attrs',
   'sed',

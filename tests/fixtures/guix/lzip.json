@@ -1,0 +1,17 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "lzip",
+  "name": "lzip",
+  "version": "1.25",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://savannah/lzip/lzip-1.25.tar.gz",
+    "fetch_url": "https://download.savannah.gnu.org/releases/lzip/lzip-1.25.tar.gz",
+    "sha256_base32": "0vx5y39y6ipks1lcc203mrxx7x9xf04nx1dxyl9m2gxqixnqlh89",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out"],
+  "inputs": [],
+  "native_inputs": []
+}

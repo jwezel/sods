@@ -1,0 +1,17 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "ed",
+  "name": "ed",
+  "version": "1.21",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/ed/ed-1.21.tar.lz",
+    "fetch_url": "https://ftp.gnu.org/gnu/ed/ed-1.21.tar.lz",
+    "sha256_base32": "0xddpcdsdhf1cx7izk9l5dmf8vakjx5ncm1cy1f3libxfac4kqk0",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out"],
+  "inputs": [],
+  "native_inputs": ["lzip"]
+}
