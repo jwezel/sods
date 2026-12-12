@@ -15,17 +15,21 @@ from sods.pkgs.errors import PackageError
 from sods.pkgs.origin import Origin, origin
 from sods.pkgs.package import Package, call_package, package, package_scope
 from sods.pkgs.packages.gzip import gzip
+from sods.pkgs.packages.grep import grep
 from sods.pkgs.packages.hello import hello
 from sods.pkgs.packages.python_attrs import python_attrs
+from sods.pkgs.packages.sed import sed
 from sods.pkgs.packages.sqlite import sqlite
 from sods.pkgs.packages.zlib import zlib
 from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
 
 PACKAGES: Map[str, Package] = Map(
   [
+    ('grep', grep),
     ('gzip', gzip),
     ('hello', hello),
     ('python-attrs', python_attrs),
+    ('sed', sed),
     ('sqlite', sqlite),
     ('zlib', zlib),
   ]
@@ -56,6 +60,7 @@ __all__ = [
   'cmake_build_system',
   'copy_build_system',
   'gnu_build_system',
+  'grep',
   'gzip',
   'haskell_build_system',
   'hello',
@@ -65,6 +70,7 @@ __all__ = [
   'package_scope',
   'pyproject_build_system',
   'python_attrs',
+  'sed',
   'sqlite',
   'trivial_build_system',
   'zlib',

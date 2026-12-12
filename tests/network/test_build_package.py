@@ -19,7 +19,7 @@ from sods.store.store import LocalStore
 
 pytestmark = [pytest.mark.network, pytest.mark.slow]
 
-PACKAGES = ('gzip', 'hello', 'zlib', 'sqlite')
+PACKAGES = ('grep', 'gzip', 'hello', 'sed', 'zlib', 'sqlite')
 
 
 @pytest.mark.skipif(
@@ -45,7 +45,24 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
     assert checked.built is True
     assert checked.outputs == result.outputs
 
-    if name == 'gzip':
+    if name == 'grep':
+      run = subprocess.run(
+        [str(output / 'bin/grep'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert 'grep' in run.stdout.lower()
+      matched = subprocess.run(
+        [str(output / 'bin/grep'), '-E', 'h.llo'],
+        input='hello world\n',
+        capture_output=True,
+        text=True,
+        check=True,
+      )
+      assert matched.stdout == 'hello world\n'
+    elif name == 'gzip':
       run = subprocess.run(
         [str(output / 'bin/gzip'), '--version'],
         capture_output=True,
@@ -55,6 +72,23 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
       assert run.returncode == 0
       assert 'gzip' in run.stdout.lower()
       assert (output / 'bin/gunzip').exists()
+    elif name == 'sed':
+      run = subprocess.run(
+        [str(output / 'bin/sed'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert 'sed' in run.stdout.lower()
+      edited = subprocess.run(
+        [str(output / 'bin/sed'), 's/hello/goodbye/'],
+        input='hello world\n',
+        capture_output=True,
+        text=True,
+        check=True,
+      )
+      assert edited.stdout == 'goodbye world\n'
     elif name == 'hello':
       run = subprocess.run(
         [str(output / 'bin/hello'), '--version'],

@@ -1,0 +1,17 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "sed",
+  "name": "sed",
+  "version": "4.9",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/sed/sed-4.9.tar.gz",
+    "fetch_url": "https://ftp.gnu.org/gnu/sed/sed-4.9.tar.gz",
+    "sha256_base32": "0bi808vfkg3szmpy9g5wc7jnn2yk6djiz412d30km9rky0c8liyi",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out"],
+  "inputs": [],
+  "native_inputs": ["perl"]
+}

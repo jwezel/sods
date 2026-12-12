@@ -1,0 +1,18 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "grep",
+  "name": "grep",
+  "version": "3.11",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/grep/grep-3.11.tar.xz",
+    "fetch_url": "https://ftp.gnu.org/gnu/grep/grep-3.11.tar.xz",
+    "sha256_base32": "1avf4x8skxbqrjp5j2qr9sp5vlf8jkw2i5bdn51fl3cxx3fsxchx",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out"],
+  "inputs": ["pcre2"],
+  "native_inputs": ["perl"],
+  "patches": ["grep-timing-sensitive-test.patch"]
+}

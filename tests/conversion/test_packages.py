@@ -7,24 +7,33 @@ from typing import Any
 import pytest
 
 from sods.core.hashing import Hash
-from sods.pkgs import gzip, hello, python_attrs, sqlite, zlib
+from sods.pkgs import grep, gzip, hello, python_attrs, sed, sqlite, zlib
 from sods.pkgs.package import Package
 
 FIXTURES = Path(__file__).parents[1] / 'fixtures' / 'guix'
 
 PACKAGES: dict[str, Package] = {
+  'grep': grep,
   'gzip': gzip,
   'hello': hello,
   'zlib': zlib,
+  'sed': sed,
   'sqlite': sqlite,
   'python-attrs': python_attrs,
 }
-GNU_PACKAGES = ('gzip', 'hello', 'zlib', 'sqlite')
+GNU_PACKAGES = ('grep', 'gzip', 'hello', 'sed', 'zlib', 'sqlite')
 PYPROJECT_PHASES = ('unpack', 'build')
 
 # Phases a converted package adds on top of Guix's %standard-phases, as its
 # Guix counterpart does with modify-phases.
-GUIX_PACKAGE_PHASES = frozenset({'move-static-library', 'use-absolute-name-of-gzip'})
+GUIX_PACKAGE_PHASES = frozenset(
+  {
+    'fix-egrep-and-fgrep',
+    'move-static-library',
+    'patch-timing-sensitive-test',
+    'use-absolute-name-of-gzip',
+  }
+)
 
 
 def fixture(name: str) -> dict[str, Any]:
@@ -70,6 +79,15 @@ def test_gzip_matches_the_guix_arguments() -> None:
   assert names.index('use-absolute-name-of-gzip') > names.index('unpack')
   assert names.index('use-absolute-name-of-gzip') < names.index('configure')
   assert gzip.effective_phases.get('check').steps == ()
+
+
+def test_grep_matches_the_guix_arguments() -> None:
+  assert [flag.value for flag in grep.configure_flags] == ['--enable-perl-regexp']
+  names = grep.effective_phases.names()
+  assert 'patch-timing-sensitive-test' in names
+  assert 'fix-egrep-and-fgrep' in names
+  assert names.index('patch-timing-sensitive-test') > names.index('unpack')
+  assert names.index('fix-egrep-and-fgrep') > names.index('install')
 
 
 def test_sqlite_configure_flags_match_the_transcription() -> None:
