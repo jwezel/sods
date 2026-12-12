@@ -1134,7 +1134,8 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-491 tests pass, 49 network tests pass when selected, 1 QEMU test is skipped,
+491 tests pass, 49 network tests pass when selected, 3 QEMU tests are skipped
+offline,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
 Deferred: the Guile/builder-closure decision and a matching store root.

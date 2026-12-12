@@ -298,3 +298,90 @@ def test_qemu_runs_the_service_manager(tmp_path: Path) -> None:
   assert 'SODS_SERVICE_STARTED greet' in text, text[-2000:]
   assert 'SODS_SERVICE_RAN' in text, text[-2000:]
   assert 'SODS_SERVICES_OK' in text, text[-2000:]
+
+
+@pytest.mark.skipif(
+  shutil.which('qemu-system-x86_64') is None,
+  reason='qemu-system-x86_64 is required',
+)
+def test_qemu_runs_an_os_config_service(tmp_path: Path) -> None:
+  kernel = os.environ.get('SODS_TEST_KERNEL')
+  rootfs = os.environ.get('SODS_TEST_ROOTFS')
+  if not kernel or not rootfs:
+    pytest.skip('set SODS_TEST_KERNEL and SODS_TEST_ROOTFS')
+  source = Path(rootfs)
+  minimal = tmp_path / 'rootfs'
+  (minimal / 'bin').mkdir(parents=True)
+  for name in ('sh', 'sleep'):
+    shutil.copy2(source / 'bin' / name, minimal / 'bin' / name)
+  config = tmp_path / 'system.py'
+  config.write_text(
+    'from sods.core.text import Text\n'
+    'from sods.system import OperatingSystem, Service\n'
+    '\n'
+    'OS = OperatingSystem(\n'
+    "    hostname='qemu-os',\n"
+    "    services=(Service('greet', Text('echo SODS_OS_SERVICE_RAN')),),\n"
+    ')\n',
+    encoding='utf-8',
+  )
+  output = tmp_path / 'image'
+  assert (
+    main(
+      [
+        'system',
+        'image',
+        '--kernel',
+        str(kernel),
+        '--rootfs',
+        str(minimal),
+        '--output',
+        str(output),
+        '--os',
+        str(config),
+        '--store-dir',
+        str(tmp_path / 'store'),
+        '--db',
+        str(tmp_path / 'db.sqlite'),
+        '--state-dir',
+        str(tmp_path / 'state'),
+        '--no-iso',
+      ]
+    )
+    == 0
+  )
+  assert (output / 'rootfs' / 'etc/hostname').read_text().strip() == 'qemu-os'
+  command = [
+    'qemu-system-x86_64',
+    '-m',
+    '256M',
+    '-display',
+    'none',
+    '-monitor',
+    'none',
+    '-serial',
+    'stdio',
+    '-no-reboot',
+    '-kernel',
+    str(kernel),
+    '-initrd',
+    str(output / 'initrd.cpio.gz'),
+    '-append',
+    'console=ttyS0 rdinit=/init panic=-1',
+  ]
+  try:
+    completed = subprocess.run(
+      command,
+      capture_output=True,
+      stdin=subprocess.DEVNULL,
+      check=False,
+      timeout=20,
+    )
+    serial = completed.stdout
+  except subprocess.TimeoutExpired as error:
+    serial = error.stdout or b''
+  text = serial.decode('utf-8', 'replace')
+  assert 'SODS_BOOT_OK' in text, text[-2000:]
+  assert 'SODS_SERVICE_STARTED greet' in text, text[-2000:]
+  assert 'SODS_SERVICES_OK' in text, text[-2000:]
+  assert 'SODS_OS_SERVICE_RAN' in text, text[-2000:]
