@@ -133,13 +133,13 @@ input-only root are M6.
       `xz`, `zlib`, `sqlite` pass C0–C3s
 - [ ] `python-attrs` C3s (needs a host Python with pip/build backends; C0/C1
       pass)
-- [ ] `sods verify <package>` (deferred)
+- [x] `sods verify <package>` (build, rebuild, and report C3s)
 - [x] `sods build hello`
 
 **Exit met for the host-toolchain packages:** the eighteen C-level packages
 build,
 run, and `--check`; the purity gate and hash-seed sweep pass.  Full package
-manager UX and `sods verify` move to M5.
+manager UX moves to M5.
 
 ---
 

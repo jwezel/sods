@@ -1115,6 +1115,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `sods install/remove/upgrade/list-generations/roll-back/delete-generations/gc/size/graph/describe`
 - narinfo, Ed25519 signatures, local binary cache, `sods substitute`
 - `sods build hello` and `sods build FILE.drv`, both with `--check`
+- `sods verify PACKAGE` builds, rebuilds, and reports reproducibility
 - Unix-socket daemon with peer credentials, group sockets, server-side builds,
   optional build users, threaded serving, and `DaemonStore`
 - `--daemon`/`--daemon-socket` on build, store, manager, and system commands
@@ -1131,7 +1132,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-481 tests pass, 47 network tests pass when selected, 1 QEMU test is skipped,
+484 tests pass, 47 network tests pass when selected, 1 QEMU test is skipped,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
 Deferred: the Guile/builder-closure decision and a matching store root.

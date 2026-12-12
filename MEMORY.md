@@ -282,8 +282,7 @@ topic; append rather than rewrite.
   which rewrites `exec grep` to the absolute `$out/bin/grep`.  Keeping the
   patch inline avoids file IO in the pure package module.
 - `diffutils` 3.12 is a plain GNU build whose upstream tests run and pass in
-  the sandbox.  `patch` 2.8 was considered but deferred: Guix's tests need
-  `ed`, which the host does not provide.
+  the sandbox.
 - `which` 2.21 is a plain GNU build with upstream tests; on this host
   `which sh` resolves to `/usr/bin/sh`.
 - `tar` 1.35 keeps both Guix patches inline: the testsuite patch skips three
@@ -296,6 +295,32 @@ topic; append rather than rewrite.
   (the install hook would create `/var`) and passes `--localstatedir=/var`.
   Upstream tests run and pass; `find`/`xargs` are exercised by the network
   build test.
+- `lzip` 1.25 comes from Savannah (`mirror://savannah/lzip`), not ftp.gnu.org.
+  It is a plain GNU build with upstream tests.
+- `ed` 1.21 uses `.tar.lz`, so `UNPACK_SCRIPT` pipes `*.tar.lz` through
+  `lzip -dc`.  `lzip` is a real `native_inputs` entry, which puts its `bin` on
+  PATH; `CC=gcc` and the test-suite shebang rewrite match Guix.
+- `patch` 2.8 uses `ed` as a real `native_inputs` entry, so its upstream test
+  suite can run.  This is a real package dependency edge, not a host tool.
+- `bzip2` 1.0.8 has no `configure` script, so configure is `true` and install
+  is `make install PREFIX="$out"`.  It builds `Makefile-libbz2_so`, installs
+  the `libbz2.so` symlink chain, moves `libbz2.a` to the static output, and
+  rewrites `/bin/rm` in `bzdiff`.  The Makefile `all` target runs tests and
+  `check` runs them again.
+- `make` 4.4.1 passes `--without-guile` because the host has Guile but the seed
+  avoids it.  Guix's `make-impure-dirs.patch` is omitted: the host bridge
+  exposes `/usr`, and the patch makes make's own `.INCLUDE_DIRS` test fail.
+  Only `out` is produced, not Guix's `debug` output.
+- `file` 5.46 is a plain GNU build with upstream tests.  Its source is on
+  `astron.com`, not a GNU mirror; prefer `https://astron.com/pub/file/...` and
+  keep `ftp.astron.com` as a fallback.
+- `coreutils` 9.1 runs its 633-test main suite with 0 failures.  The host
+  bridge skips the five `chgrp` tests and the gnulib `test-stdalign`/chown
+  tests: `chgrp` needs multi-group membership that the sandbox lacks, and
+  `test-stdalign` conflicts with the host headers.  The gnulib suite otherwise
+  runs (369 tests, 3 skipped).
+- `sods verify PACKAGE` builds, rebuilds with `check=True`, and reports the
+  output paths plus `reproducible yes/no`; `--json` emits the same data.
 - `sods system image --config DIR` merges the config tree's `etc` over the
   assembled rootfs, connecting `sods system build` to the boot image.  The
   QEMU service test uses this path: the rootfs supplies only `bin/sh` and
