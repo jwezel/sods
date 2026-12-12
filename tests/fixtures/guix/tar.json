@@ -1,0 +1,21 @@
+{
+  "guix_commit": "9c91d4c7849d4436b08ac07b28ad185cbd53575c",
+  "package": "tar",
+  "name": "tar",
+  "version": "1.35",
+  "source": {
+    "method": "url-fetch",
+    "guix_uri": "mirror://gnu/tar/tar-1.35.tar.xz",
+    "fetch_url": "https://ftp.gnu.org/gnu/tar/tar-1.35.tar.xz",
+    "sha256_base32": "05nw7q7sazkana11hnf3f77lmybw1j9j6lsk93bsxirf6hvzyqjd",
+    "recursive": false
+  },
+  "build_system": "gnu-build-system",
+  "outputs": ["out"],
+  "inputs": [],
+  "native_inputs": [],
+  "patches": [
+    "tar-skip-unreliable-tests.patch",
+    "tar-remove-wholesparse-check.patch"
+  ]
+}

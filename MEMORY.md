@@ -284,6 +284,12 @@ topic; append rather than rewrite.
   `ed`, which the host does not provide.
 - `which` 2.21 is a plain GNU build with upstream tests; on this host
   `which sh` resolves to `/usr/bin/sh`.
+- `tar` 1.35 keeps both Guix patches inline: the testsuite patch skips three
+  unreliable `unlinkat` tests, and the sparse patch removes the nonportable
+  "all zeroes" check.  `set-shell-file-name` rewrites `/bin/sh` to `/bin/bash`,
+  and `--disable-acl` is a host-bridge addition because the host's
+  `sys/acl.h` declares incompatible `acl_*_at` signatures.  The 222-test
+  upstream suite passes; 22 tests skip as designed.
 - `findutils` 4.10.0 applies Guix's one-line `localstatedir` patch inline
   (the install hook would create `/var`) and passes `--localstatedir=/var`.
   Upstream tests run and pass; `find`/`xargs` are exercised by the network

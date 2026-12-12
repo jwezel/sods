@@ -16,6 +16,7 @@ from sods.pkgs import (
   python_attrs,
   sed,
   sqlite,
+  tar,
   which,
   xz,
   zlib,
@@ -35,6 +36,7 @@ PACKAGES: dict[str, Package] = {
   'zlib': zlib,
   'sed': sed,
   'sqlite': sqlite,
+  'tar': tar,
   'python-attrs': python_attrs,
 }
 GNU_PACKAGES = (
@@ -48,6 +50,7 @@ GNU_PACKAGES = (
   'xz',
   'zlib',
   'sqlite',
+  'tar',
 )
 PYPROJECT_PHASES = ('unpack', 'build')
 
@@ -56,10 +59,12 @@ PYPROJECT_PHASES = ('unpack', 'build')
 GUIX_PACKAGE_PHASES = frozenset(
   {
     'apply-localstatedir-patch',
+    'apply-tar-patches',
     'fix-egrep-and-fgrep',
     'move-static-lib',
     'move-static-library',
     'patch-timing-sensitive-test',
+    'set-shell-file-name',
     'use-absolute-name-of-gzip',
   }
 )
@@ -108,6 +113,16 @@ def test_gzip_matches_the_guix_arguments() -> None:
   assert names.index('use-absolute-name-of-gzip') > names.index('unpack')
   assert names.index('use-absolute-name-of-gzip') < names.index('configure')
   assert gzip.effective_phases.get('check').steps == ()
+
+
+def test_tar_matches_the_guix_arguments() -> None:
+  assert [flag.value for flag in tar.configure_flags] == ['--disable-acl']
+  names = tar.effective_phases.names()
+  assert 'apply-tar-patches' in names
+  assert 'set-shell-file-name' in names
+  assert names.index('apply-tar-patches') > names.index('unpack')
+  assert names.index('set-shell-file-name') > names.index('configure')
+  assert names.index('set-shell-file-name') < names.index('build')
 
 
 def test_findutils_matches_the_guix_arguments() -> None:

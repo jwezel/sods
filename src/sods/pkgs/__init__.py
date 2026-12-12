@@ -22,6 +22,7 @@ from sods.pkgs.packages.hello import hello
 from sods.pkgs.packages.python_attrs import python_attrs
 from sods.pkgs.packages.sed import sed
 from sods.pkgs.packages.sqlite import sqlite
+from sods.pkgs.packages.tar import tar
 from sods.pkgs.packages.which import which
 from sods.pkgs.packages.xz import xz
 from sods.pkgs.packages.zlib import zlib
@@ -37,6 +38,7 @@ PACKAGES: Map[str, Package] = Map(
     ('python-attrs', python_attrs),
     ('sed', sed),
     ('sqlite', sqlite),
+    ('tar', tar),
     ('which', which),
     ('xz', xz),
     ('zlib', zlib),
@@ -82,6 +84,7 @@ __all__ = [
   'python_attrs',
   'sed',
   'sqlite',
+  'tar',
   'trivial_build_system',
   'which',
   'xz',

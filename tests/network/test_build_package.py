@@ -30,6 +30,7 @@ PACKAGES = (
   'xz',
   'zlib',
   'sqlite',
+  'tar',
 )
 
 
@@ -143,6 +144,43 @@ def test_build_converted_package(name: str, tmp_path: Path) -> None:
       static = Path(result.outputs['static'].path)
       assert (static / 'lib/libsqlite3.a').exists()
       assert not (output / 'lib/libsqlite3.a').exists()
+    elif name == 'tar':
+      run = subprocess.run(
+        [str(output / 'bin/tar'), '--version'],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert run.returncode == 0
+      assert 'tar' in run.stdout.lower()
+      payload = tmp_path / 'payload.txt'
+      payload.write_text('tar payload\n', encoding='utf-8')
+      archive = tmp_path / 'archive.tar'
+      subprocess.run(
+        [
+          str(output / 'bin/tar'),
+          '-cf',
+          str(archive),
+          '-C',
+          str(tmp_path),
+          'payload.txt',
+        ],
+        check=True,
+      )
+      listing = subprocess.run(
+        [str(output / 'bin/tar'), '-tf', str(archive)],
+        capture_output=True,
+        text=True,
+        check=True,
+      )
+      assert 'payload.txt' in listing.stdout
+      extracted = tmp_path / 'extracted'
+      extracted.mkdir()
+      subprocess.run(
+        [str(output / 'bin/tar'), '-xf', str(archive), '-C', str(extracted)],
+        check=True,
+      )
+      assert (extracted / 'payload.txt').read_text() == 'tar payload\n'
     elif name == 'which':
       run = subprocess.run(
         [str(output / 'bin/which'), 'sh'],

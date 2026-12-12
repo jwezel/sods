@@ -31,6 +31,7 @@ FLAT_PACKAGES = (
   'xz',
   'zlib',
   'sqlite',
+  'tar',
 )
 
 

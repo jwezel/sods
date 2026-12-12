@@ -706,7 +706,7 @@ under several `PYTHONHASHSEED` values and compares its canonical bytes.
   `check_inputs` are reserved.
 - **Outputs**: `out` by default; multiple outputs are ordinary values.
 - **Conversions**: `diffutils`, `findutils`, `grep`, `gzip`, `hello`, `sed`,
-  `which`, `xz`, `zlib`, and `sqlite` pass C0, C1, and C3s with the
+  `tar`, `which`, `xz`, `zlib`, and `sqlite` pass C0, C1, and C3s with the
   host-toolchain bridge.
   `python-attrs` passes C0/C1; its C3s build needs a host Python with
   pip/build backends and is deferred.
@@ -981,12 +981,12 @@ The GNU build-system conversion now mirrors Guix's post-install phases:
 ELF/ar stripping, a dynamic linker cache, licence installation under
 `share/doc`, documentation compression (gzip for Info, zstd for man pages),
 `share/info/dir` removal, and declared static outputs.  With those in place the
-`diffutils`, `findutils`, `grep`, `gzip`, `hello`, `sed`, `which`, `xz`,
-`zlib`, and `sqlite` trees match Guix except for their binaries, generated
-scripts, and the store prefix recorded in `.pc` and `.la` files.
+`diffutils`, `findutils`, `grep`, `gzip`, `hello`, `sed`, `tar`, `which`,
+`xz`, `zlib`, and `sqlite` trees match Guix except for their binaries,
+generated scripts, and the store prefix recorded in `.pc` and `.la` files.
 
 The starter set (`diffutils`, `findutils`, `grep`, `gzip`, `hello`, `sed`,
-`which`, `xz`, `zlib`, `sqlite`) was measured against the
+`tar`, `which`, `xz`, `zlib`, `sqlite`) was measured against the
 pinned commit; none are equal.  The
 remaining differences come from the host toolchain and the `/tmp/sods-c4-store`
 root: executables keep the host interpreter and build id, and path-recording
@@ -1022,7 +1022,9 @@ grown with `gzip` 1.14 (tests disabled, configure variable, absolute
 `--enable-perl-regexp`, an inline timing-test patch, and absolute
 `egrep`/`fgrep`), `diffutils` 3.12 (upstream tests), `xz` 5.4.5 (upstream tests and a
 `static` output for `liblzma.a`), `which` 2.21 (upstream tests), and
-`findutils` 4.10.0 (a localstatedir patch and `--localstatedir=/var`).
+`findutils` 4.10.0 (a localstatedir patch and `--localstatedir=/var`), and
+`tar` 1.35 (two upstream patches, absolute bash shell, and `--disable-acl`
+for the host header).
 
 Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 
@@ -1098,7 +1100,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
 - `Package`, `Origin`, `BuildSystem`, immutable `Phases`, `Shell`/`Run`/`Copy`
 - Guix-faithful GNU phases: strip, linker cache, licences, documentation
   compression, and static output splitting
-- `PackagePlan`, purity gate, hash-seed sweep, eleven Guix conversions
+- `PackagePlan`, purity gate, hash-seed sweep, twelve Guix conversions
 - profile manifests, generations, atomic switch, rollback, GC roots
 - `sods install/remove/upgrade/list-generations/roll-back/delete-generations/gc/size/graph/describe`
 - narinfo, Ed25519 signatures, local binary cache, `sods substitute`
@@ -1119,7 +1121,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-429 tests pass, 31 network tests pass when selected, 1 QEMU test is skipped,
+435 tests pass, 33 network tests pass when selected, 1 QEMU test is skipped,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 
 Deferred: the Guile/builder-closure decision and a matching store root.
