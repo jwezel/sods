@@ -129,7 +129,11 @@ class BuildEngine:
     outputs = self.graph.output_paths(derivation)
     if not check and all(self.store.is_valid_path(path) for path in outputs.values()):
       # Outputs prove the derivation's inputs were available when it was
-      # registered.  Do not walk and rewrite the whole input graph again.
+      # registered.  Do not walk and rewrite the whole input graph again,
+      # except when a parent needs this derivation's .drv to reference it.
+      if not self.store.is_valid_path(drv_path):
+        self._build_inputs(derivation)
+        self.graph.write_drv(self.store, derivation)
       return BuildResult(drv_path, outputs, None, False, 0.0)
     self._building.add(drv_path)
     try:
