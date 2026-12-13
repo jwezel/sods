@@ -240,8 +240,9 @@ def test_hello_is_a_pure_bootstrap_build() -> None:
     'linux-headers-6.6.30',
     'glibc-2.41',
     'gnu-make-4.4.1',
-    'gcc-modern-12.5.0',
-    'gcc-12.5.0',
+    'cc-glibc-12.5.0',
+    'modern-sysroot-0',
+    'findutils-4.10.0',
   } <= inputs
   check = hello.effective_phases.get('check').steps[0]
   assert isinstance(check, Shell)

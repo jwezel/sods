@@ -1077,8 +1077,10 @@ test disabled as in Guix), The first pure conversion is `hello`: its builder is 
 its compiler/make/binutils/headers are store inputs, and it links the stage-2
 glibc 2.41 without the host toolchain.  The stage-2 chain builds pure m4,
 bison, findutils, Linux 6.6 headers, and glibc with the seed compiler; a
-`gcc-modern` wrapper points gcc-12 at that glibc until the full GCC rebuild
-lands.  `bc` 1.07.1 (the kernel-tool version, with the converted ed as its libmath
+The full stage-2 GCC 12.5 is built by the seed chain, and a small
+`cc-glibc` driver supplies the target rpath/interpreter.  Binutils 2.42 and
+glibc 2.41 are then rebuilt by that compiler; coreutils 9.1 is the first
+pure base-runtime package.  `bc` 1.07.1 (the kernel-tool version, with the converted ed as its libmath
 post-processor), `ncurses` 6.2.20210619 (wide-character libraries and
 compatibility links), `readline` 8.2.13 (13 vendored patches; bash now
 links the store readline and ncurses instead of the host libraries), and
@@ -1183,7 +1185,7 @@ Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`.
   a Linux 6.6 kernel, binutils 2.42, and the optional authenticated TLS daemon
   listener
 
-548 tests pass, 65 network tests pass when selected, 7 QEMU tests are skipped
+551 tests pass, 65 network tests pass when selected, 7 QEMU tests are skipped
 offline,
 basedpyright reports 0 errors, and all five import-linter contracts are kept.
 

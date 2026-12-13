@@ -191,8 +191,10 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] first converted package built purely: `hello` uses the seeded bash,
       gcc-12, make, binutils, headers, and store glibc with no host `/usr`
 - [x] stage-2 toolchain: pure m4, bison, findutils, Linux 6.6 headers, and
-      glibc 2.41 built reproducibly in the store; `gcc-modern` wraps gcc-12
-      so programs link glibc 2.41; `hello` now boots against that glibc
+      glibc 2.41 built reproducibly in the store
+- [x] full GCC 12.5 stage-2 built from source; `cc-glibc` adds the target
+      runtime paths; binutils 2.42 and glibc 2.41 rebuilt by that compiler
+- [x] first base-runtime package: pure coreutils 9.1 against glibc 2.41
 - [x] Python 3.11 built from source with gcc-12
 - [x] replace the one impure seed extraction with a fully seeded `tar`/`xz`
 - [x] NAR export/import and `sods copy` daemon-to-store transport
@@ -430,10 +432,10 @@ SODS-native builders.
 
 ## Immediate next actions
 
-1. Replace the `gcc-modern` wrapper with a full GCC build against glibc
-   2.41, then rebuild binutils and glibc with the resulting compiler.
-2. Turn the base package set pure: coreutils, bash, sed, grep, gawk, tar,
-   gzip, xz, zstd, pkgconf, openssl, and Python.
+1. Verify the stage-2 glibc rebuild reproducibly and decide whether to use
+   the self-hosted glibc in the base profile.
+2. Finish the base package set: bash, sed, grep, gawk, tar, gzip, xz, zstd,
+   pkgconf, openssl, and Python.
 3. Prove a profile is host-independent in a container with no host `/usr`
    development files.
 4. Publish a signed remote cache so a fresh host needs only the seed.

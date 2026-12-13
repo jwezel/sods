@@ -11,9 +11,15 @@ from sods.core.text import Text
 from sods.core.values import Map
 from sods.pkgs.bootstrap import bootstrap_binaries
 from sods.pkgs.buildsystems import gnu_build_system
-from sods.pkgs.commencement import gcc_12, gnu_make
+from sods.pkgs.commencement import gnu_make
 from sods.pkgs.kernel import binutils_2_42
-from sods.pkgs.modern import gcc_modern, glibc, linux_headers
+from sods.pkgs.modern import (
+  cc_glibc,
+  findutils_stage1,
+  glibc,
+  linux_headers,
+  modern_sysroot,
+)
 from sods.pkgs.origin import origin
 from sods.pkgs.package import package
 from sods.pkgs.phases import Shell
@@ -45,8 +51,9 @@ hello = package(
     linux_headers,
     glibc,
     gnu_make,
-    gcc_modern,
-    gcc_12,
+    cc_glibc,
+    modern_sysroot,
+    findutils_stage1,
   ),
   build_system=gnu_build_system,
   env=Map.of(CPPFLAGS=Text('-DGNULIB_defined_F_DUPFD_CLOEXEC=0')),

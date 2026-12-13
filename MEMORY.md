@@ -153,13 +153,21 @@ topic; append rather than rewrite.
   otherwise carry the build-time symbol-map timestamp and `--check` fails.
   `libm.a` is a linker script, so the phase checks the archive magic first.
   glibc 2.41 now rebuilds reproducibly.
-- `gcc_modern` is a wrapper, not a rebuilt compiler: it execs the real
-  seed gcc-12 with glibc 2.41 headers, `-B`/`-L`, rpath, and dynamic
-  linker.  Its flags go after `"$@"` so project `-Ilib` paths win over
-  glibc headers; otherwise hello's gnulib headers are shadowed and the
-  build fails on `GNULIB_defined_F_DUPFD_CLOEXEC`/`SETLOCALE_NULL_MAX`.
-  `hello` also declares gcc-12 directly because its output embeds the
-  compiler path and the reference scan only accepts direct inputs.
+- The full stage-2 GCC 12.5 is a real ELF compiler built by seed gcc-12
+  with a C++11 host compiler (`gxx-bridge`), the modern sysroot, and
+  binutils 2.42.  Its own runtime is still the seed glibc; it produces
+  target binaries against glibc 2.41.
+- GCC specs were the wrong place for runtime paths: replacing `*link`
+  dropped `-shared`, so glibc's `ld.so` link failed with `_DYNAMIC`
+  undefined.  The final design keeps the compiler's default specs and ships
+  a separate `cc-glibc` driver.  It passes plain arguments through and adds
+  `-Wl,-rpath,$glibc/lib -Wl,-dynamic-linker,.../ld-linux` only for link
+  steps; compile-only invocations are untouched.
+- Binutils 2.42-stage2 and glibc 2.41-stage2 are rebuilt by the stage-2 GCC.
+  `glibc_stage2` uses the real `gcc` (no target specs) and the known-good
+  2.42 linker; it builds successfully.  `coreutils_stage2` is the first
+  pure base package, with `--disable-libcap --disable-nls` and a direct
+  version/echo check.
 - `hello` 2.12.3 is the first pure converted package: builder is
   `bootstrap-binaries`, inputs are the seed bash/binutils/glibc/headers/
   sysroot plus `gnu-make` and `gcc-12`, and the sandbox has no host `/usr`.

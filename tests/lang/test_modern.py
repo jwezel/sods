@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
-from sods.pkgs.modern import gcc_modern, glibc, linux_headers
+from sods.pkgs.modern import (
+  binutils_stage2,
+  cc_glibc,
+  gcc_stage2,
+  glibc,
+  glibc_stage2,
+  gxx_bridge,
+  linux_headers,
+  modern_sysroot,
+)
+from sods.pkgs.base import coreutils_pure
 from sods.pkgs.phases import Shell
 
 
@@ -23,9 +33,34 @@ def test_linux_headers_export_the_uapi_tree() -> None:
   assert 'usr/include' in build.script.value
 
 
-def test_gcc_modern_wraps_the_seed_compiler() -> None:
-  install = gcc_modern.effective_phases.get('install').steps[0]
+def test_gcc_stage2_is_a_real_build() -> None:
+  assert gcc_stage2.version == '12.5.0-stage2'
+  assert gcc_stage2.builder is not None
+  names = {package.store_name for package in gcc_stage2.inputs}
+  assert {'gcc-12.5.0', 'gxx-bridge-5.5.0', 'modern-sysroot-0'} <= names
+  configure = gcc_stage2.effective_phases.get('configure').steps[0]
+  assert isinstance(configure, Shell)
+  assert '--with-sysroot=' in configure.script.value
+
+
+def test_cc_glibc_supplies_the_target_runtime_paths() -> None:
+  install = cc_glibc.effective_phases.get('install').steps[0]
   assert isinstance(install, Shell)
-  assert 'x86_64-pc-linux-gnu-gcc-12.5.0' in install.script.value
   assert '-dynamic-linker' in install.script.value
-  assert 'glibc-2.41' in install.script.value
+  assert '-rpath' in install.script.value
+  assert 'gcc-12.5.0-stage2' in install.script.value
+
+
+def test_stage2_binutils_and_glibc_use_the_new_compiler() -> None:
+  for package in (binutils_stage2, glibc_stage2):
+    names = {item.store_name for item in package.inputs}
+    assert 'gcc-12.5.0-stage2' in names
+  assert modern_sysroot.name == 'modern-sysroot'
+  assert gxx_bridge.name == 'gxx-bridge'
+
+
+def test_coreutils_is_a_pure_stage2_build() -> None:
+  assert coreutils_pure.impure_host_toolchain is False
+  names = {package.store_name for package in coreutils_pure.inputs}
+  assert {'cc-glibc-12.5.0', 'glibc-2.41', 'binutils-2.42'} <= names
+  assert coreutils_pure.effective_phases.get('check').steps

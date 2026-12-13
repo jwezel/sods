@@ -10,12 +10,17 @@ from __future__ import annotations
 
 from sods.core.text import Text
 from sods.core.values import Map
-from sods.pkgs.bootstrap import bootstrap_binaries, bootstrap_binutils
+from sods.pkgs.bootstrap import (
+  bootstrap_binaries,
+  bootstrap_binutils,
+  bootstrap_glibc,
+)
 from sods.pkgs.buildsystems import UNPACK_SCRIPT, trivial_build_system
 from sods.pkgs.commencement import (
   bootstrap_sysroot,
   build_utils,
   gcc_12,
+  gcc_5,
   gnu_make,
   python_3_11,
 )
@@ -216,63 +221,309 @@ cd build
   description='Modern glibc built from the seed toolchain.',
 )
 
-_gcc_modern_script = r'''#!/bin/bash
-exec "@GCC@/bin/x86_64-pc-linux-gnu-gcc-12.5.0" \
-  "$@" \
-  -I"@GLIBC@/include" -I"@HEADERS@/include" \
-  -B"@GLIBC@/lib" -L"@GLIBC@/lib" \
-  -Wl,-rpath,"@GLIBC@/lib" \
-  -Wl,-dynamic-linker,"@GLIBC@/lib/ld-linux-x86-64.so.2"'''
+modern_sysroot = Package(
+  name='modern-sysroot',
+  version='0',
+  builder=bootstrap_binaries,
+  build_system=trivial_build_system,
+  inputs=(bootstrap_binaries, glibc, linux_headers, gcc_12),
+  phases=Phases.of(
+    Phase(
+      'install',
+      (
+        Shell(
+          Text(r'''glibc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^glibc-2.41=//p')
+headers=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^linux-headers-6.6.30=//p')
+if [ -z "$glibc" ] || [ -z "$headers" ]; then exit 1; fi
+mkdir -p "$out/usr/include" "$out/usr/lib" "$out/lib64"
+cp -a "$glibc/include/." "$out/usr/include/"
+chmod -R u+w "$out/usr/include"
+cp -a "$headers/include/." "$out/usr/include/"
+chmod -R u+w "$out/usr/include"
+cp -a "$glibc/lib/." "$out/usr/lib/"
+chmod -R u+w "$out/usr/lib"
+for script in $(grep -Il "$glibc/lib" "$out"/usr/lib/*.so 2>/dev/null); do
+  sed -i "s|$glibc/lib|/usr/lib|g" "$script"
+done
+ln -s ../usr/lib/ld-linux-x86-64.so.2 "$out/lib64/ld-linux-x86-64.so.2"''')
+        ),
+      ),
+    ),
+    Phase('check', (Shell(Text('test -f "$out/usr/lib/libc.so.6"')),)),
+  ),
+  synopsis='glibc 2.41 and Linux headers sysroot',
+  description='Target sysroot for the stage-2 GCC build.',
+)
 
-gcc_modern = Package(
-  name='gcc-modern',
+gxx_bridge = Package(
+  name='gxx-bridge',
+  version='5.5.0',
+  builder=bootstrap_binaries,
+  build_system=trivial_build_system,
+  inputs=(bootstrap_binaries, gcc_5),
+  phases=Phases.of(
+    Phase(
+      'install',
+      (
+        Shell(Text(r'''gcc5=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^gcc-5.5.0=//p')
+bash_path=$(command -v bash)
+mkdir -p "$out/bin"
+cat > "$out/bin/g++" <<EOF
+#!$bash_path
+exec "$gcc5/bin/g++" "\$@" -L"$gcc5/lib64" -lstdc++
+EOF
+chmod +x "$out/bin/g++"
+ln -s g++ "$out/bin/c++"''')),
+      ),
+    ),
+    Phase('check', (Shell(Text('"$out/bin/g++" --version | head -1')),)),
+  ),
+  synopsis='g++ 5.5 bridge for GCC build tools',
+  description='Adds the static libstdc++ path missing from the seed g++.',
+)
+
+gcc_stage2 = Package(
+  name='gcc',
+  version='12.5.0-stage2',
+  source=gcc_12.source,
+  sources=gcc_12.sources,
+  builder=bootstrap_binaries,
+  build_system=trivial_build_system,
+  inputs=(
+    bootstrap_binaries,
+    binutils_2_42,
+    bootstrap_binutils,
+    bootstrap_sysroot,
+    bootstrap_glibc,
+    glibc,
+    gcc_12,
+    gxx_bridge,
+    gcc_5,
+    gnu_make,
+    build_utils,
+    modern_sysroot,
+  ),
+  phases=Phases.of(
+    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+    Phase(
+      'prerequisites',
+      (
+        Shell(Text(r'''gmp=$(printf '%s\n' "$SODS_SOURCES" | sed -n 's/^gmp=//p')
+mpfr=$(printf '%s\n' "$SODS_SOURCES" | sed -n 's/^mpfr=//p')
+mpc=$(printf '%s\n' "$SODS_SOURCES" | sed -n 's/^mpc=//p')
+if [ -z "$gmp" ] || [ -z "$mpfr" ] || [ -z "$mpc" ]; then exit 1; fi
+mkdir -p gmp mpfr mpc
+tar xf "$gmp" --strip-components=1 -C gmp
+tar xf "$mpfr" --strip-components=1 -C mpfr
+tar xf "$mpc" --strip-components=1 -C mpc''')),
+      ),
+    ),
+    Phase(
+      'configure',
+      (
+        Shell(
+          Text(
+            r'''sysroot=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^modern-sysroot-0=//p')
+gxx=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^gxx-bridge-5.5.0=//p')
+glibc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^glibc-2.41=//p')
+if [ -z "$sysroot" ] || [ -z "$gxx" ] || [ -z "$glibc" ]; then exit 1; fi
+export CXX="$gxx/bin/g++"
+./configure --prefix="$out" \
+  --enable-languages=c --disable-bootstrap --disable-multilib --disable-nls \
+  --without-isl --without-cloog --disable-libssp --disable-libgomp \
+  --disable-libatomic --disable-libquadmath --disable-lto \
+  --enable-checking=release \
+  --with-native-system-header-dir=/usr/include \
+  --with-sysroot="$sysroot"'''
+          )
+        ),
+      ),
+    ),
+    Phase('build', (Shell(Text('make -j16 all-gcc all-target-libgcc')),)),
+    Phase('install', (Shell(Text('make install-gcc install-target-libgcc')),)),
+    Phase(
+      'check',
+      (Shell(Text('"$out/bin/gcc" --version | head -1')),),
+    ),
+  ),
+  synopsis='GCC 12.5 built against glibc 2.41',
+  description='Stage-2 compiler whose default links target glibc 2.41.',
+)
+
+binutils_stage2 = Package(
+  name='binutils',
+  version='2.42-stage2',
+  source=binutils_2_42.source,
+  builder=bootstrap_binaries,
+  build_system=trivial_build_system,
+  inputs=(
+    bootstrap_binaries,
+    binutils_2_42,
+    gcc_stage2,
+    glibc,
+    gnu_make,
+    build_utils,
+    modern_sysroot,
+  ),
+  phases=Phases.of(
+    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+    Phase(
+      'configure',
+      (
+        Shell(
+          Text(
+            r'''gcc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^gcc-12.5.0-stage2=//p')
+if [ -z "$gcc" ]; then exit 1; fi
+CC="$gcc/bin/gcc" ./configure --prefix="$out" \
+  --disable-nls --disable-werror --disable-gdb --disable-gdbserver \
+  --disable-sim --disable-readline --disable-gprofng --disable-doc'''
+          )
+        ),
+      ),
+    ),
+    Phase(
+      'build',
+      (Shell(Text('make MAKEINFO=true -j16 all-binutils all-gas all-ld')),),
+    ),
+    Phase(
+      'install',
+      (Shell(Text('make MAKEINFO=true install-binutils install-gas install-ld')),),
+    ),
+    Phase(
+      'check',
+      (
+        Shell(
+          Text(
+            '"$out/bin/as" --version | grep -q "2.42" && '
+            '"$out/bin/ld" --version | grep -q "2.42"'
+          )
+        ),
+      ),
+    ),
+  ),
+  synopsis='Binutils 2.42 built with stage-2 GCC',
+  description='Assembler and linker linked against glibc 2.41.',
+)
+
+glibc_stage2 = Package(
+  name='glibc',
+  version='2.41-stage2',
+  source=glibc.source,
+  builder=bootstrap_binaries,
+  build_system=trivial_build_system,
+  inputs=(
+    bootstrap_binaries,
+    gcc_stage2,
+    binutils_2_42,
+    linux_headers,
+    python_3_11,
+    m4_stage1,
+    bison_stage1,
+    build_utils,
+    findutils_stage1,
+    glibc,
+    gnu_make,
+  ),
+  phases=Phases.of(
+    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+    Phase(
+      'configure',
+      (
+        Shell(
+          Text(
+            r'''gcc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^gcc-12.5.0-stage2=//p')
+headers=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^linux-headers-6.6.30=//p')
+if [ -z "$gcc" ] || [ -z "$headers" ]; then exit 1; fi
+export CPPFLAGS="-I$headers/include"
+mkdir build
+cd build
+CC="$gcc/bin/gcc" ../configure --prefix="$out" \
+  --with-headers="$headers/include" --enable-kernel=4.19 \
+  --disable-werror --disable-profile --disable-nscd --without-selinux \
+  --build=x86_64-pc-linux-gnu --host=x86_64-pc-linux-gnu'''
+          )
+        ),
+      ),
+    ),
+    Phase('build', (Shell(Text('make -j16')),)),
+    Phase('install', (Shell(Text('make install')),)),
+    Phase(
+      'normalize-archives',
+      (
+        Shell(
+          Text(
+            'for archive in "$out"/lib/*.a; do\n'
+            '  [ -e "$archive" ] || continue\n'
+            '  case $(head -c 8 "$archive") in\n'
+            '    "!<arch>"*) ranlib -D "$archive" ;;\n'
+            '  esac\n'
+            'done'
+          )
+        ),
+      ),
+    ),
+    Phase(
+      'check',
+      (
+        Shell(
+          Text(
+            'test -e "$out/lib/libc.so.6" && '
+            '"$out/lib/ld-linux-x86-64.so.2" --version | grep -q 2.41'
+          )
+        ),
+      ),
+    ),
+  ),
+  synopsis='Glibc 2.41 built with stage-2 GCC',
+  description='Self-hosted glibc rebuilt by the stage-2 compiler.',
+)
+
+cc_glibc = Package(
+  name='cc-glibc',
   version='12.5.0',
   builder=bootstrap_binaries,
   build_system=trivial_build_system,
-  inputs=(bootstrap_binaries, gcc_12, glibc, linux_headers, binutils_2_42),
+  inputs=(bootstrap_binaries, gcc_stage2, glibc),
   phases=Phases.of(
     Phase(
       'install',
       (
         Shell(
           Text(
-            r'''glibc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^glibc-2.41=//p')
-headers=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^linux-headers-6.6.30=//p')
-gcc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^gcc-12.5.0=//p')
+            r'''gcc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^gcc-12.5.0-stage2=//p')
+glibc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^glibc-2.41=//p')
 bash_path=$(command -v bash)
-if [ -z "$glibc" ] || [ -z "$headers" ] || [ -z "$gcc" ]; then
-  echo "gcc-modern needs glibc, linux-headers, and gcc-12" >&2
-  exit 1
-fi
 mkdir -p "$out/bin"
-cat > "$out/bin/gcc" <<'GCC_SCRIPT'
-'''
-            + _gcc_modern_script
-            + r'''
-GCC_SCRIPT
-sed -i \
-  -e "1s|^#!.*|#!$bash_path|" \
-  -e "s|@GLIBC@|$glibc|g" \
-  -e "s|@HEADERS@|$headers|g" \
-  -e "s|@GCC@|$gcc|g" \
-  "$out/bin/gcc"
-chmod +x "$out/bin/gcc"
-ln -s gcc "$out/bin/cc"'''
+cat > "$out/bin/cc" <<EOF
+#!$bash_path
+for arg in "\$@"; do
+  case "\$arg" in
+    -c|-S|-E|-M|-MM) exec "$gcc/bin/gcc" "\$@" ;;
+  esac
+done
+exec "$gcc/bin/gcc" "\$@" -Wl,-rpath,$glibc/lib -Wl,-dynamic-linker,$glibc/lib/ld-linux-x86-64.so.2
+EOF
+chmod +x "$out/bin/cc"'''
           )
         ),
       ),
     ),
-    Phase('check', (Shell(Text('"$out/bin/gcc" --version | head -1')),)),
+    Phase('check', (Shell(Text('"$out/bin/cc" --version | head -1')),)),
   ),
-  synopsis='GCC 12 wrapper targeting glibc 2.41',
-  description='Stage-1 compiler wrapper for the modern glibc sysroot.',
+  synopsis='Target C driver for glibc 2.41',
+  description='Wraps the stage-2 GCC with the store runtime paths.',
 )
 
 __all__ = [
   'bison_stage1',
   'findutils_stage1',
-  'gcc_modern',
+  'binutils_stage2',
+  'cc_glibc',
+  'gcc_stage2',
   'glibc',
+  'glibc_stage2',
+  'gxx_bridge',
   'linux_headers',
   'm4_stage1',
+  'modern_sysroot',
 ]
