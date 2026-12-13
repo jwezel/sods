@@ -224,9 +224,12 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] C4 comparison harness (`sods c4 compare`)
 - [x] host-independent pure profile test: bwrap exposes only the store and
       profile, and bash/coreutils/sed/Python/OpenSSL run without host `/usr`
-- [ ] self-hosting closure: a stage-3 glibc builds with the stage-2
-      compiler, but its helper binaries still record stage-2/seed paths;
-      the base closure is not yet seed-free
+- [x] seed-free base closure: glibc strips build debug info, and the pure
+      packages remove generated build-path metadata, so the runtime closure
+      of all 13 base packages is just the base packages plus glibc
+- [ ] toolchain self-hosting: a stage-3 GCC built by the stage-2 compiler
+      and a stage-4 glibc are not built yet; the seed-free base does not
+      depend on the stage-2 compiler at runtime
 - [x] signed binary cache can be served over HTTP with `sods cache serve`
 - [x] host-distro CI workflow runs the offline suite on Debian, Fedora,
       and Arch containers
@@ -447,9 +450,6 @@ SODS-native builders.
 
 1. Decide whether the self-hosted glibc replaces the first glibc in the
    base profile.
-2. Build a stage-3 GCC/base closure that drops the remaining stage-2
-   references, then verify no bootstrap/gcc-12 paths remain.
+2. Build a stage-3 GCC and stage-4 glibc so the toolchain itself, not just
+   the base runtime, is seed-free.
 3. Publish the signed cache from CI and consume it from a clean host.
-3. Prove a profile is host-independent in a container with no host `/usr`
-   development files.
-4. Publish a signed remote cache so a fresh host needs only the seed.

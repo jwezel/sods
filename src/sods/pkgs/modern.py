@@ -15,7 +15,7 @@ from sods.pkgs.bootstrap import (
   bootstrap_binutils,
   bootstrap_glibc,
 )
-from sods.pkgs.buildsystems import UNPACK_SCRIPT, trivial_build_system
+from sods.pkgs.buildsystems import STRIP_SCRIPT, UNPACK_SCRIPT, trivial_build_system
 from sods.pkgs.commencement import (
   bootstrap_sysroot,
   build_utils,
@@ -163,6 +163,7 @@ glibc = Package(
     python_3_11,
     m4_stage1,
     bison_stage1,
+    findutils_stage1,
   ),
   phases=Phases.of(
     Phase('unpack', (Shell(UNPACK_SCRIPT),)),
@@ -205,6 +206,7 @@ cd build
         ),
       ),
     ),
+    Phase('strip', (Shell(STRIP_SCRIPT),)),
     Phase(
       'check',
       (

@@ -184,13 +184,21 @@ topic; append rather than rewrite.
   mounted.  The bwrap command mounts `/tmp` *before* binding the store,
   otherwise the tmpfs hides the store.  Bash, coreutils, sed, Python, and
   OpenSSL run with no host `/usr`.
-- `src/sods/pkgs/selfhost.py` adds a stage-2 sysroot, a `cc-stage2` target
-  driver, and `glibc-2.41-stage3`.  The stage-3 glibc builds and passes its
-  version check.  Its helper binaries still record the stage-2 glibc and
-  gcc paths (and the stage-2 glibc output records seed paths), so the
-  runtime closure of the pure base still includes `bootstrap-*`/`gcc-12`
-  nodes.  Self-hosting is therefore **not yet verified**; the next step is
-  a stage-3 compiler/base closure with those references removed.
+- The pure base runtime closure is now seed-free (14 nodes: the 13 base
+  packages plus glibc).  The leaks were build metadata, not runtime code:
+  glibc's own `strip` phase removes debug info that embedded the stage-2
+  GCC and header paths; bash drops `lib/bash/Makefile.inc`; gzip/zstd
+  wrappers use `grep` from `PATH`; Python rewrites `_sysconfigdata` and
+  `config-*/Makefile` and deletes stale bytecode; Perl rewrites
+  `Config.pm`/`Config_heavy.pl`/`CORE/config.h` and its `ld` wrapper drops
+  borrowed rpaths in favour of the store glibc.
+  `tests/network/test_host_independent_profile.py` asserts the closure has
+  no `bootstrap-*`, `gcc-12`, sysroot, `cc-*`, or `binutils-2.42` markers.
+- `src/sods/pkgs/selfhost.py` still holds the stage-2 sysroot, `cc-stage2`
+  driver, and `glibc-2.41-stage3` experiment.  A self-hosted (stage-3) GCC
+  and stage-4 glibc are **not** built yet, so toolchain self-hosting is
+  still open even though the base runtime no longer depends on the
+  stage-2 compiler.
 - `sods cache serve --cache DIR --listen HOST:PORT` serves the narinfo
   and NAR files with `SimpleHTTPRequestHandler`.  The signed-cache test
   publishes a path, serves it over HTTP, substitutes it into an empty

@@ -122,3 +122,56 @@ def test_a_pure_profile_runs_without_host_usr(tmp_path: Path) -> None:
     assert 'OpenSSL 3.5.9' in completed.stdout
   finally:
     store.close()
+
+
+SEED_MARKERS = (
+  'bootstrap-',
+  'gcc-12.5.0',
+  'modern-sysroot',
+  'cc-glibc',
+  'cc-stage2',
+  'stage2-sysroot',
+  'binutils-2.42',
+  'gcc-5.5.0',
+  'gcc-4.8.2',
+  'gcc-4.9.4',
+  'gcc-7.5.0',
+  'gcc-10.5.0',
+)
+
+
+@pytest.mark.skipif(
+  not os.environ.get('SODS_PURE_STORE') or not os.environ.get('SODS_PURE_DB'),
+  reason='set SODS_PURE_STORE and SODS_PURE_DB to a prepared pure store',
+)
+def test_pure_base_closure_has_no_seed_paths() -> None:
+  from sods.pkgs.base import perl_pure
+
+  store = LocalStore(os.environ['SODS_PURE_STORE'], Path(os.environ['SODS_PURE_DB']))
+  try:
+    plan = PackagePlan(store)
+    closure = set()
+    for package in (
+      bash_pure,
+      coreutils_pure,
+      gawk_pure,
+      grep_pure,
+      gzip_pure,
+      openssl_pure,
+      perl_pure,
+      pkgconf_pure,
+      python_pure,
+      sed_pure,
+      tar_pure,
+      xz_pure,
+      zstd_pure,
+    ):
+      output = plan.graph.output_paths(plan.derivation(package))['out']
+      closure |= set(store.closure([output]))
+  finally:
+    store.close()
+
+  seeds = sorted(
+    str(path) for path in closure if any(marker in str(path) for marker in SEED_MARKERS)
+  )
+  assert seeds == []

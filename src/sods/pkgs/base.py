@@ -10,7 +10,7 @@ from sods.pkgs.commencement import gnu_make
 from sods.pkgs.kernel import binutils_2_42
 from sods.pkgs.modern import cc_glibc, findutils_stage1, glibc
 from sods.pkgs.packages.coreutils import coreutils
-from sods.pkgs.phases import Shell
+from sods.pkgs.phases import Phase, Shell
 
 coreutils_pure = coreutils.override(
   impure_host_toolchain=False,
@@ -126,7 +126,22 @@ bash_pure = _bash.override(
   inputs=_BASE_INPUTS,
   native_inputs=(),
   configure_flags=(),
-  phases=_bash.effective_phases.replace('configure', (_configure_bash_pure,)).replace(
+  phases=_bash.effective_phases.replace('configure', (_configure_bash_pure,))
+  .after(
+    'install',
+    Phase(
+      'remove-build-metadata',
+      (
+        Shell(
+          Text(
+            '# The loadable-builtin sample makefile records the builder path.\n'
+            'rm -f "$out/lib/bash/Makefile.inc"'
+          )
+        ),
+      ),
+    ),
+  )
+  .replace(
     'check',
     (
       Shell(
@@ -169,7 +184,26 @@ gzip_pure = _gzip.override(
   impure_host_toolchain=False,
   builder=bootstrap_binaries,
   inputs=_BASE_INPUTS,
-  phases=_gzip.effective_phases.skip('check').replace(
+  phases=_gzip.effective_phases.skip('check')
+  .after(
+    'install',
+    Phase(
+      'fix-scripts',
+      (
+        Shell(
+          Text(
+            r'''bootstrap=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^bootstrap-binaries-20131110=//p')
+for script in "$out"/bin/zgrep "$out"/bin/zegrep "$out"/bin/zfgrep; do
+  [ -e "$script" ] || continue
+  chmod u+w "$script"
+  sed -i "s|$bootstrap/bin/grep|grep|g" "$script"
+done'''
+          )
+        ),
+      ),
+    ),
+  )
+  .replace(
     'check',
     (
       Shell(
@@ -204,7 +238,26 @@ zstd_pure = _zstd.override(
   builder=bootstrap_binaries,
   inputs=_BASE_INPUTS,
   env=Map.of(CC=Text('cc')),
-  phases=_zstd.effective_phases.skip('check').replace(
+  phases=_zstd.effective_phases.skip('check')
+  .after(
+    'install',
+    Phase(
+      'fix-scripts',
+      (
+        Shell(
+          Text(
+            r'''bootstrap=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^bootstrap-binaries-20131110=//p')
+for script in "$out"/bin/zstdgrep "$out"/bin/zstdless; do
+  [ -e "$script" ] || continue
+  chmod u+w "$script"
+  sed -i "s|$bootstrap/bin/grep|grep|g" "$script"
+done'''
+          )
+        ),
+      ),
+    ),
+  )
+  .replace(
     'check',
     (
       Shell(
@@ -292,6 +345,7 @@ perl_pure = _package(
         Shell(
           Text(
             r'''sysroot=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^modern-sysroot-0=//p')
+glibc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^glibc-2.41=//p')
 compatdir="$PWD/compatlibs"
 bindir="$PWD/compatbin"
 mkdir compatlibs compatbin
@@ -302,7 +356,15 @@ real_ld=$(command -v ld)
 bash_path=$(command -v bash)
 cat > "$bindir/ld" <<EOF
 #!$bash_path
-exec "$real_ld" --sysroot="$sysroot" -L"$compatdir" -L"$sysroot/usr/lib" "\$@"
+newargs=
+while [ \$# -gt 0 ]; do
+  case "\$1" in
+    -Wl,-rpath,*|-Wl,--rpath,*) shift ;;
+    -rpath|-R) shift 2 || shift ;;
+    *) newargs="\$newargs \$1"; shift ;;
+  esac
+done
+exec "$real_ld" --sysroot="$sysroot" -L"$compatdir" -L"$sysroot/usr/lib" \$newargs -rpath="$glibc/lib"
 EOF
 chmod +x "$bindir/ld"
 export PATH="$bindir:$PATH"
@@ -358,6 +420,34 @@ done''')),
   )
   .after(
     'normalize-archives',
+    _Phase(
+      'sanitize-build-paths',
+      (
+        Shell(
+          Text(
+            r'''sysroot=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^modern-sysroot-0=//p')
+gcc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^gcc-12.5.0-stage2=//p')
+binutils=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^binutils-2.42=//p')
+bootstrap=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^bootstrap-binaries-20131110=//p')
+for file in "$out"/lib/5.38.2/x86_64-linux-thread-multi/Config.pm \
+            "$out"/lib/5.38.2/x86_64-linux-thread-multi/Config_heavy.pl \
+            "$out"/lib/5.38.2/x86_64-linux-thread-multi/CORE/config.h; do
+  [ -e "$file" ] || continue
+  chmod u+w "$file"
+  sed -i \
+    -e "s|$sysroot||g" \
+    -e "s|$gcc|/usr|g" \
+    -e "s|$binutils|/usr|g" \
+    -e "s|$bootstrap|/usr|g" \
+    "$file"
+done'''
+          )
+        ),
+      ),
+    ),
+  )
+  .after(
+    'sanitize-build-paths',
     _Phase(
       'check-installed',
       (
@@ -465,8 +555,27 @@ python_pure = _package(
   inputs=_BASE_INPUTS,
   build_system=_gnu,
   env=Map.of(CC=Text('cc')),
-  phases=_gnu.phases.skip('check').after(
+  phases=_gnu.phases.skip('check')
+  .after(
     'install',
+    _Phase(
+      'sanitize-build-paths',
+      (
+        Shell(
+          Text(
+            r'''bootstrap=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^bootstrap-binaries-20131110=//p')
+for file in $(grep -RIl -- "$bootstrap" "$out" 2>/dev/null); do
+  chmod u+w "$file"
+  sed -i "s|$bootstrap|/usr|g" "$file"
+done
+find "$out" -type f -path '*/__pycache__/_sysconfigdata*' -delete'''
+          )
+        ),
+      ),
+    ),
+  )
+  .after(
+    'sanitize-build-paths',
     _Phase(
       'check-installed',
       (
