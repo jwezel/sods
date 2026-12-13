@@ -1,0 +1,42 @@
+name: host-matrix
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  offline:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: debian
+            container: debian:trixie
+            install: >-
+              apt-get update &&
+              apt-get install -y python3 python3-venv python3-pip
+              bubblewrap build-essential git ca-certificates
+          - name: fedora
+            container: fedora:latest
+            install: >-
+              dnf install -y python3 python3-pip python3-virtualenv
+              bubblewrap gcc make git
+          - name: arch
+            container: archlinux:latest
+            install: >-
+              pacman -Syu --noconfirm python python-pip python-virtualenv
+              bubblewrap gcc make git
+    container: ${{ matrix.container }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host dependencies
+        run: ${{ matrix.install }}
+      - name: Create test environment
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install -e . pytest hypothesis
+      - name: Run offline suite
+        run: .venv/bin/pytest -m "not network"

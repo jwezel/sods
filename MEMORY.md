@@ -191,6 +191,13 @@ topic; append rather than rewrite.
   runtime closure of the pure base still includes `bootstrap-*`/`gcc-12`
   nodes.  Self-hosting is therefore **not yet verified**; the next step is
   a stage-3 compiler/base closure with those references removed.
+- `sods cache serve --cache DIR --listen HOST:PORT` serves the narinfo
+  and NAR files with `SimpleHTTPRequestHandler`.  The signed-cache test
+  publishes a path, serves it over HTTP, substitutes it into an empty
+  store, and verifies the Ed25519 signature and NAR hash.
+- `.github/workflows/host-matrix.yml` runs the offline suite in Debian
+  trixie, Fedora, and Arch containers (Arch stands in for CachyOS's
+  package base).
 - `hello` 2.12.3 is the first pure converted package: builder is
   `bootstrap-binaries`, inputs are the seed bash/binutils/glibc/headers/
   sysroot plus `gnu-make` and `gcc-12`, and the sandbox has no host `/usr`.

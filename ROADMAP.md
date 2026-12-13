@@ -227,6 +227,9 @@ real GNU hello build, and a signed local cache round-trips through
 - [ ] self-hosting closure: a stage-3 glibc builds with the stage-2
       compiler, but its helper binaries still record stage-2/seed paths;
       the base closure is not yet seed-free
+- [x] signed binary cache can be served over HTTP with `sods cache serve`
+- [x] host-distro CI workflow runs the offline suite on Debian, Fedora,
+      and Arch containers
 - [x] actual C4 measurements for bash, bison, bzip2, coreutils, diffutils, ed,
       file, findutils, flex, gawk, grep, gzip, hello, lzip, m4, make,
       ncurses, patch, readline, sed, tar, which, xz, zlib, zstd, and sqlite
@@ -446,6 +449,7 @@ SODS-native builders.
    base profile.
 2. Build a stage-3 GCC/base closure that drops the remaining stage-2
    references, then verify no bootstrap/gcc-12 paths remain.
+3. Publish the signed cache from CI and consume it from a clean host.
 3. Prove a profile is host-independent in a container with no host `/usr`
    development files.
 4. Publish a signed remote cache so a fresh host needs only the seed.

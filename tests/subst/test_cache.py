@@ -134,3 +134,39 @@ def test_missing_substitute_reports_an_error(tmp_path: Path) -> None:
     substituter = Substituter(target, ((tmp_path / 'empty-cache').as_uri(),))
     with pytest.raises(SubstituteError):
       substituter.fetch(StorePath('0' * 32, 'missing', target.store_dir))
+
+
+def test_signed_cache_over_http(tmp_path: Path) -> None:
+  from functools import partial
+  from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+  from threading import Thread
+
+  store_dir = tmp_path / 'store'
+  cache_root = tmp_path / 'cache'
+  key = SigningKey(b'\x07' * 32)
+  with LocalStore(str(store_dir), tmp_path / 'seed.sqlite') as store:
+    path = store.add_text_to_store('remote-signed', b'remote-signed')
+    cache = LocalBinaryCache(cache_root, signing_key=key, key_name='test-cache')
+    cache.add(store, path)
+  remove_path(store_dir)
+
+  handler = partial(SimpleHTTPRequestHandler, directory=str(cache_root))
+  server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
+  thread = Thread(target=server.serve_forever, daemon=True)
+  thread.start()
+  try:
+    port = server.server_address[1]
+    with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+      substituter = Substituter(
+        target,
+        (f'http://127.0.0.1:{port}/',),
+        keys={'test-cache': key.public_key},
+      )
+      info = substituter.fetch(path)
+      assert info.path == path
+      assert Path(info.path.path).read_text() == 'remote-signed'
+      assert target.verify() == ()
+  finally:
+    server.shutdown()
+    thread.join(timeout=5)
+    server.server_close()

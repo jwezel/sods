@@ -7,6 +7,8 @@ import base64
 import os
 import secrets
 import sys
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from sods.cli.backend import add_daemon_option, open_store
@@ -47,6 +49,10 @@ def add_cache_parser(
   add.add_argument('--key-name', default='sods-cache-1')
   add.add_argument('paths', nargs='+', metavar='PATH')
 
+  serve = commands.add_parser('serve', help='serve a cache over HTTP')
+  serve.add_argument('--cache', required=True, metavar='DIR')
+  serve.add_argument('--listen', default='127.0.0.1:8080', metavar='HOST:PORT')
+
 
 def run_cache_command(arguments: argparse.Namespace) -> int:
   '''Dispatch ``sods cache``.'''
@@ -55,6 +61,8 @@ def run_cache_command(arguments: argparse.Namespace) -> int:
       return _keygen(arguments)
     if arguments.cache_command == 'add':
       return _add(arguments)
+    if arguments.cache_command == 'serve':
+      return _serve(arguments)
   except (OSError, SodsError, ValueError) as error:
     print(f'sods: {error}', file=sys.stderr)
     return 1
@@ -102,4 +110,24 @@ def _add(arguments: argparse.Namespace) -> int:
       path = StorePath.parse(raw, store.store_dir)
       info = cache.add(store, path)
       print(info.store_path)
+  return 0
+
+
+def _serve(arguments: argparse.Namespace) -> int:
+  host, separator, port_text = arguments.listen.rpartition(':')
+  if not separator or not port_text.isdigit():
+    raise SodsError(f'invalid listen address: {arguments.listen}')
+  root = Path(arguments.cache)
+  if not root.is_dir():
+    raise SodsError(f'cache directory does not exist: {root}')
+  handler = partial(SimpleHTTPRequestHandler, directory=str(root))
+  server = ThreadingHTTPServer((host or '127.0.0.1', int(port_text)), handler)
+  bound_host, bound_port = server.server_address[:2]
+  print(f'serving {root} on http://{bound_host}:{bound_port}', flush=True)
+  try:
+    server.serve_forever()
+  except KeyboardInterrupt:
+    pass
+  finally:
+    server.server_close()
   return 0
