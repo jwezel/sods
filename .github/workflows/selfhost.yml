@@ -34,6 +34,24 @@ jobs:
             --db "$RUNNER_TEMP/store.sqlite" \
             --log-dir "$RUNNER_TEMP/base-logs" \
             --verify-closure
+      - name: Install the stage-4 base profile
+        run: |
+          sods install \
+            --store-dir "$RUNNER_TEMP/store" \
+            --db "$RUNNER_TEMP/store.sqlite" \
+            --state-dir "$RUNNER_TEMP/state" \
+            --profile stage4 \
+            stage4-base
+          test -L "$RUNNER_TEMP/state/profiles/stage4"
+      - name: Run the profile without host /usr
+        run: |
+          PROFILE="$RUNNER_TEMP/state/profiles/stage4"
+          bwrap --unshare-all --die-with-parent --tmpfs /tmp \
+            --ro-bind "$RUNNER_TEMP/store" "$RUNNER_TEMP/store" \
+            --ro-bind "$PROFILE" "$PROFILE" \
+            --proc /proc --dev /dev --clearenv \
+            --setenv PATH "$PROFILE/bin" --setenv LC_ALL C --chdir /tmp \
+            "$PROFILE/bin/bash" -c 'set -e; echo $((6*7)); ls --version | head -1; sed --version | head -1; python3 -c "print(6*7)"; openssl version'
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4
