@@ -232,6 +232,12 @@ real GNU hello build, and a signed local cache round-trips through
       (stage-3 GCC, glibc, stage3-sysroot, sed), and stage-4 glibc
       (`glibc-2.41-stage4`) is built by stage-3 GCC with a single-node
       closure; both pass `--check`
+- [x] decision: stage-4 glibc is the base-profile target.  `base4.py`
+      rebuilds the 13 pure base packages with `cc-stage4` and
+      `glibc-2.41-stage4`
+- [x] stage-4 base closure: 14 nodes (13 packages plus glibc-2.41-stage4),
+      0 seed nodes; binaries and a bwrap-only profile run; reproducible via
+      `tools/build_stage4_base.py --verify-closure`
 - [x] signed binary cache can be served over HTTP with `sods cache serve`
 - [x] signed-cache CI round-trip: the publish job uploads a signed cache
       and public key, and the consume job substitutes it over HTTP into a
@@ -458,8 +464,8 @@ SODS-native builders.
 
 ## Immediate next actions
 
-1. Decide whether stage-4 glibc replaces the stage-2 glibc in the base
-   profile.
+1. Point the default profile manifest at the stage-4 base set now that its
+   closure is verified.
 2. Run the host-matrix workflow on GitHub Actions to archive logs; all
    three legs pass locally.
 3. Expose the signed cache on a long-lived HTTPS host; CI currently uses an

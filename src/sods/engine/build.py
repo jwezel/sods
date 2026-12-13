@@ -126,11 +126,15 @@ class BuildEngine:
       )
     if drv_path in self._building:
       raise BuildError(f'build cycle at {drv_path}')
+    outputs = self.graph.output_paths(derivation)
+    if not check and all(self.store.is_valid_path(path) for path in outputs.values()):
+      # Outputs prove the derivation's inputs were available when it was
+      # registered.  Do not walk and rewrite the whole input graph again.
+      return BuildResult(drv_path, outputs, None, False, 0.0)
     self._building.add(drv_path)
     try:
       self._build_inputs(derivation)
       self.graph.write_drv(self.store, derivation)
-      outputs = self.graph.output_paths(derivation)
       if derivation.is_fixed_output:
         if not all(self.store.is_valid_path(path) for path in outputs.values()):
           raise BuildError(

@@ -209,6 +209,20 @@ topic; append rather than rewrite.
   stage-2 binutils, stage-3 sysroot/GCC, and stage-4 glibc, compares each
   registered NAR, and rejects bootstrap/stage-2 references in the final
   closures.
+- `base4.py` adopts stage-4 glibc: it overrides the 13 pure base recipes
+  with `_BASE4_INPUTS` (`cc-stage4`, `glibc-2.41-stage4`), plus a stage4
+  sysroot and a `cc-stage4` driver.  The built closure is 14 nodes (13
+  packages plus stage-4 glibc) with 0 seed nodes.
+  `tools/build_stage4_base.py --verify-closure` rebuilds and asserts it,
+  and `tests/network/test_stage4_base.py` checks the binaries and a
+  bwrap-only profile.
+- Perl's generated metadata needed extra stage-4 rewriting: replace
+  `gcc-12.5.0-stage2`, `binutils-2.42`, and `glibc-2.41`, then delete the
+  full stage3-sysroot path from `Config.pm`/`Config_heavy.pl`.  Otherwise
+  the stage-4 closure reaches the stage-2 seed chain through Binutils.
+- `BuildEngine.build` now returns immediately when every output is already
+  valid (unless `--check`).  Previously it re-walked and rewrote the whole
+  input graph for each root, which made the 13-root stage-4 build intractable.
 - `selfhost.py` keeps the earlier stage-2 sysroot/`cc-stage2`/glibc-stage3
   experiment for historical comparison; `stage3.py` supersedes it.
 - The host matrix workflow is committed.  All three legs were replicated
