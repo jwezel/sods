@@ -22,13 +22,15 @@ jobs:
             container: fedora:latest
             install: >-
               dnf install -y python3 python3-pip python3-virtualenv
-              bubblewrap gcc make git
+              bubblewrap gcc make git ca-certificates
           - name: arch
             container: archlinux:latest
             install: >-
               pacman -Syu --noconfirm python python-pip python-virtualenv
-              bubblewrap gcc make git
-    container: ${{ matrix.container }}
+              bubblewrap gcc make git ca-certificates
+    container:
+      image: ${{ matrix.container }}
+      options: --privileged
     steps:
       - uses: actions/checkout@v4
       - name: Install host dependencies

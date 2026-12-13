@@ -237,9 +237,12 @@ real GNU hello build, and a signed local cache round-trips through
       and public key, and the consume job substitutes it over HTTP into a
       fresh store without the publisher store or secret key
 - [x] host-matrix workflow covers Debian, Fedora, and Arch containers
-- [x] Arch/CachyOS leg replicated locally in a fresh venv: 573 passed
-- [ ] Debian and Fedora legs executed; no container runtime was available
-      in the development environment
+- [x] Arch/CachyOS leg replicated locally in a fresh venv: 574 passed,
+      7 skipped
+- [x] Debian trixie leg replicated with Podman: 567 passed, 14 skipped
+- [x] Fedora latest leg replicated with Podman: 565 passed, 16 skipped
+- [ ] host-matrix workflow executed on GitHub Actions for archival logs;
+      local replication used Podman and `--privileged` for nested bubblewrap
 - [x] actual C4 measurements for bash, bison, bzip2, coreutils, diffutils, ed,
       file, findutils, flex, gawk, grep, gzip, hello, lzip, m4, make,
       ncurses, patch, readline, sed, tar, which, xz, zlib, zstd, and sqlite
@@ -457,7 +460,7 @@ SODS-native builders.
 
 1. Decide whether stage-4 glibc replaces the stage-2 glibc in the base
    profile.
-2. Run the Debian and Fedora matrix legs on a container host or GitHub
-   runner.
+2. Run the host-matrix workflow on GitHub Actions to archive logs; all
+   three legs pass locally.
 3. Expose the signed cache on a long-lived HTTPS host; CI currently uses an
    Actions artifact as the transport.

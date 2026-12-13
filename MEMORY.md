@@ -211,9 +211,14 @@ topic; append rather than rewrite.
   closures.
 - `selfhost.py` keeps the earlier stage-2 sysroot/`cc-stage2`/glibc-stage3
   experiment for historical comparison; `stage3.py` supersedes it.
-- The host matrix workflow is committed and the Arch/CachyOS leg was
-  replicated locally in a fresh venv (573 passed).  Debian and Fedora need
-  a container runtime or GitHub runner, neither of which was available.
+- The host matrix workflow is committed.  All three legs were replicated
+  locally: Arch/CachyOS (574 passed, 7 skipped), Debian trixie via Podman
+  (567 passed, 14 skipped), Fedora latest via Podman (565 passed, 16
+  skipped).  Containers need `--privileged` for nested bubblewrap, so the
+  workflow sets `options: --privileged`; GitHub Actions itself has not run.
+- Clean CI hosts lack `/gnu/store`, so
+  `test_verify_a_real_guix_derivation_json` now shares the `HELLO_DRV`
+  skip guard used by the other Guix fixture tests.
 - `sods cache serve --cache DIR --listen HOST:PORT` serves the narinfo
   and NAR files with `SimpleHTTPRequestHandler`.  The signed-cache test
   publishes a path, serves it over HTTP, substitutes it into an empty

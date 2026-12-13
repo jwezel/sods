@@ -85,6 +85,7 @@ def test_emit_roundtrips_a_real_guix_derivation(
   assert capsysbinary.readouterr().out == data
 
 
+@pytest.mark.skipif(not HELLO_DRV, reason='a Guix hello derivation is required')
 def test_verify_a_real_guix_derivation_json(
   capsys: pytest.CaptureFixture[str],
 ) -> None:
