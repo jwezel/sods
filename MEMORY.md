@@ -175,6 +175,10 @@ topic; append rather than rewrite.
   that adds the modern sysroot; OpenSSL's `Configure` shebang and `CC=cc`
   are set explicitly.  Perl's output is not bit-reproducible yet, so only
   the interpreter check is enforced; OpenSSL itself is reproducible.
+- Python 3.11.9-stage2 is built with `CC=cc` and `--without-ensurepip`
+  against glibc 2.41 and passes `--check`.  The store name carries the
+  `-stage2` suffix to avoid a planner collision with the seed-chain
+  `python-3.11.9` package.
 - `hello` 2.12.3 is the first pure converted package: builder is
   `bootstrap-binaries`, inputs are the seed bash/binutils/glibc/headers/
   sysroot plus `gnu-make` and `gcc-12`, and the sandbox has no host `/usr`.

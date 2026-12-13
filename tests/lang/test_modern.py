@@ -21,6 +21,7 @@ from sods.pkgs.base import (
   openssl_pure,
   perl_pure,
   pkgconf_pure,
+  python_pure,
   sed_pure,
   tar_pure,
   xz_pure,
@@ -93,6 +94,7 @@ def test_the_pure_base_set_links_the_stage2_toolchain() -> None:
     pkgconf_pure,
     openssl_pure,
     perl_pure,
+    python_pure,
   ):
     assert package.impure_host_toolchain is False
     names = {item.store_name for item in package.inputs}
@@ -137,3 +139,11 @@ def test_perl_is_a_pure_tool_build() -> None:
   assert perl_pure.impure_host_toolchain is False
   names = {package.store_name for package in perl_pure.inputs}
   assert {'modern-sysroot-0', 'gcc-12.5.0-stage2'} <= names
+
+
+def test_python_is_a_pure_stage2_build() -> None:
+  assert python_pure.impure_host_toolchain is False
+  assert python_pure.version == '3.11.9-stage2'
+  names = {package.store_name for package in python_pure.inputs}
+  assert {'cc-glibc-12.5.0', 'glibc-2.41'} <= names
+  assert python_pure.effective_phases.get('check-installed').steps

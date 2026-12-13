@@ -198,7 +198,7 @@ real GNU hello build, and a signed local cache round-trips through
       1.35, bash 5.2.37 (bundled readline), gawk 5.3.0, gzip 1.14, xz
       5.4.5, zstd 1.5.7, pkgconf 3.0.7, and openssl 3.5.9 against glibc
       2.41 (all reproducible); perl 5.38.2 is built purely but not yet
-      bit-reproducible
+      bit-reproducible; Python 3.11.9-stage2 is pure and reproducible
 - [x] Python 3.11 built from source with gcc-12
 - [x] replace the one impure seed extraction with a fully seeded `tar`/`xz`
 - [x] NAR export/import and `sods copy` daemon-to-store transport
@@ -438,7 +438,7 @@ SODS-native builders.
 
 1. Decide whether the self-hosted glibc replaces the first glibc in the
    base profile.
-2. Finish the base package set with Python, then make Perl reproducible.
+2. Make Perl bit-reproducible, then build the host-independent profile.
 3. Prove a profile is host-independent in a container with no host `/usr`
    development files.
 4. Publish a signed remote cache so a fresh host needs only the seed.

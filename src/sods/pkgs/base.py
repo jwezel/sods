@@ -414,3 +414,32 @@ make PERL="$perl/bin/perl" install''')
 )
 
 __all__ += ['perl_pure', 'openssl_pure']
+
+from sods.pkgs.commencement import python_3_11 as _python_3_11
+
+python_pure = _package(
+  name='python',
+  version='3.11.9-stage2',
+  source=_python_3_11.source,
+  impure_host_toolchain=False,
+  builder=bootstrap_binaries,
+  inputs=_BASE_INPUTS,
+  build_system=_gnu,
+  env=Map.of(CC=Text('cc')),
+  phases=_gnu.phases.skip('check').after(
+    'install',
+    _Phase(
+      'check-installed',
+      (
+        Shell(
+          Text('test "$("$out/bin/python3" -c "print(6*7)")" = 42'),
+        ),
+      ),
+    ),
+  ),
+  configure_flags=(Text('--without-ensurepip'),),
+  synopsis='Python 3.11 stage-2 build',
+  description='Python interpreter built against the stage-2 glibc.',
+)
+
+__all__ += ['python_pure']
