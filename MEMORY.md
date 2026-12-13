@@ -230,6 +230,9 @@ topic; append rather than rewrite.
 - `BuildEngine.build` now returns immediately when every output is already
   valid (unless `--check`).  Previously it re-walked and rewrote the whole
   input graph for each root, which made the 13-root stage-4 build intractable.
+  When that fast path is taken but the derivation's `.drv` is missing, it
+  builds the inputs and writes the `.drv`; otherwise a parent in a clean
+  store fails with `UnknownReference` for a fixed-output input.
 - `selfhost.py` keeps the earlier stage-2 sysroot/`cc-stage2`/glibc-stage3
   experiment for historical comparison; `stage3.py` supersedes it.
 - The public repository is `github.com/jwezel/sods` (`origin`), and both CI
@@ -238,6 +241,10 @@ topic; append rather than rewrite.
     572/16, Fedora 570/18.
   - cache-roundtrip run 49136285504: publish and consume jobs succeeded
     with only the artifact cache and public key.
+  - clean-room `selfhost` run 49141670165 (2h54m): from an empty store,
+    stage-3 GCC closure 4 nodes/0 seed, stage-4 glibc 1/0, and stage-4
+    base 14/0.  `.github/workflows/selfhost.yml` is manual dispatch and
+    uploads the build logs as an artifact.
 - The GHA containers use `options: --privileged`.  They allow one bubblewrap
   namespace but deny a nested one, so the two stdio transport tests use a
   collection-time nested-bwrap probe and skip there; they still run locally.

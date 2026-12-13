@@ -261,6 +261,9 @@ real GNU hello build, and a signed local cache round-trips through
       three jobs succeeded
 - [x] signed-cache round-trip executed on GitHub Actions (run 49136285504):
       publish and consume jobs both succeeded with an artifact-only cache
+- [x] clean-room self-hosting build on GitHub Actions (run 49141670165,
+      2h54m): stage-3 GCC closure 4 nodes/0 seed, stage-4 glibc 1/0, and
+      stage-4 base 14/0, all built from an empty store
 - [x] actual C4 measurements for bash, bison, bzip2, coreutils, diffutils, ed,
       file, findutils, flex, gawk, grep, gzip, hello, lzip, m4, make,
       ncurses, patch, readline, sed, tar, which, xz, zlib, zstd, and sqlite
