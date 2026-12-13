@@ -232,11 +232,15 @@ topic; append rather than rewrite.
   input graph for each root, which made the 13-root stage-4 build intractable.
 - `selfhost.py` keeps the earlier stage-2 sysroot/`cc-stage2`/glibc-stage3
   experiment for historical comparison; `stage3.py` supersedes it.
-- The host matrix workflow is committed.  All three legs were replicated
-  locally: Arch/CachyOS (574 passed, 7 skipped), Debian trixie via Podman
-  (567 passed, 14 skipped), Fedora latest via Podman (565 passed, 16
-  skipped).  Containers need `--privileged` for nested bubblewrap, so the
-  workflow sets `options: --privileged`; GitHub Actions itself has not run.
+- The public repository is `github.com/jwezel/sods` (`origin`), and both CI
+  workflows have run there successfully:
+  - host-matrix run 49136285390: Arch 572 passed/16 skipped, Debian
+    572/16, Fedora 570/18.
+  - cache-roundtrip run 49136285504: publish and consume jobs succeeded
+    with only the artifact cache and public key.
+- The GHA containers use `options: --privileged`.  They allow one bubblewrap
+  namespace but deny a nested one, so the two stdio transport tests use a
+  collection-time nested-bwrap probe and skip there; they still run locally.
 - Clean CI hosts lack `/gnu/store`, so
   `test_verify_a_real_guix_derivation_json` now shares the `HELLO_DRV`
   skip guard used by the other Guix fixture tests.

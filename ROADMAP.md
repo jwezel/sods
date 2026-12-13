@@ -251,8 +251,11 @@ real GNU hello build, and a signed local cache round-trips through
       7 skipped
 - [x] Debian trixie leg replicated with Podman: 567 passed, 14 skipped
 - [x] Fedora latest leg replicated with Podman: 565 passed, 16 skipped
-- [ ] host-matrix workflow executed on GitHub Actions for archival logs;
-      local replication used Podman and `--privileged` for nested bubblewrap
+- [x] host-matrix executed on GitHub Actions (run 49136285390):
+      Arch 572 passed/16 skipped, Debian 572/16, Fedora 570/18; all
+      three jobs succeeded
+- [x] signed-cache round-trip executed on GitHub Actions (run 49136285504):
+      publish and consume jobs both succeeded with an artifact-only cache
 - [x] actual C4 measurements for bash, bison, bzip2, coreutils, diffutils, ed,
       file, findutils, flex, gawk, grep, gzip, hello, lzip, m4, make,
       ncurses, patch, readline, sed, tar, which, xz, zlib, zstd, and sqlite
@@ -468,7 +471,5 @@ SODS-native builders.
 
 ## Immediate next actions
 
-1. Run the host-matrix workflow on GitHub Actions to archive logs; all
-   three legs pass locally.
-2. Expose the signed cache on a long-lived HTTPS host; CI currently uses an
+1. Expose the signed cache on a long-lived HTTPS host; CI currently uses an
    Actions artifact as the transport.
