@@ -306,7 +306,9 @@ exec "$real_ld" --sysroot="$sysroot" -L"$compatdir" -L"$sysroot/usr/lib" "\$@"
 EOF
 chmod +x "$bindir/ld"
 export PATH="$bindir:$PATH"
-./Configure -des -Dprefix="$out" -Dusethreads -Dcc=cc -Dld=ld -Dman1dir=none -Dman3dir=none'''
+./Configure -des -Dprefix="$out" -Dusethreads -Dcc=cc -Dld=ld -Dman1dir=none -Dman3dir=none \
+  -Dcf_time='Thu Jan  1 00:00:00 UTC 1970' -Dcf_by=sods \
+  -Dcf_email=sods@example.invalid -Dmyuname="linux sods"'''
           )
         ),
       ),
@@ -319,6 +321,43 @@ export PATH="$bindir:$PATH"
   .after('perl-build', _Phase('perl-install', (Shell(Text('make install')),)))
   .after(
     'perl-install',
+    _Phase(
+      'normalize-timestamps',
+      (
+        Shell(Text(r'''for file in "$out"/bin/perlbug "$out"/bin/perlthanks; do
+  chmod u+w "$file"
+  sed -i "s|^my \$config_tag1 = .*|my \$config_tag1 = '5.38.2 - Thu Jan  1 00:00:00 UTC 1970';|" "$file"
+done
+for file in $(find "$out/lib" -name Config_heavy.pl -o -name config.h); do
+  chmod u+w "$file"
+  sed -i \
+    -e 's|^## Configuration time: .*|## Configuration time: Thu Jan  1 00:00:00 UTC 1970|' \
+    -e "s|^cf_time=.*|cf_time='Thu Jan  1 00:00:00 UTC 1970'|" \
+    -e 's|^ \* Configuration time: .*| * Configuration time: Thu Jan  1 00:00:00 UTC 1970|' \
+    "$file"
+done''')),
+      ),
+    ),
+  )
+  .after(
+    'normalize-timestamps',
+    _Phase(
+      'normalize-archives',
+      (
+        Shell(
+          Text(
+            'for archive in $(find "$out" -name "*.a"); do\n'
+            '  case $(head -c 8 "$archive") in\n'
+            '    "!<arch>"*) chmod u+w "$archive"; ranlib -D "$archive" ;;\n'
+            '  esac\n'
+            'done'
+          )
+        ),
+      ),
+    ),
+  )
+  .after(
+    'normalize-archives',
     _Phase(
       'check-installed',
       (

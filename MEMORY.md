@@ -179,6 +179,11 @@ topic; append rather than rewrite.
   against glibc 2.41 and passes `--check`.  The store name carries the
   `-stage2` suffix to avoid a planner collision with the seed-chain
   `python-3.11.9` package.
+- `tests/network/test_host_independent_profile.py` builds a profile from
+  the pure base and runs it under bwrap with only the store and profile
+  mounted.  The bwrap command mounts `/tmp` *before* binding the store,
+  otherwise the tmpfs hides the store.  Bash, coreutils, sed, Python, and
+  OpenSSL run with no host `/usr`.
 - `hello` 2.12.3 is the first pure converted package: builder is
   `bootstrap-binaries`, inputs are the seed bash/binutils/glibc/headers/
   sysroot plus `gnu-make` and `gcc-12`, and the sandbox has no host `/usr`.

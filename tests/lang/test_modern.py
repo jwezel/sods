@@ -147,3 +147,12 @@ def test_python_is_a_pure_stage2_build() -> None:
   names = {package.store_name for package in python_pure.inputs}
   assert {'cc-glibc-12.5.0', 'glibc-2.41'} <= names
   assert python_pure.effective_phases.get('check-installed').steps
+
+
+def test_perl_normalizes_build_metadata() -> None:
+  names = perl_pure.effective_phases.names()
+  assert 'normalize-timestamps' in names
+  assert 'normalize-archives' in names
+  configure = perl_pure.effective_phases.get('perl-configure').steps[0]
+  assert isinstance(configure, Shell)
+  assert 'cf_time=' in configure.script.value
