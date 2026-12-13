@@ -40,5 +40,13 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install --upgrade pip
           .venv/bin/pip install -e . pytest hypothesis
+      - name: Check nested bubblewrap
+        run: |
+          bwrap --unshare-all --die-with-parent --bind / / true
+          echo nested-bwrap-ok
       - name: Run offline suite
         run: .venv/bin/pytest -m "not network"
+      - name: Show daemon build logs
+        if: failure()
+        run: |
+          find /tmp/pytest-of-root -name '*.log' -type f -maxdepth 5 -print -exec tail -80 {} \;
