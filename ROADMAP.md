@@ -246,6 +246,11 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] signed-cache CI round-trip: the publish job uploads a signed cache
       and public key, and the consume job substitutes it over HTTP into a
       fresh store without the publisher store or secret key
+- [x] signed cache published on a long-lived HTTPS host: branch
+      `signed-cache` at
+      `https://raw.githubusercontent.com/jwezel/sods/signed-cache/`;
+      consumed into an empty store with signature, reference, content, and
+      store.verify checks
 - [x] host-matrix workflow covers Debian, Fedora, and Arch containers
 - [x] Arch/CachyOS leg replicated locally in a fresh venv: 574 passed,
       7 skipped
@@ -471,5 +476,5 @@ SODS-native builders.
 
 ## Immediate next actions
 
-1. Expose the signed cache on a long-lived HTTPS host; CI currently uses an
-   Actions artifact as the transport.
+1. Move the bootstrap `signed-cache` branch to object storage/CDN for real
+   closures; GitHub raw caps individual files at 100 MB.

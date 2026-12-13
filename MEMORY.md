@@ -254,6 +254,13 @@ topic; append rather than rewrite.
   `.github/workflows/cache-roundtrip.yml` runs publish and consume as
   separate jobs, carrying only the cache and public key through an Actions
   artifact; the consumer never sees the publisher store or secret key.
+- The signed cache is also published on the orphan branch `signed-cache`
+  at `https://raw.githubusercontent.com/jwezel/sods/signed-cache/` (narinfo
+  at the root, `nar/`, `public.key`).  Removing the store and running
+  `sods substitute --url <base>/ --public-key sods-roundtrip:<base64>` into
+  an empty store verifies the signature, references, contents, and
+  `store.verify()`.  It currently carries two demo paths; GitHub raw caps
+  files at 100 MB, so real closures need object storage/CDN.
 - `.github/workflows/host-matrix.yml` runs the offline suite in Debian
   trixie, Fedora, and Arch containers (Arch stands in for CachyOS's
   package base).
