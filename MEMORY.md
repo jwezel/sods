@@ -205,6 +205,10 @@ topic; append rather than rewrite.
   checksum covered the pre-strip binary).  The stage-3 output ships the
   shared `libstdc++`/`libgcc_s` from the stage-2 C++ compiler with an
   rpath to its own `lib64`, so no stage-2 C++ runtime is referenced.
+- `tools/build_selfhosted.py --check --verify-closure` rebuilds the
+  stage-2 binutils, stage-3 sysroot/GCC, and stage-4 glibc, compares each
+  registered NAR, and rejects bootstrap/stage-2 references in the final
+  closures.
 - `selfhost.py` keeps the earlier stage-2 sysroot/`cc-stage2`/glibc-stage3
   experiment for historical comparison; `stage3.py` supersedes it.
 - The host matrix workflow is committed and the Arch/CachyOS leg was
