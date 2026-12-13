@@ -216,6 +216,13 @@ topic; append rather than rewrite.
   `tools/build_stage4_base.py --verify-closure` rebuilds and asserts it,
   and `tests/network/test_stage4_base.py` checks the binaries and a
   bwrap-only profile.
+- The stage-4 set is exposed through `STAGE4_REGISTRY`/`package_by_name`
+  as `bash-stage4`, `coreutils-stage4`, ... and as the
+  `BASE_SETS['stage4-base']` group.
+  `sods install stage4-base` expands the group and records the suffixed
+  registry names in the manifest, so `upgrade` resolves the stage-4
+  packages rather than the converted ones.  `describe` and `remove`
+  understand the group too.
 - Perl's generated metadata needed extra stage-4 rewriting: replace
   `gcc-12.5.0-stage2`, `binutils-2.42`, and `glibc-2.41`, then delete the
   full stage3-sysroot path from `Config.pm`/`Config_heavy.pl`.  Otherwise

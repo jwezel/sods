@@ -42,7 +42,42 @@ from sods.pkgs.packages.which import which
 from sods.pkgs.packages.xz import xz
 from sods.pkgs.packages.zlib import zlib
 from sods.pkgs.packages.zstd import zstd
+from sods.pkgs.base4 import (
+  bash_stage4,
+  coreutils_stage4,
+  gawk_stage4,
+  grep_stage4,
+  gzip_stage4,
+  openssl_stage4,
+  perl_stage4,
+  pkgconf_stage4,
+  python_stage4,
+  sed_stage4,
+  tar_stage4,
+  xz_stage4,
+  zstd_stage4,
+)
 from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
+
+STAGE4_PACKAGES: tuple[tuple[str, Package], ...] = (
+  ('bash-stage4', bash_stage4),
+  ('coreutils-stage4', coreutils_stage4),
+  ('gawk-stage4', gawk_stage4),
+  ('grep-stage4', grep_stage4),
+  ('gzip-stage4', gzip_stage4),
+  ('openssl-stage4', openssl_stage4),
+  ('perl-stage4', perl_stage4),
+  ('pkgconf-stage4', pkgconf_stage4),
+  ('python-stage4', python_stage4),
+  ('sed-stage4', sed_stage4),
+  ('tar-stage4', tar_stage4),
+  ('xz-stage4', xz_stage4),
+  ('zstd-stage4', zstd_stage4),
+)
+
+BASE_SETS: Map[str, tuple[tuple[str, Package], ...]] = Map(
+  [('stage4-base', STAGE4_PACKAGES)]
+)
 
 PACKAGES: Map[str, Package] = Map(
   [
@@ -77,10 +112,14 @@ PACKAGES: Map[str, Package] = Map(
   ]
 )
 
+STAGE4_REGISTRY: Map[str, Package] = Map(STAGE4_PACKAGES)
+
 
 def package_by_name(name: str) -> Package:
   '''Look up a package in the built-in set.'''
   found = PACKAGES.get(name)
+  if found is None:
+    found = STAGE4_REGISTRY.get(name)
   if found is None:
     raise PackageError(f'unknown package: {name}')
   return found
@@ -90,7 +129,10 @@ __all__ = [
   'BuildSystem',
   'Copy',
   'Origin',
+  'BASE_SETS',
   'PACKAGES',
+  'STAGE4_PACKAGES',
+  'STAGE4_REGISTRY',
   'Package',
   'Phase',
   'Phases',

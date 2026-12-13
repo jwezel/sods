@@ -15,7 +15,7 @@ from sods.drv.derivation import Derivation
 from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan
-from sods.pkgs import package_by_name
+from sods.pkgs import BASE_SETS, Package, package_by_name
 from sods.profile.errors import ProfileError
 from sods.profile.manifest import Manifest, ManifestEntry
 from sods.profile.profile import ProfileManager, create_generation
@@ -145,12 +145,29 @@ def _engine(
   )
 
 
-def _entry(package, outputs: Map[str, StorePath]) -> ManifestEntry:
+def _entry(
+  package: Package, outputs: Map[str, StorePath], name: str | None = None
+) -> ManifestEntry:
   return ManifestEntry(
-    package.name,
+    name or package.name,
     package.version,
-    Map((name, str(path)) for name, path in outputs.items()),
+    Map((output, str(path)) for output, path in outputs.items()),
   )
+
+
+def _registry_entries(name: str) -> tuple[tuple[str, Package], ...]:
+  '''Return registry names and packages for a name or base-set group.'''
+  group = BASE_SETS.get(name)
+  if group is not None:
+    return group
+  return ((name, package_by_name(name)),)
+
+
+def _group_names(name: str) -> tuple[str, ...] | None:
+  group = BASE_SETS.get(name)
+  if group is None:
+    return None
+  return tuple(registry_name for registry_name, _package in group)
 
 
 def _substituter(store: Store, arguments: argparse.Namespace) -> Substituter | None:
@@ -193,11 +210,13 @@ def _install(arguments: argparse.Namespace) -> int:
     engine = _engine(store, plan, arguments)
     substituter = _substituter(store, arguments)
     for name in arguments.names:
-      package = package_by_name(name)
-      derivation = plan.derivation(package)
-      _try_substitute(store, plan, derivation, substituter)
-      build_derivation(store, plan.graph, derivation, engine)
-      manifest = manifest.add(_entry(package, plan.graph.output_paths(derivation)))
+      for registry_name, package in _registry_entries(name):
+        derivation = plan.derivation(package)
+        _try_substitute(store, plan, derivation, substituter)
+        build_derivation(store, plan.graph, derivation, engine)
+        manifest = manifest.add(
+          _entry(package, plan.graph.output_paths(derivation), registry_name)
+        )
     generation = create_generation(manager, store, manifest)
     print(f'generation {generation[0]} {generation[2]}')
     return 0
@@ -208,7 +227,12 @@ def _remove(arguments: argparse.Namespace) -> int:
     manager = _manager(arguments, store)
     manifest = manager.current_manifest()
     for name in arguments.names:
-      manifest = manifest.remove(name)
+      group = _group_names(name)
+      if group is None:
+        manifest = manifest.remove(name)
+      else:
+        for registry_name in group:
+          manifest = manifest.remove(registry_name)
     generation = create_generation(manager, store, manifest)
     print(f'generation {generation[0]} {generation[2]}')
     return 0
@@ -310,6 +334,12 @@ def _graph(arguments: argparse.Namespace) -> int:
 
 
 def _describe(arguments: argparse.Namespace) -> int:
+  group = BASE_SETS.get(arguments.name)
+  if group is not None:
+    print(f'Base set: {arguments.name}')
+    for registry_name, package in group:
+      print(f'  {registry_name} {package.version}')
+    return 0
   package = package_by_name(arguments.name)
   print(f'Name: {package.name}')
   print(f'Version: {package.version}')

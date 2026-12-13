@@ -238,6 +238,10 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] stage-4 base closure: 14 nodes (13 packages plus glibc-2.41-stage4),
       0 seed nodes; binaries and a bwrap-only profile run; reproducible via
       `tools/build_stage4_base.py --verify-closure`
+- [x] stage-4 base exposed in the package registry: individual
+      `bash-stage4`/`coreutils-stage4`/... names plus the `stage4-base`
+      group; `sods install stage4-base` expands to all 13 suffixed
+      manifest entries, and describe/remove understand the group
 - [x] signed binary cache can be served over HTTP with `sods cache serve`
 - [x] signed-cache CI round-trip: the publish job uploads a signed cache
       and public key, and the consume job substitutes it over HTTP into a
@@ -464,9 +468,7 @@ SODS-native builders.
 
 ## Immediate next actions
 
-1. Point the default profile manifest at the stage-4 base set now that its
-   closure is verified.
-2. Run the host-matrix workflow on GitHub Actions to archive logs; all
+1. Run the host-matrix workflow on GitHub Actions to archive logs; all
    three legs pass locally.
-3. Expose the signed cache on a long-lived HTTPS host; CI currently uses an
+2. Expose the signed cache on a long-lived HTTPS host; CI currently uses an
    Actions artifact as the transport.
