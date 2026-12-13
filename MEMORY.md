@@ -165,9 +165,10 @@ topic; append rather than rewrite.
   steps; compile-only invocations are untouched.
 - Binutils 2.42-stage2 and glibc 2.41-stage2 are rebuilt by the stage-2 GCC.
   `glibc_stage2` uses the real `gcc` (no target specs) and the known-good
-  2.42 linker; it builds successfully.  `coreutils_stage2` is the first
-  pure base package, with `--disable-libcap --disable-nls` and a direct
-  version/echo check.
+  2.42 linker; it builds and passes `--check`.  `coreutils_pure`, `sed_pure`,
+  `grep_pure`, and `tar_pure` are the first pure base packages.  Coreutils
+  disables libcap/NLS; grep disables PCRE; all four pass `--check` and link
+  only store glibc.
 - `hello` 2.12.3 is the first pure converted package: builder is
   `bootstrap-binaries`, inputs are the seed bash/binutils/glibc/headers/
   sysroot plus `gnu-make` and `gcc-12`, and the sandbox has no host `/usr`.

@@ -12,7 +12,7 @@ from sods.pkgs.modern import (
   linux_headers,
   modern_sysroot,
 )
-from sods.pkgs.base import coreutils_pure
+from sods.pkgs.base import coreutils_pure, grep_pure, sed_pure, tar_pure
 from sods.pkgs.phases import Shell
 
 
@@ -64,3 +64,10 @@ def test_coreutils_is_a_pure_stage2_build() -> None:
   names = {package.store_name for package in coreutils_pure.inputs}
   assert {'cc-glibc-12.5.0', 'glibc-2.41', 'binutils-2.42'} <= names
   assert coreutils_pure.effective_phases.get('check').steps
+
+
+def test_the_pure_base_set_links_the_stage2_toolchain() -> None:
+  for package in (coreutils_pure, sed_pure, grep_pure, tar_pure):
+    assert package.impure_host_toolchain is False
+    names = {item.store_name for item in package.inputs}
+    assert {'cc-glibc-12.5.0', 'glibc-2.41', 'binutils-2.42'} <= names
