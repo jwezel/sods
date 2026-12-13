@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import shutil
 import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -37,6 +38,38 @@ def _builder(tmp_path: Path, store_dir: Path, db: Path) -> CommandStore:
   )
 
 
+def _nested_bwrap_available() -> bool:
+  if shutil.which('bwrap') is None:
+    return False
+  try:
+    completed = subprocess.run(
+      [
+        'bwrap',
+        '--bind',
+        '/',
+        '/',
+        '--',
+        'bwrap',
+        '--unshare-all',
+        '--die-with-parent',
+        '--bind',
+        '/',
+        '/',
+        'true',
+      ],
+      stdout=subprocess.DEVNULL,
+      stderr=subprocess.DEVNULL,
+      check=False,
+      timeout=10,
+    )
+  except (OSError, subprocess.TimeoutExpired):
+    return False
+  return completed.returncode == 0
+
+
+NESTED_BWRAP = _nested_bwrap_available()
+
+
 def test_command_store_queries_build_and_nar(tmp_path: Path) -> None:
   store_dir = tmp_path / 'store'
   client = _builder(tmp_path, store_dir, tmp_path / 'db.sqlite')
@@ -67,7 +100,7 @@ def test_command_store_queries_build_and_nar(tmp_path: Path) -> None:
     client.close()
 
 
-@pytest.mark.skipif(shutil.which('bwrap') is None, reason='bubblewrap is required')
+@pytest.mark.skipif(not NESTED_BWRAP, reason='nested bubblewrap is not permitted')
 def test_build_and_copy_over_stdio(tmp_path: Path) -> None:
   store_path = tmp_path / 'store'
   remote_store = tmp_path / 'remote-store'
@@ -119,7 +152,7 @@ def test_build_and_copy_over_stdio(tmp_path: Path) -> None:
     client.close()
 
 
-@pytest.mark.skipif(shutil.which('bwrap') is None, reason='bubblewrap is required')
+@pytest.mark.skipif(not NESTED_BWRAP, reason='nested bubblewrap is not permitted')
 def test_build_and_copy_cli_over_stdio(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
