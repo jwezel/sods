@@ -12,7 +12,17 @@ from sods.pkgs.modern import (
   linux_headers,
   modern_sysroot,
 )
-from sods.pkgs.base import coreutils_pure, grep_pure, sed_pure, tar_pure
+from sods.pkgs.base import (
+  bash_pure,
+  coreutils_pure,
+  gawk_pure,
+  grep_pure,
+  gzip_pure,
+  sed_pure,
+  tar_pure,
+  xz_pure,
+  zstd_pure,
+)
 from sods.pkgs.phases import Shell
 
 
@@ -67,7 +77,32 @@ def test_coreutils_is_a_pure_stage2_build() -> None:
 
 
 def test_the_pure_base_set_links_the_stage2_toolchain() -> None:
-  for package in (coreutils_pure, sed_pure, grep_pure, tar_pure):
+  for package in (
+    bash_pure,
+    coreutils_pure,
+    sed_pure,
+    grep_pure,
+    tar_pure,
+    gawk_pure,
+    gzip_pure,
+    xz_pure,
+    zstd_pure,
+  ):
     assert package.impure_host_toolchain is False
     names = {item.store_name for item in package.inputs}
     assert {'cc-glibc-12.5.0', 'glibc-2.41', 'binutils-2.42'} <= names
+
+
+def test_bash_uses_its_bundled_readline() -> None:
+  assert bash_pure.impure_host_toolchain is False
+  assert bash_pure.native_inputs == ()
+  configure = bash_pure.effective_phases.get('configure').steps[0]
+  assert isinstance(configure, Shell)
+  assert '--without-bash-malloc' in configure.script.value
+  assert '--with-installed-readline' not in configure.script.value
+
+
+def test_compression_packages_keep_their_declared_outputs() -> None:
+  assert xz_pure.outputs == ('out', 'static')
+  assert zstd_pure.outputs == ('out', 'lib', 'static')
+  assert zstd_pure.env['CC'].value == 'cc'

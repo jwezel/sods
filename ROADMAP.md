@@ -194,8 +194,9 @@ real GNU hello build, and a signed local cache round-trips through
       glibc 2.41 built reproducibly in the store
 - [x] full GCC 12.5 stage-2 built from source; `cc-glibc` adds the target
       runtime paths; binutils 2.42 and glibc 2.41 rebuilt by that compiler
-- [x] first base-runtime packages: pure coreutils 9.1, sed 4.9, grep 3.11,
-      and tar 1.35 against glibc 2.41 (all reproducible)
+- [x] pure base runtime so far: coreutils 9.1, sed 4.9, grep 3.11, tar
+      1.35, bash 5.2.37 (bundled readline), gawk 5.3.0, gzip 1.14, xz
+      5.4.5, and zstd 1.5.7 against glibc 2.41 (all reproducible)
 - [x] Python 3.11 built from source with gcc-12
 - [x] replace the one impure seed extraction with a fully seeded `tar`/`xz`
 - [x] NAR export/import and `sods copy` daemon-to-store transport
@@ -435,8 +436,7 @@ SODS-native builders.
 
 1. Decide whether the self-hosted glibc replaces the first glibc in the
    base profile.
-2. Finish the base package set: bash, gawk, gzip, xz, zstd, pkgconf,
-   openssl, and Python.
+2. Finish the base package set: pkgconf, openssl, and Python.
 3. Prove a profile is host-independent in a container with no host `/usr`
    development files.
 4. Publish a signed remote cache so a fresh host needs only the seed.
