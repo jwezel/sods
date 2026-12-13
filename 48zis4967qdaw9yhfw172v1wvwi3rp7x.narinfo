@@ -1,0 +1,9 @@
+StorePath: /home/j/.local/tmp/opencode/sods/remote-cache/store/48zis4967qdaw9yhfw172v1wvwi3rp7x-cache-dependency
+URL: nar/1zqqmdgp5qbk6qqhvbx73s8qym1x3labqlnbiwka8mj8xpqr41fp.nar
+Compression: none
+FileHash: sha256:d70592f1ed4856a4268fcb52bc141d3d548f911ea7af0d313673e1725fab18ff
+FileSize: 136
+NarHash: sha256:d70592f1ed4856a4268fcb52bc141d3d548f911ea7af0d313673e1725fab18ff
+NarSize: 136
+References: 
+Sig: sods-roundtrip:sz0sfNinBuWA4cMnyhQjYzyTI1ShpxHqZGkFjw6PFHqb0TW+9K/BRxDMh+9U9Li3hVpRsedkTP9MweFqYlGrDg==
