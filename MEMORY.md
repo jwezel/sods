@@ -169,7 +169,12 @@ topic; append rather than rewrite.
   coreutils, sed, grep, tar, bash, gawk, gzip, xz, and zstd.  Bash uses its
   bundled readline (no readline/ncurses inputs); gzip/xz/zstd use direct
   round-trip checks; every package links only store glibc and passes
-  `--check`.
+  `--check`.  pkgconf 3.0.7 adds the `pkg-config` compatibility symlink;
+  openssl 3.5.9 is built with pure Perl 5.38.2.  Perl needs compatibility
+  `librt`/`libdl`/`libpthread`/`libutil` linker scripts and an `ld` wrapper
+  that adds the modern sysroot; OpenSSL's `Configure` shebang and `CC=cc`
+  are set explicitly.  Perl's output is not bit-reproducible yet, so only
+  the interpreter check is enforced; OpenSSL itself is reproducible.
 - `hello` 2.12.3 is the first pure converted package: builder is
   `bootstrap-binaries`, inputs are the seed bash/binutils/glibc/headers/
   sysroot plus `gnu-make` and `gcc-12`, and the sandbox has no host `/usr`.

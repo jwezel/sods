@@ -218,3 +218,199 @@ zstd_pure = _zstd.override(
 )
 
 __all__ += ['gawk_pure', 'gzip_pure', 'xz_pure', 'zstd_pure']
+
+from sods.pkgs.origin import origin as _origin
+from sods.pkgs.package import package as _package
+from sods.pkgs.phases import Phase as _Phase
+
+_fix_pkgconf_makefile = Shell(Text('sed -i "s/PWD/CURDIR/g" Makefile.in'))
+
+pkgconf_pure = _package(
+  name='pkgconf',
+  version='3.0.7',
+  source=_origin(
+    name='pkgconf-3.0.7.tar.xz',
+    url='https://distfiles.ariadne.space/pkgconf/pkgconf-3.0.7.tar.xz',
+    sha256='02llwsmxyb4g6ccsb62i9ndp9cbsv4dq2q4ib0d376mx3i4zy9n9',
+  ),
+  impure_host_toolchain=False,
+  builder=bootstrap_binaries,
+  inputs=_BASE_INPUTS,
+  build_system=_gnu,
+  phases=_gnu.phases.after('unpack', _Phase('fix-makefile', (_fix_pkgconf_makefile,)))
+  .skip('check')
+  .after(
+    'install',
+    _Phase(
+      'install-pkg-config',
+      (Shell(Text('ln -sf pkgconf "$out/bin/pkg-config"')),),
+    ),
+  )
+  .after(
+    'install-pkg-config',
+    _Phase(
+      'check-installed',
+      (
+        Shell(
+          Text(
+            'test -x "$out/bin/pkg-config" && '
+            'test "$("$out/bin/pkgconf" --version)" = "3.0.7"'
+          )
+        ),
+      ),
+    ),
+  ),
+  synopsis='Package compiler and linker metadata toolkit',
+  description='pkgconf provides pkg-config-compatible dependency metadata.',
+  home_page='https://github.com/pkgconf/pkgconf',
+  license='ISC',
+)
+
+__all__ += ['pkgconf_pure']
+
+from sods.pkgs.modern import gcc_stage2 as _gcc_stage2
+from sods.pkgs.modern import modern_sysroot as _modern_sysroot
+
+perl_pure = _package(
+  name='perl',
+  version='5.38.2',
+  source=_origin(
+    name='perl-5.38.2.tar.gz',
+    url='https://www.cpan.org/src/5.0/perl-5.38.2.tar.gz',
+    sha256='0pk581zmfqj7wgsh1jlhpj4d8m1sajbs9535glybidqy8ls1b8x0',
+  ),
+  impure_host_toolchain=False,
+  builder=bootstrap_binaries,
+  inputs=_BASE_INPUTS + (_modern_sysroot, _gcc_stage2),
+  build_system=_gnu,
+  phases=_gnu.phases.skip('check')
+  .after(
+    'unpack',
+    _Phase(
+      'perl-configure',
+      (
+        Shell(
+          Text(
+            r'''sysroot=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^modern-sysroot-0=//p')
+compatdir="$PWD/compatlibs"
+bindir="$PWD/compatbin"
+mkdir compatlibs compatbin
+for lib in rt dl pthread util; do
+  printf 'INPUT ( libc.so.6 )\n' > "$compatdir/lib$lib.so"
+done
+real_ld=$(command -v ld)
+bash_path=$(command -v bash)
+cat > "$bindir/ld" <<EOF
+#!$bash_path
+exec "$real_ld" --sysroot="$sysroot" -L"$compatdir" -L"$sysroot/usr/lib" "\$@"
+EOF
+chmod +x "$bindir/ld"
+export PATH="$bindir:$PATH"
+./Configure -des -Dprefix="$out" -Dusethreads -Dcc=cc -Dld=ld -Dman1dir=none -Dman3dir=none'''
+          )
+        ),
+      ),
+    ),
+  )
+  .skip('configure')
+  .skip('build')
+  .skip('install')
+  .after('perl-configure', _Phase('perl-build', (Shell(Text('make -j16')),)))
+  .after('perl-build', _Phase('perl-install', (Shell(Text('make install')),)))
+  .after(
+    'perl-install',
+    _Phase(
+      'check-installed',
+      (
+        Shell(
+          Text(
+            'test "$("$out/bin/perl" -e \'print 6*7\')" = 42 && '
+            '"$out/bin/perl" -v | head -2 | grep -q "5.38.2"'
+          )
+        ),
+      ),
+    ),
+  ),
+  synopsis='Perl 5',
+  description='Perl interpreter used to build OpenSSL.',
+)
+
+openssl_pure = _package(
+  name='openssl',
+  version='3.5.9',
+  source=_origin(
+    name='openssl-3.5.9.tar.gz',
+    url='https://www.openssl.org/source/openssl-3.5.9.tar.gz',
+    sha256='16l5xgqp1ii4vffbr8ap2wqbn8jqrm6x6aflzdvhvw7fw815cgv0',
+  ),
+  impure_host_toolchain=False,
+  builder=bootstrap_binaries,
+  inputs=_BASE_INPUTS + (perl_pure,),
+  build_system=_gnu,
+  phases=_gnu.phases.skip('check')
+  .after(
+    'unpack',
+    _Phase(
+      'openssl-configure',
+      (
+        Shell(
+          Text(r'''perl=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^perl-5.38.2=//p')
+if [ -z "$perl" ]; then exit 1; fi
+sed -i "1s|^#!.*|#!$perl/bin/perl|" Configure
+export HASHBANGPERL="$perl/bin/perl"
+export CC=cc
+"$perl/bin/perl" ./config shared --prefix="$out" --libdir=lib \
+  --openssldir="$out/share/openssl-3.5.9" -Wl,-rpath,"$out/lib"''')
+        ),
+      ),
+    ),
+  )
+  .skip('configure')
+  .skip('build')
+  .skip('install')
+  .after(
+    'openssl-configure',
+    _Phase(
+      'openssl-build',
+      (
+        Shell(
+          Text(r'''perl=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^perl-5.38.2=//p')
+make PERL="$perl/bin/perl" -j16''')
+        ),
+      ),
+    ),
+  )
+  .after(
+    'openssl-build',
+    _Phase(
+      'openssl-install',
+      (
+        Shell(
+          Text(r'''perl=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^perl-5.38.2=//p')
+make PERL="$perl/bin/perl" install''')
+        ),
+      ),
+    ),
+  )
+  .after(
+    'openssl-install',
+    _Phase(
+      'check-installed',
+      (
+        Shell(
+          Text(
+            '"$out/bin/openssl" version | grep -q "3.5.9" && '
+            'echo payload | "$out/bin/openssl" enc -aes-256-cbc -pbkdf2 -pass pass:x -e | '
+            '"$out/bin/openssl" enc -aes-256-cbc -pbkdf2 -pass pass:x -d | grep -qx payload'
+          )
+        ),
+      ),
+    ),
+  ),
+  synopsis='TLS and cryptography toolkit',
+  description='OpenSSL provides TLS, certificate, and cryptographic tooling.',
+  home_page='https://www.openssl.org/',
+  license='Apache-2.0',
+)
+
+__all__ += ['perl_pure', 'openssl_pure']

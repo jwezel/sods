@@ -18,6 +18,9 @@ from sods.pkgs.base import (
   gawk_pure,
   grep_pure,
   gzip_pure,
+  openssl_pure,
+  perl_pure,
+  pkgconf_pure,
   sed_pure,
   tar_pure,
   xz_pure,
@@ -87,6 +90,9 @@ def test_the_pure_base_set_links_the_stage2_toolchain() -> None:
     gzip_pure,
     xz_pure,
     zstd_pure,
+    pkgconf_pure,
+    openssl_pure,
+    perl_pure,
   ):
     assert package.impure_host_toolchain is False
     names = {item.store_name for item in package.inputs}
@@ -106,3 +112,28 @@ def test_compression_packages_keep_their_declared_outputs() -> None:
   assert xz_pure.outputs == ('out', 'static')
   assert zstd_pure.outputs == ('out', 'lib', 'static')
   assert zstd_pure.env['CC'].value == 'cc'
+
+
+def test_pkgconf_installs_the_compatibility_name() -> None:
+  assert pkgconf_pure.impure_host_toolchain is False
+  names = {package.store_name for package in pkgconf_pure.inputs}
+  assert {'cc-glibc-12.5.0', 'glibc-2.41'} <= names
+  install = pkgconf_pure.effective_phases.get('install-pkg-config').steps[0]
+  assert isinstance(install, Shell)
+  assert 'pkg-config' in install.script.value
+
+
+def test_openssl_uses_the_pure_perl_build() -> None:
+  assert openssl_pure.impure_host_toolchain is False
+  names = {package.store_name for package in openssl_pure.inputs}
+  assert {'perl-5.38.2', 'cc-glibc-12.5.0', 'glibc-2.41'} <= names
+  configure = openssl_pure.effective_phases.get('openssl-configure').steps[0]
+  assert isinstance(configure, Shell)
+  assert 'HASHBANGPERL' in configure.script.value
+  assert 'CC=cc' in configure.script.value
+
+
+def test_perl_is_a_pure_tool_build() -> None:
+  assert perl_pure.impure_host_toolchain is False
+  names = {package.store_name for package in perl_pure.inputs}
+  assert {'modern-sysroot-0', 'gcc-12.5.0-stage2'} <= names
