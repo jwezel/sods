@@ -184,6 +184,13 @@ topic; append rather than rewrite.
   mounted.  The bwrap command mounts `/tmp` *before* binding the store,
   otherwise the tmpfs hides the store.  Bash, coreutils, sed, Python, and
   OpenSSL run with no host `/usr`.
+- `src/sods/pkgs/selfhost.py` adds a stage-2 sysroot, a `cc-stage2` target
+  driver, and `glibc-2.41-stage3`.  The stage-3 glibc builds and passes its
+  version check.  Its helper binaries still record the stage-2 glibc and
+  gcc paths (and the stage-2 glibc output records seed paths), so the
+  runtime closure of the pure base still includes `bootstrap-*`/`gcc-12`
+  nodes.  Self-hosting is therefore **not yet verified**; the next step is
+  a stage-3 compiler/base closure with those references removed.
 - `hello` 2.12.3 is the first pure converted package: builder is
   `bootstrap-binaries`, inputs are the seed bash/binutils/glibc/headers/
   sysroot plus `gnu-make` and `gcc-12`, and the sandbox has no host `/usr`.

@@ -373,8 +373,9 @@ binutils_stage2 = Package(
         Shell(
           Text(
             r'''gcc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^gcc-12.5.0-stage2=//p')
-if [ -z "$gcc" ]; then exit 1; fi
-CC="$gcc/bin/gcc" ./configure --prefix="$out" \
+glibc=$(printf '%s\n' "$SODS_INPUTS" | sed -n 's/^glibc-2.41=//p')
+if [ -z "$gcc" ] || [ -z "$glibc" ]; then exit 1; fi
+CC="$gcc/bin/gcc" LDFLAGS="-Wl,-rpath,$glibc/lib -Wl,-dynamic-linker,$glibc/lib/ld-linux-x86-64.so.2" ./configure --prefix="$out" \
   --disable-nls --disable-werror --disable-gdb --disable-gdbserver \
   --disable-sim --disable-readline --disable-gprofng --disable-doc'''
           )
