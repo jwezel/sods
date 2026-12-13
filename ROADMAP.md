@@ -233,6 +233,9 @@ real GNU hello build, and a signed local cache round-trips through
       (`glibc-2.41-stage4`) is built by stage-3 GCC with a single-node
       closure; both pass `--check`
 - [x] signed binary cache can be served over HTTP with `sods cache serve`
+- [x] signed-cache CI round-trip: the publish job uploads a signed cache
+      and public key, and the consume job substitutes it over HTTP into a
+      fresh store without the publisher store or secret key
 - [x] host-matrix workflow covers Debian, Fedora, and Arch containers
 - [x] Arch/CachyOS leg replicated locally in a fresh venv: 573 passed
 - [ ] Debian and Fedora legs executed; no container runtime was available
@@ -456,4 +459,5 @@ SODS-native builders.
    profile.
 2. Run the Debian and Fedora matrix legs on a container host or GitHub
    runner.
-3. Publish the signed cache from CI and consume it from a clean host.
+3. Expose the signed cache on a long-lived HTTPS host; CI currently uses an
+   Actions artifact as the transport.

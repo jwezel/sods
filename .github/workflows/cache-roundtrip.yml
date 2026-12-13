@@ -1,0 +1,43 @@
+name: cache-roundtrip
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install SODS
+        run: python -m pip install -e .
+      - name: Publish a signed cache
+        run: python tools/cache_roundtrip.py publish --work-dir /tmp/sods-cache-roundtrip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-cache
+          path: /tmp/sods-cache-roundtrip/publish
+          if-no-files-found: error
+
+  consume:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install SODS
+        run: python -m pip install -e .
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-cache
+          path: /tmp/sods-cache-roundtrip/publish
+      - name: Consume the cache over HTTP
+        run: python tools/cache_roundtrip.py consume --work-dir /tmp/sods-cache-roundtrip

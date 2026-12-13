@@ -218,6 +218,12 @@ topic; append rather than rewrite.
   and NAR files with `SimpleHTTPRequestHandler`.  The signed-cache test
   publishes a path, serves it over HTTP, substitutes it into an empty
   store, and verifies the Ed25519 signature and NAR hash.
+- `tools/cache_roundtrip.py` publishes a signed cache (narinfo/NAR plus a
+  public key) and consumes it over localhost HTTP into a fresh store,
+  checking signatures, references, file contents, and `store.verify()`.
+  `.github/workflows/cache-roundtrip.yml` runs publish and consume as
+  separate jobs, carrying only the cache and public key through an Actions
+  artifact; the consumer never sees the publisher store or secret key.
 - `.github/workflows/host-matrix.yml` runs the offline suite in Debian
   trixie, Fedora, and Arch containers (Arch stands in for CachyOS's
   package base).
