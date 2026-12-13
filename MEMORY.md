@@ -194,11 +194,22 @@ topic; append rather than rewrite.
   borrowed rpaths in favour of the store glibc.
   `tests/network/test_host_independent_profile.py` asserts the closure has
   no `bootstrap-*`, `gcc-12`, sysroot, `cc-*`, or `binutils-2.42` markers.
-- `src/sods/pkgs/selfhost.py` still holds the stage-2 sysroot, `cc-stage2`
-  driver, and `glibc-2.41-stage3` experiment.  A self-hosted (stage-3) GCC
-  and stage-4 glibc are **not** built yet, so toolchain self-hosting is
-  still open even though the base runtime no longer depends on the
-  stage-2 compiler.
+- `src/sods/pkgs/stage3.py` builds the self-hosted toolchain:
+  `gcc-12.5.0-stage3` (compiled by stage-2 GCC; C++ host tools come from
+  `gcc-12.5.0-stage2-cxx`), a stage3 sysroot, and `glibc-2.41-stage4`
+  (built by stage-3 GCC).  The stage-3 GCC closure is four seed-free nodes
+  (stage-3 GCC, glibc 2.41, stage3-sysroot, sed); stage-4 glibc is a single
+  self-node.  Both pass `--check`.
+- GCC reproducibility needed two fixes: compile with `-frandom-seed=0`,
+  and patch `gcc/genchecksum.cc` to emit a fixed PCH checksum (the
+  checksum covered the pre-strip binary).  The stage-3 output ships the
+  shared `libstdc++`/`libgcc_s` from the stage-2 C++ compiler with an
+  rpath to its own `lib64`, so no stage-2 C++ runtime is referenced.
+- `selfhost.py` keeps the earlier stage-2 sysroot/`cc-stage2`/glibc-stage3
+  experiment for historical comparison; `stage3.py` supersedes it.
+- The host matrix workflow is committed and the Arch/CachyOS leg was
+  replicated locally in a fresh venv (573 passed).  Debian and Fedora need
+  a container runtime or GitHub runner, neither of which was available.
 - `sods cache serve --cache DIR --listen HOST:PORT` serves the narinfo
   and NAR files with `SimpleHTTPRequestHandler`.  The signed-cache test
   publishes a path, serves it over HTTP, substitutes it into an empty

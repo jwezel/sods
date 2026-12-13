@@ -227,12 +227,16 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] seed-free base closure: glibc strips build debug info, and the pure
       packages remove generated build-path metadata, so the runtime closure
       of all 13 base packages is just the base packages plus glibc
-- [ ] toolchain self-hosting: a stage-3 GCC built by the stage-2 compiler
-      and a stage-4 glibc are not built yet; the seed-free base does not
-      depend on the stage-2 compiler at runtime
+- [x] toolchain self-hosting: stage-3 GCC (`gcc-12.5.0-stage3`) is built by
+      the stage-2 compiler, its runtime closure is four seed-free nodes
+      (stage-3 GCC, glibc, stage3-sysroot, sed), and stage-4 glibc
+      (`glibc-2.41-stage4`) is built by stage-3 GCC with a single-node
+      closure; both pass `--check`
 - [x] signed binary cache can be served over HTTP with `sods cache serve`
-- [x] host-distro CI workflow runs the offline suite on Debian, Fedora,
-      and Arch containers
+- [x] host-matrix workflow covers Debian, Fedora, and Arch containers
+- [x] Arch/CachyOS leg replicated locally in a fresh venv: 573 passed
+- [ ] Debian and Fedora legs executed; no container runtime was available
+      in the development environment
 - [x] actual C4 measurements for bash, bison, bzip2, coreutils, diffutils, ed,
       file, findutils, flex, gawk, grep, gzip, hello, lzip, m4, make,
       ncurses, patch, readline, sed, tar, which, xz, zlib, zstd, and sqlite
@@ -448,8 +452,8 @@ SODS-native builders.
 
 ## Immediate next actions
 
-1. Decide whether the self-hosted glibc replaces the first glibc in the
-   base profile.
-2. Build a stage-3 GCC and stage-4 glibc so the toolchain itself, not just
-   the base runtime, is seed-free.
+1. Decide whether stage-4 glibc replaces the stage-2 glibc in the base
+   profile.
+2. Run the Debian and Fedora matrix legs on a container host or GitHub
+   runner.
 3. Publish the signed cache from CI and consume it from a clean host.
