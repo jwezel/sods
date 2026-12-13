@@ -1,0 +1,45 @@
+name: selfhost
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install sandbox and SODS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          python -m pip install -e .
+      - name: Build stage-3 GCC and stage-4 glibc
+        run: |
+          python tools/build_selfhosted.py \
+            --store-dir "$RUNNER_TEMP/store" \
+            --db "$RUNNER_TEMP/store.sqlite" \
+            --log-dir "$RUNNER_TEMP/toolchain-logs" \
+            --verify-closure
+      - name: Build the stage-4 base set
+        run: |
+          python tools/build_stage4_base.py \
+            --store-dir "$RUNNER_TEMP/store" \
+            --db "$RUNNER_TEMP/store.sqlite" \
+            --log-dir "$RUNNER_TEMP/base-logs" \
+            --verify-closure
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selfhost-logs
+          path: |
+            ${{ runner.temp }}/toolchain-logs
+            ${{ runner.temp }}/base-logs
+          if-no-files-found: ignore
