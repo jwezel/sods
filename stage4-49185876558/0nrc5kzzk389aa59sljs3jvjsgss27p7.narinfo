@@ -1,0 +1,10 @@
+StorePath: /home/runner/work/_temp/store/0nrc5kzzk389aa59sljs3jvjsgss27p7-coreutils-9.1-stage4
+URL: nar/1n4ps4h2fkxkz4gkzivar1a357h8d9vjiwzsiadqz78fhlkqa8g3.nar.xz
+Compression: xz
+FileHash: sha256:6f1e7f0a922395d4e34ceab33a9af1459ff3fb2fa4186d3affcc7f1865f29c38
+FileSize: 1161896
+NarHash: sha256:e3218527850e9d8f9b8afaf328776a089e3254c86ac73f1ff9b34f2720d197d8
+NarSize: 6590824
+References: /home/runner/work/_temp/store/0nrc5kzzk389aa59sljs3jvjsgss27p7-coreutils-9.1-stage4 /home/runner/work/_temp/store/49i5a0m3mjr0mc93dxdgf8qid95ha0hm-glibc-2.41-stage4
+Deriver: /home/runner/work/_temp/store/wl697k8zkn7qwzf00s4ll3861i4gpip3-coreutils-9.1-stage4.drv
+Sig: sods-stage4:NcciHOIQMWBaCJzidiEiZYmWv4RuQoCC0Z8uXs39RDSLyJYXxoKBShNoUO5He/fQXxfXLRb1s2MbD6EeyLmCBQ==

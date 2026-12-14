@@ -1,0 +1,9 @@
+{
+  "package": "coreutils-stage4",
+  "key_name": "sods-stage4",
+  "output": "/home/runner/work/_temp/store/0nrc5kzzk389aa59sljs3jvjsgss27p7-coreutils-9.1-stage4",
+  "closure": [
+    "/home/runner/work/_temp/store/0nrc5kzzk389aa59sljs3jvjsgss27p7-coreutils-9.1-stage4",
+    "/home/runner/work/_temp/store/49i5a0m3mjr0mc93dxdgf8qid95ha0hm-glibc-2.41-stage4"
+  ]
+}
