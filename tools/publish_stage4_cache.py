@@ -1,8 +1,10 @@
-'''Publish one real stage-4 package closure as a signed xz binary cache.
+'''Publish real stage-4 package closures as a signed xz binary cache.
 
-The package is built if needed, every path in its runtime closure is added
-with xz compression, and ``public.key``/``paths.json`` are written for a
-consumer.  CI uploads the cache to the long-lived ``signed-cache`` branch.
+Builds the requested packages if needed, adds every path in their runtime
+closures with xz compression, and writes ``public.key``/``paths.json``.
+Use ``--base-set`` to publish the whole ``stage4-base`` set, and
+``--secret-key`` to sign with a persistent key created by
+``sods cache keygen``.
 '''
 
 from __future__ import annotations
@@ -15,10 +17,38 @@ from pathlib import Path
 from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
 from sods.lang.plan import PackagePlan
-from sods.pkgs import STAGE4_REGISTRY, package_by_name
+from sods.pkgs import BASE_SETS, STAGE4_REGISTRY, Package, package_by_name
 from sods.store.store import LocalStore
 from sods.subst.cache import LocalBinaryCache
 from sods.subst.ed25519 import SigningKey
+
+
+def _load_key(path: Path | None) -> SigningKey:
+  if path is None:
+    return SigningKey(secrets.token_bytes(32))
+  try:
+    seed = bytes.fromhex(path.read_text(encoding='utf-8').strip())
+  except ValueError as error:
+    raise SystemExit(f'invalid secret key {path}: {error}') from error
+  if len(seed) != 32:
+    raise SystemExit(f'invalid secret key length in {path}')
+  return SigningKey(seed)
+
+
+def _packages(
+  package_names: list[str] | None, base_set: bool
+) -> list[tuple[str, Package]]:
+  if base_set:
+    group = BASE_SETS.get('stage4-base')
+    if group is None:
+      raise SystemExit('stage4-base is not registered')
+    return list(group)
+  names = package_names or ['coreutils-stage4']
+  result: list[tuple[str, Package]] = []
+  for name in names:
+    package = STAGE4_REGISTRY.get(name) or package_by_name(name)
+    result.append((name, package))
+  return result
 
 
 def publish(
@@ -27,21 +57,28 @@ def publish(
   db: Path,
   cache_dir: Path,
   log_dir: Path,
-  package_name: str,
+  package_names: list[str] | None,
+  base_set: bool,
   key_name: str,
+  secret_key: Path | None,
 ) -> dict[str, object]:
-  package = STAGE4_REGISTRY.get(package_name) or package_by_name(package_name)
+  selected = _packages(package_names, base_set)
   cache_dir.mkdir(parents=True, exist_ok=True)
   log_dir.mkdir(parents=True, exist_ok=True)
   store = LocalStore(str(store_dir), db)
   try:
     plan = PackagePlan(store)
     engine = BuildEngine(store, plan.graph, BwrapSandbox(), log_dir=log_dir)
-    derivation = plan.derivation(package)
-    engine.build(derivation)
-    output = plan.graph.output_paths(derivation)['out']
-    closure = sorted(store.closure([output]), key=str)
-    key = SigningKey(secrets.token_bytes(32))
+    outputs: dict[str, str] = {}
+    roots = []
+    for name, package in selected:
+      derivation = plan.derivation(package)
+      engine.build(derivation)
+      output = plan.graph.output_paths(derivation)['out']
+      outputs[name] = str(output)
+      roots.append(output)
+    closure = sorted(store.closure(roots), key=str)
+    key = _load_key(secret_key)
     cache = LocalBinaryCache(cache_dir, signing_key=key, key_name=key_name)
     for path in closure:
       cache.add(store, path, compression='xz')
@@ -49,10 +86,12 @@ def publish(
     store.close()
 
   (cache_dir / 'public.key').write_bytes(key.public_key.data)
+  first_output = next(iter(outputs.values()))
   payload: dict[str, object] = {
-    'package': package_name,
+    'packages': [name for name, _package in selected],
     'key_name': key_name,
-    'output': str(output),
+    'output': first_output,
+    'outputs': outputs,
     'closure': [str(path) for path in closure],
   }
   (cache_dir / 'paths.json').write_text(json.dumps(payload, indent=2) + '\n')
@@ -65,16 +104,20 @@ def main(argv: list[str] | None = None) -> int:
   parser.add_argument('--db', required=True, type=Path)
   parser.add_argument('--cache-dir', required=True, type=Path)
   parser.add_argument('--log-dir', required=True, type=Path)
-  parser.add_argument('--package', default='coreutils-stage4')
+  parser.add_argument('--package', action='append', default=None)
+  parser.add_argument('--base-set', action='store_true')
   parser.add_argument('--key-name', default='sods-stage4')
+  parser.add_argument('--secret-key', type=Path, default=None)
   arguments = parser.parse_args(argv)
   payload = publish(
     store_dir=arguments.store_dir,
     db=arguments.db,
     cache_dir=arguments.cache_dir,
     log_dir=arguments.log_dir,
-    package_name=arguments.package,
+    package_names=arguments.package,
+    base_set=arguments.base_set,
     key_name=arguments.key_name,
+    secret_key=arguments.secret_key,
   )
   print(json.dumps(payload, indent=2))
   return 0

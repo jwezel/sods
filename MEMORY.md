@@ -292,6 +292,25 @@ topic; append rather than rewrite.
   substitutes the real closure into an empty `$RUNNER_TEMP/store`, and
   verifies it.  Run 49206441156 passed in 8s: references were coreutils and
   glibc-stage4, `store.verify()` was ok, and `ls` reported 9.1.
+- The working local store is `/sods/store` (ZFS dataset
+  `pool1/DATA/sods/store`), with state in `/sods/state`
+  (`pool1/DATA/sods/state`).  It contains the toolchain, seed chain, and the
+  13-package stage-4 base; the runtime closure of `stage4-base` is 14 nodes
+  with 0 seed nodes.  The `default` profile is generation 1.  Paired ZFS
+  snapshots are `@0-empty`, `@1-toolchain`, `@2-base`, `@3-profile`.
+- Caddy `2.11.7` serves `/srv/sods-cache` at `https://cache.sods.test/`
+  with `tls internal`; `/etc/hosts` maps `cache.sods.test` to 127.0.0.1.
+  The local root CA is installed in `/etc/ca-certificates/trust-source/anchors/sods-caddy.crt`
+  with `update-ca-trust`; Homebrew curl/Python need
+  `CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt` or
+  `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`.
+- The cache was exported with `tools/publish_stage4_cache.py --base-set
+  --secret-key /home/j/.config/sods/cache.key --key-name sods-cache-1`;
+  the key is mode 600 outside the web root.  `/srv/sods-cache` has 14
+  signed narinfos and 14 xz NARs (30M) and exposes `paths.json`/`public.key`.
+  Substitution into an empty `/sods/store` over HTTPS verified the real
+  closure; all 28 cache objects returned HTTP 200 with immutable headers on
+  `/nar/*` and method POST rejected with 405.
 - `.github/workflows/host-matrix.yml` runs the offline suite in Debian
   trixie, Fedora, and Arch containers (Arch stands in for CachyOS's
   package base).

@@ -163,7 +163,8 @@ _perl_stage4_phases = _rewrite_phases(
   Phase(
     'remove-stage3-sysroot',
     (
-      Shell(Text(r'''store=${NIX_STORE:-/home/j/sods-stage4/store}
+      Shell(Text(r'''store=${NIX_STORE:-${SODS_STORE:-}}
+if [ -z "$store" ]; then echo "store directory is not set" >&2; exit 1; fi
 for file in "$out"/lib/5.38.2/x86_64-linux-thread-multi/Config.pm \
             "$out"/lib/5.38.2/x86_64-linux-thread-multi/Config_heavy.pl; do
   [ -e "$file" ] || continue

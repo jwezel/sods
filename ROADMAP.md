@@ -259,6 +259,15 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] consume-only CI run 49206441156 re-fetches that real closure over
       HTTPS into an empty runner store and asserts signature, references,
       `store.verify()`, and `ls --version` (8s, no rebuild)
+- [x] populated working store at `/sods/store` with the 13-package
+      stage-4 base plus `glibc-2.41-stage4`; `/sods/state` holds the DB and
+      `default` profile generation 1; paired ZFS snapshots `@0-empty`,
+      `@1-toolchain`, `@2-base`, `@3-profile` on
+      `pool1/DATA/sods/{store,state}`
+- [x] local Caddy HTTPS cache at `https://cache.sods.test/` serving
+      `/srv/sods-cache` with the full 14-node signed xz closure; verified
+      signature, references, `store.verify()`, and `ls 9.1` from an empty
+      store over HTTPS
 - [x] host-matrix workflow covers Debian, Fedora, and Arch containers
 - [x] Arch/CachyOS leg replicated locally in a fresh venv: 574 passed,
       7 skipped
