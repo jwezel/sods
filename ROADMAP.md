@@ -256,6 +256,9 @@ real GNU hello build, and a signed local cache round-trips through
       signed at
       `https://raw.githubusercontent.com/jwezel/sods/signed-cache/stage4-49185876558/`;
       signature, references, `store.verify()`, and `ls --version` all pass
+- [x] consume-only CI run 49206441156 re-fetches that real closure over
+      HTTPS into an empty runner store and asserts signature, references,
+      `store.verify()`, and `ls --version` (8s, no rebuild)
 - [x] host-matrix workflow covers Debian, Fedora, and Arch containers
 - [x] Arch/CachyOS leg replicated locally in a fresh venv: 574 passed,
       7 skipped

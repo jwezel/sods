@@ -287,6 +287,11 @@ topic; append rather than rewrite.
   fixed code: signature, references, `store.verify()`, and `ls 9.1` pass.
   That run failed before its post-step, so the shared `actions/cache` store
   is still cold; a future successful selfhost/cache-publish run will fill it.
+- `.github/workflows/cache-consume.yml` takes a run ID, downloads
+  `stage4-<id>/paths.json` and `public.key` from the signed-cache branch,
+  substitutes the real closure into an empty `$RUNNER_TEMP/store`, and
+  verifies it.  Run 49206441156 passed in 8s: references were coreutils and
+  glibc-stage4, `store.verify()` was ok, and `ls` reported 9.1.
 - `.github/workflows/host-matrix.yml` runs the offline suite in Debian
   trixie, Fedora, and Arch containers (Arch stands in for CachyOS's
   package base).
