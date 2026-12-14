@@ -189,3 +189,26 @@ def test_xz_compressed_cache_round_trip(tmp_path: Path) -> None:
     info = substituter.fetch(path)
     assert Path(info.path.path).read_text() == 'xz-compressed'
     assert target.verify() == ()
+
+
+def test_substitute_drops_a_deriver_missing_from_the_target(tmp_path: Path) -> None:
+  from dataclasses import replace
+
+  store_dir = tmp_path / 'store'
+  cache_root = tmp_path / 'cache'
+  key = SigningKey(b'\x09' * 32)
+  with LocalStore(str(store_dir), tmp_path / 'seed.sqlite') as store:
+    path = store.add_text_to_store('derived', b'derived')
+    cache = LocalBinaryCache(cache_root, signing_key=key, key_name='deriver-cache')
+    narinfo = cache.add(store, path)
+    missing = StorePath('0' * 32, 'missing.drv', store.store_dir)
+    (cache_root / f'{path.hash_part}.narinfo').write_text(
+      replace(narinfo, deriver=missing).render(), encoding='utf-8'
+    )
+  remove_path(store_dir)
+  with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+    fetched = Substituter(
+      target, (cache_root.as_uri(),), keys={'deriver-cache': key.public_key}
+    ).fetch(path)
+    assert fetched.deriver is None
+    assert target.verify() == ()

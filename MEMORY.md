@@ -273,8 +273,20 @@ topic; append rather than rewrite.
   at the root, `nar/`, `public.key`).  Removing the store and running
   `sods substitute --url <base>/ --public-key sods-roundtrip:<base64>` into
   an empty store verifies the signature, references, contents, and
-  `store.verify()`.  It currently carries two demo paths; GitHub raw caps
-  files at 100 MB, so real closures need object storage/CDN.
+  `store.verify()`.  It currently carries two demo paths plus a real xz closure
+  (`coreutils-9.1-stage4` + `glibc-2.41-stage4`) under
+  `stage4-49185876558/`; GitHub raw caps files at 100 MB, so full-size
+  closures still need object storage/CDN.
+- `LocalBinaryCache.add(..., compression='xz')` writes compressed NARs
+  with file hash/size in the narinfo.  Substitution now drops a narinfo
+  `deriver` when its `.drv` is absent from the target store; otherwise
+  `store.verify()` reports `deriver is not valid` for cache-only hosts.
+- The `cache-publish` cold run (2h49m) built the toolchain and coreutils,
+  pushed the real cache, and waited for raw GitHub; its consume step found
+  the deriver bug.  The published cache was re-consumed locally with the
+  fixed code: signature, references, `store.verify()`, and `ls 9.1` pass.
+  That run failed before its post-step, so the shared `actions/cache` store
+  is still cold; a future successful selfhost/cache-publish run will fill it.
 - `.github/workflows/host-matrix.yml` runs the offline suite in Debian
   trixie, Fedora, and Arch containers (Arch stands in for CachyOS's
   package base).

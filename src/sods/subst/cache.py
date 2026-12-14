@@ -163,9 +163,12 @@ class Substituter:
       raise SubstituteError(f'output path already exists: {final}')
     try:
       restore_node(parse_nar(nar), final)
+      deriver = narinfo.deriver
+      if deriver is not None and not self.store.is_valid_path(deriver):
+        deriver = None
       self.store.register_paths(
         [(path, frozenset(narinfo.references))],
-        deriver=narinfo.deriver,
+        deriver=deriver,
         allow_self_references=True,
       )
     except BaseException:

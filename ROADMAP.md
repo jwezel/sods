@@ -251,6 +251,11 @@ real GNU hello build, and a signed local cache round-trips through
       `https://raw.githubusercontent.com/jwezel/sods/signed-cache/`;
       consumed into an empty store with signature, reference, content, and
       store.verify checks
+- [x] one real stage-4 closure published and consumed over HTTPS:
+      `coreutils-9.1-stage4` plus `glibc-2.41-stage4`, xz-compressed and
+      signed at
+      `https://raw.githubusercontent.com/jwezel/sods/signed-cache/stage4-49185876558/`;
+      signature, references, `store.verify()`, and `ls --version` all pass
 - [x] host-matrix workflow covers Debian, Fedora, and Arch containers
 - [x] Arch/CachyOS leg replicated locally in a fresh venv: 574 passed,
       7 skipped
