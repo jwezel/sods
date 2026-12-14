@@ -1,0 +1,42 @@
+name: cache-consume
+
+on:
+  workflow_dispatch:
+    inputs:
+      cache_run:
+        description: Run ID whose signed-cache/stage4-<id> directory to consume
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  consume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install SODS
+        run: python -m pip install -e .
+      - name: Consume the real closure over HTTPS
+        run: |
+          set -e
+          BASE="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/signed-cache/stage4-${{ inputs.cache_run }}"
+          curl -fsS "$BASE/paths.json" -o "$RUNNER_TEMP/paths.json"
+          curl -fsS "$BASE/public.key" -o "$RUNNER_TEMP/public.key"
+          OUTPUT=$(python -c 'import json,os; print(json.load(open(os.environ["RUNNER_TEMP"] + "/paths.json"))["output"])')
+          KEY=$(base64 -w0 "$RUNNER_TEMP/public.key")
+          sods substitute \
+            --store-dir "$RUNNER_TEMP/store" \
+            --db "$RUNNER_TEMP/consume.sqlite" \
+            --url "$BASE/" \
+            --public-key "sods-stage4:$KEY" \
+            "$OUTPUT"
+          python tools/verify_consumed.py \
+            --store-dir "$RUNNER_TEMP/store" \
+            --db "$RUNNER_TEMP/consume.sqlite" \
+            --output "$OUTPUT"
+          "$OUTPUT/bin/ls" --version | head -1
