@@ -264,6 +264,10 @@ real GNU hello build, and a signed local cache round-trips through
 - [x] clean-room self-hosting build on GitHub Actions (run 49141670165,
       2h54m): stage-3 GCC closure 4 nodes/0 seed, stage-4 glibc 1/0, and
       stage-4 base 14/0, all built from an empty store
+- [x] stage-4 profile install/run on GitHub Actions (run 49161119017):
+      `sods install stage4-base` produced generation 1, and a bwrap profile
+      ran bash/ls/sed/python3/openssl with only the store and profile
+      mounted
 - [x] actual C4 measurements for bash, bison, bzip2, coreutils, diffutils, ed,
       file, findutils, flex, gawk, grep, gzip, hello, lzip, m4, make,
       ncurses, patch, readline, sed, tar, which, xz, zlib, zstd, and sqlite

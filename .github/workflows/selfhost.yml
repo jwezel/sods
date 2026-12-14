@@ -15,6 +15,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Restore the self-host store
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/store
+            ${{ runner.temp }}/store.sqlite
+          key: selfhost-${{ runner.os }}-${{ hashFiles('src/**/*.py', 'tools/**/*.py', '.github/workflows/selfhost.yml') }}
+          restore-keys: |
+            selfhost-${{ runner.os }}-
       - name: Install sandbox and SODS
         run: |
           sudo apt-get update

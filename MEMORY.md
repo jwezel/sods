@@ -245,6 +245,13 @@ topic; append rather than rewrite.
     stage-3 GCC closure 4 nodes/0 seed, stage-4 glibc 1/0, and stage-4
     base 14/0.  `.github/workflows/selfhost.yml` is manual dispatch and
     uploads the build logs as an artifact.
+  - run 49161119017 (3h42m) also ran `sods install stage4-base` (generation
+    1) and a bwrap-only profile: bash arithmetic, coreutils 9.1, sed 4.9,
+    Python 42, and OpenSSL 3.5.9 all worked without host `/usr`.
+- The selfhost workflow now restores `$RUNNER_TEMP/store` and its DB from
+  `actions/cache`, keyed on `src/**.py`, `tools/**.py`, and the workflow.
+  Do not rebuild the three-hour chain from scratch when the cache is warm;
+  changed recipes invalidate only their own derivations.
 - The GHA containers use `options: --privileged`.  They allow one bubblewrap
   namespace but deny a nested one, so the two stdio transport tests use a
   collection-time nested-bwrap probe and skip there; they still run locally.
