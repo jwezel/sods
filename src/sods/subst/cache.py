@@ -35,8 +35,8 @@ class LocalBinaryCache:
     self.signing_key = signing_key
     self.key_name = key_name
 
-  def add(self, store: Store, path: StorePath) -> NarInfo:
-    '''Publish one valid store path.'''
+  def add(self, store: Store, path: StorePath, *, compression: str = 'none') -> NarInfo:
+    '''Publish one valid store path, optionally compressing its NAR.'''
     info = store.query_path_info(path)
     if info is None:
       raise SubstituteError(f'cannot cache invalid path: {path}')
@@ -44,17 +44,26 @@ class LocalBinaryCache:
     nar_hash = sha256(nar)
     if nar_hash != info.nar_hash or len(nar) != info.nar_size:
       raise SubstituteError(f'store path is inconsistent: {path}')
-    filename = f'{nar_hash.base32()}.nar'
-    (self.nar_dir / filename).write_bytes(nar)
+    if compression == 'none':
+      payload = nar
+      suffix = '.nar'
+    elif compression == 'xz':
+      payload = lzma.compress(nar, preset=6)
+      suffix = '.nar.xz'
+    else:
+      raise SubstituteError(f'unsupported compression: {compression}')
+    file_hash = sha256(payload)
+    filename = f'{nar_hash.base32()}{suffix}'
+    (self.nar_dir / filename).write_bytes(payload)
     narinfo = NarInfo(
       store_path=path,
       url=f'nar/{filename}',
       nar_hash=nar_hash,
       nar_size=len(nar),
       references=tuple(sorted(info.references, key=str)),
-      compression='none',
-      file_hash=nar_hash,
-      file_size=len(nar),
+      compression=compression,
+      file_hash=file_hash,
+      file_size=len(payload),
       deriver=info.deriver,
     )
     if self.signing_key is not None:

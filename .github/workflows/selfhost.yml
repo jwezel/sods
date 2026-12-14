@@ -21,9 +21,9 @@ jobs:
           path: |
             ${{ runner.temp }}/store
             ${{ runner.temp }}/store.sqlite
-          key: selfhost-${{ runner.os }}-${{ hashFiles('src/**/*.py', 'tools/**/*.py', '.github/workflows/selfhost.yml') }}
+          key: sods-store-${{ runner.os }}-${{ hashFiles('src/**/*.py', 'tools/**/*.py') }}
           restore-keys: |
-            selfhost-${{ runner.os }}-
+            sods-store-${{ runner.os }}-
       - name: Install sandbox and SODS
         run: |
           sudo apt-get update

@@ -170,3 +170,22 @@ def test_signed_cache_over_http(tmp_path: Path) -> None:
     server.shutdown()
     thread.join(timeout=5)
     server.server_close()
+
+
+def test_xz_compressed_cache_round_trip(tmp_path: Path) -> None:
+  store_dir = tmp_path / 'store'
+  cache_root = tmp_path / 'cache'
+  key = SigningKey(b'\x08' * 32)
+  with LocalStore(str(store_dir), tmp_path / 'seed.sqlite') as store:
+    path = store.add_text_to_store('xz-compressed', b'xz-compressed')
+    cache = LocalBinaryCache(cache_root, signing_key=key, key_name='xz-cache')
+    cache.add(store, path, compression='xz')
+    assert (cache_root / 'nar').glob('*.nar.xz')
+  remove_path(store_dir)
+  with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+    substituter = Substituter(
+      target, (cache_root.as_uri(),), keys={'xz-cache': key.public_key}
+    )
+    info = substituter.fetch(path)
+    assert Path(info.path.path).read_text() == 'xz-compressed'
+    assert target.verify() == ()
