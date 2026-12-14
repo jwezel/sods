@@ -1,13 +1,8 @@
 # SODS
 
-**SOftware Distribution System.** A Guix-shaped derivation system implemented in
-Python: pure package definitions, content-addressed store paths, hermetic builds,
-profiles and generations.
-
-SODS keeps Guix's top-level architecture — one language, records all the way
-down, a store at the bottom — and Nix's mechanics: a pure evaluator, canonical
-derivation hashes, a content-addressed store, sandboxed builds, and binary
-substitutes.
+**SOftware Distribution System.** A portable package manager with a
+content-addressed store, pure package definitions, hermetic bubblewrap builds,
+profiles and generations, and signed binary substitutes.
 
 The design law is:
 
@@ -17,68 +12,99 @@ Package code builds values. Only the build engine performs effects.
 
 ## Status
 
-Milestone **M6 (partial)**: core values, a content-addressed store, pure
-derivations, a bubblewrap engine, converted packages, profiles with rollback and
-signed substitutes, a single-user store daemon with `DaemonStore`, and a
-declarative `OperatingSystem` configuration value. The Guix bootstrap seed
-and pure bootstrap packages are implemented; the gcc-4.9 → Python chain and
-a bootable image remain.
+The initial portable store is implemented and verified:
+
+- **Store**: `/sods/store` (ZFS dataset `pool1/DATA/sods/store`), state in
+  `/sods/state`.
+- **Base packages**: the 13-package `stage4-base` set — bash, coreutils, gawk,
+  grep, gzip, openssl, perl, pkgconf, python, sed, tar, xz, zstd — built
+  against the self-hosted `glibc-2.41-stage4`.
+- **Seed-free runtime**: the base closure is 14 nodes (13 packages plus
+  stage-4 glibc) with no bootstrap or stage-2 references.
+- **Self-hosted toolchain**: stage-3 GCC is built by stage-2 GCC; stage-4
+  glibc is built by stage-3 GCC. Both rebuild reproducibly with `--check`.
+- **Profiles**: `default` profile generation 1 contains `stage4-base` and runs
+  bash, coreutils, sed, Python, and OpenSSL under bubblewrap with only the
+  store and profile mounted.
+- **Signed cache**: narinfo/NAR caches with Ed25519 signatures and xz
+  compression can be served over HTTP/HTTPS and substituted into an empty
+  store. A local Caddy endpoint serves the full 14-node closure at
+  `https://cache.sods.test/` with an internal CA.
+- **CI**: host-matrix tests on Debian, Fedora, and Arch, a signed-cache
+  round-trip, and a clean-room self-hosting build run on GitHub Actions.
+
+Architecture lives in `DESIGN.md`, current work in `ROADMAP.md`, and
+hard-won implementation notes in `MEMORY.md`.
 
 ## Quick start
 
 ```sh
 poetry install
-poetry run pre-commit install     # after poetry install; hooks use .venv tools
 poetry run pytest
-poetry run pytest -m network       # real Guix/Nix oracles
 poetry run sods version
-poetry run sods hash /path/to/tarball
-poetry run sods import pypi attrs
-poetry run sods import crates serde
-poetry run sods import hackage aeson
-poetry run sods cache keygen --secret /tmp/cache.key
-poetry run sods bootstrap list
-poetry run sods bootstrap fetch --store-dir /tmp/sods-store --db /tmp/sods.db
-poetry run sods bootstrap verify --store-dir /tmp/sods-store --db /tmp/sods.db
-poetry run sods bootstrap seed --output /tmp/sods-seed
-poetry run sods bootstrap unpack --store-dir /tmp/sods-store --db /tmp/sods.db \
-  --name bootstrap-binaries --output /tmp/binaries
-
-# Assemble a bootable image (kernel image and rootfs tree are inputs):
-# poetry run sods system image --kernel /sods/store/...-linux-6.6.30/boot/vmlinuz \
-#   --rootfs /tmp/binaries --output /tmp/image
-
-# C4 is available when Guix is installed:
-# poetry run sods c4 compare --package hello --path /sods/store/...
-
-poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db \
-  add ./some-directory
-poetry run sods store --store-dir /tmp/sods-store --db /tmp/sods.db verify
-
-poetry run sods drv show ./some.drv
-poetry run sods drv path ./some.drv
-poetry run sods build ./some.drv
-poetry run sods build hello
-poetry run sods build --check hello
-
-poetry run sods install hello
-poetry run sods install --substitute-url file:///tmp/cache --allow-unsigned hello
-poetry run sods list-generations
-poetry run sods roll-back
-poetry run sods delete-generations --keep 2
-poetry run sods gc
-poetry run sods shell
-poetry run sods repl
-
-poetry run sods daemon          # leave running in one shell
-poetry run sods build --daemon-socket ~/.local/var/sods/daemon-socket/socket hello
-poetry run sods copy --from-socket ~/.local/var/sods/daemon-socket/socket /sods/store/PATH
-poetry run sods build --builder-command "ssh host sods builder --stdio" hello
-poetry run sods copy --from-command "ssh host sods builder --stdio" /sods/store/PATH
-poetry run sods system build ./system.py
 ```
 
-`docs` live at the repository root: `DESIGN.md`, `ROADMAP.md`, `MEMORY.md`.
+### Build the self-hosted store
+
+```sh
+python tools/build_selfhosted.py \
+  --store-dir /sods/store \
+  --db /sods/state/db/db.sqlite \
+  --log-dir /sods/state/log/selfhost \
+  --verify-closure
+
+python tools/build_stage4_base.py \
+  --store-dir /sods/store \
+  --db /sods/state/db/db.sqlite \
+  --log-dir /sods/state/log/base \
+  --verify-closure
+```
+
+`--check` on either tool rebuilds and compares registered NAR hashes.
+
+### Install and use the stage-4 base
+
+```sh
+sods install \
+  --store-dir /sods/store \
+  --db /sods/state/db/db.sqlite \
+  --state-dir /sods/state \
+  --profile default \
+  stage4-base
+
+sods list-generations --state-dir /sods/state --profile default
+sods store --store-dir /sods/store --db /sods/state/db/db.sqlite verify
+```
+
+### Publish or consume a signed cache
+
+```sh
+sods cache keygen --secret cache.key --public cache.pub --name sods-cache-1
+sods cache add --store-dir /sods/store --db /sods/state/db/db.sqlite \
+  --cache /srv/sods-cache --key cache.key /sods/store/PATH
+sods cache serve --cache /srv/sods-cache --listen 127.0.0.1:8080
+
+sods substitute --store-dir /sods/store --db /tmp/target.sqlite \
+  --url https://cache.example/sods/ \
+  --public-key 'sods-cache-1:<base64>' \
+  /sods/store/PATH
+```
+
+`tools/publish_stage4_cache.py --base-set` exports and signs the complete
+stage-4 closure with xz-compressed NARs. For the local Caddy deployment, see
+`MEMORY.md` and `/etc/caddy/Caddyfile`.
+
+### Store and cache tools
+
+```sh
+sods store --store-dir /tmp/store --db /tmp/store.sqlite add ./directory
+sods store --store-dir /tmp/store --db /tmp/store.sqlite verify
+sods build ./some.drv
+sods build --check bash-stage4
+sods describe stage4-base
+sods roll-back --state-dir /sods/state --profile default
+sods gc --state-dir /sods/state --profile default
+```
 
 ## License
 

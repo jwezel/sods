@@ -1,8 +1,8 @@
 # Guix source fixtures
 
-These fixtures are snapshots of real Guix package definitions. They are the
-C0 oracle: SODS may structure packages differently, but the name, version,
-source hash, and source addressing mode must match.
+These fixtures are snapshots of real Guix package definitions used by the
+source-metadata compatibility tests. They are test data for checking source
+hashes and source addressing, not part of the active package-manager roadmap.
 
 - Pinned Guix commit: `9c91d4c7849d4436b08ac07b28ad185cbd53575c`
 - Upstream: `https://codeberg.org/guix/guix` (the GitHub mirror is dead)
