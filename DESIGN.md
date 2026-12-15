@@ -12,10 +12,10 @@ Package definitions are values built by ordinary Python functions. The planner
 turns them into derivations; the build engine is the only layer that performs
 effects. The store is the memo table for that pure evaluation.
 
-Nix-compatible store-path math and Ed25519/narinfo substitutes provide external
-oracles and interoperability at the metadata layer. SODS does not copy Guix's
-builder or bootstrapping implementation, and compatibility with a foreign
-distribution is not a release gate.
+SODS uses Nix-compatible store paths, canonical NAR serialization, Ed25519
+narinfos, and signed substitutes for its interoperable metadata layer. Its Python
+evaluator, planner, build engine, package set, and release criteria form a
+SODS-native distribution toolchain.
 
 ---
 
@@ -83,10 +83,9 @@ path = store_dir + "/" + hash_part + "-" + name
 Type strings follow Nix conventions: `text` with reference annotations,
 `source` for recursive fixed outputs, `output:<name>` for input-addressed
 outputs, and fixed-output type strings for flat and recursive content hashes.
-The store directory is part of every hash; `/sods/store` is therefore the
-production location and cannot be relocated without rebuilding. Tests pass
-other store directories explicitly and compare against a captured Nix cache
-narinfo as an external oracle.
+The store directory is part of every hash, making `/sods/store` the canonical
+production root. Tests can exercise another store root explicitly and validate
+the result against captured Nix cache metadata.
 
 ### NAR and SQLite metadata
 
@@ -112,12 +111,11 @@ derivations/sources, outputs, and policy fields. Input-addressed outputs have
 paths derived from the derivation hash; fixed outputs take their path from the
 declared content hash.
 
-The derivation hash is computed over a **hash form**, not over `.drv` text:
-input-addressed output paths are blanked, input derivations are replaced by
-their own hashes, fixed outputs retain their content-addressed path, argument
-order is preserved, and input derivation entries are sorted by hash key then
-requested output names. Policy fields are excluded from the output path but
-written to the full `.drv` form.
+The derivation hash is computed from a canonical **hash form**. The hash form
+blanks input-addressed output paths, replaces input derivations with their own
+hashes, retains fixed-output content addresses, preserves argument order, and
+sorts input entries by hash key followed by requested output names. Policy
+fields remain in the full `.drv` form while selecting the output path.
 
 `.drv` files use canonical s-expressions for deterministic bytes and
 round-trip through `DerivationGraph`. The graph writes derivations through the
@@ -130,9 +128,9 @@ paths; the engine ensures those files exist before rewriting a parent.
 
 `BwrapSandbox` runs each build in a bubblewrap namespace with a clean
 environment, deterministic working directory `/mnt`, deterministic
-`SOURCE_DATE_EPOCH`, `TZ=UTC`, `LC_ALL=C`, and umask 022. The host bridge for
-explicitly impure packages binds a restricted host root read-only and is never
-substitutable. `NullSandbox` rejects builds rather than running unsandboxed.
+`SOURCE_DATE_EPOCH`, `TZ=UTC`, `LC_ALL=C`, and umask 022. The host bridge is
+selected explicitly for impure packages and binds a restricted host root
+read-only for local builds. `NullSandbox` provides a fail-closed alternative.
 
 Outputs are staged under the store in `.sods-output-*` directories and bound
 over placeholder output paths. After a successful build, references are scanned
@@ -142,7 +140,7 @@ place and registered atomically. Build logs are captured separately.
 `BuildEngine.build` short-circuits when every output is already valid, except
 when `--check` requests a rebuild and NAR-hash comparison. If a fast-path
 derivation lacks its `.drv` in the store, the engine builds its inputs and
-writes the `.drv` so parents do not reference missing files.
+writes the `.drv`, keeping each parent’s reference set complete.
 
 `--check` rebuilds in staging and compares NAR hashes and sizes without
 changing the registered store.
@@ -165,9 +163,10 @@ documentation compression, and output handling; `trivial`, `copy`, `pyproject`,
 and support `replace`, `before`, `after`, `skip`, and deletion. Steps are `Shell`
 scripts, `Run` commands, or `Copy` operations.
 
-The AST purity policy scans package modules for forbidden I/O and unsafe
-constructs. Package definitions cannot open files, spawn processes, use random
-or time values, or reach the store/engine.
+The AST purity policy keeps package modules declarative. It recognizes file
+I/O, process spawning, randomness, time access, and direct store or engine effects
+as effects for the planner to reject, leaving value construction as the package
+definition’s role.
 
 ---
 
@@ -206,8 +205,9 @@ rejected). The signed fingerprint is:
 files. `Substituter` fetches narinfos, verifies store path and signatures,
 fetches references recursively (rejecting cycles), downloads and verifies the
 NAR/file hashes, and registers the restored tree. An unsigned cache requires an
-explicit `--allow-unsigned`; a narinfo deriver absent from the target store is
-dropped instead of leaving an invalid deriver reference.
+explicit `--allow-unsigned`; the deriver recorded in a narinfo is retained when
+its `.drv` is present in the target store and omitted when only the substituted
+output is available.
 
 `sods cache keygen`, `sods cache add`, and `sods cache serve` provide key
 generation, publishing, and local HTTP serving. `tools/publish_stage4_cache.py`
@@ -235,16 +235,16 @@ The bootstrap chain is a binary seed followed by source-built stages:
 4. **Stage 4**: `glibc-2.41-stage4`, compiled by stage-3 GCC, with a
    single-node closure and reproducible rebuild.
 5. **Stage-4 base**: the 13 pure base packages rebuilt with `cc-stage4` and
-   `glibc-2.41-stage4`. Their runtime closure is 14 nodes with no seed
-   references; the packages are reproducible and run in a bubblewrap profile
+   `glibc-2.41-stage4`. Their runtime closure is the 14-node, self-contained
+   stage-4 base; the packages are reproducible and run in a bubblewrap profile
    with only the store and profile mounted.
 
 Reproducibility requires metadata hygiene: glibc ELF debug info is stripped;
 bash's loadable-builtin sample makefile is removed; gzip/zstd wrappers use
 `grep` from `PATH`; Python metadata is sanitized; Perl configuration metadata
 and its linker wrapper are rewritten for the active store; GCC uses
-`-frandom-seed=0` and a fixed PCH checksum. These are implementation
-requirements for a seed-free closure, not optional packaging polish.
+`-frandom-seed=0` and a fixed PCH checksum. These steps are part of the design and establish the reproducible,
+self-contained stage-4 closure.
 
 The build helpers `tools/build_selfhosted.py` and `tools/build_stage4_base.py`
 build these stages and verify closures. The populated production store is

@@ -3,17 +3,16 @@
 Architecture lives in `DESIGN.md`; implementation notes live in `MEMORY.md`.
 This file is the current development plan for the portable package manager.
 
-## Scope
+## Mission
 
-SODS is a package manager, not an operating-system distribution. Its job is to
-evaluate package definitions purely, build them hermetically into a
-content-addressed store, manage profiles and generations, and distribute
-signed binary substitutes.
+SODS is a portable, self-hosting package manager. It evaluates package
+definitions purely, builds them hermetically into a content-addressed store,
+assembles profiles and generations, and distributes signed binary substitutes.
 
-Guix and Nix remain design influences for store-path math, derivation hashing,
-profiles, and substitutes. Reproducing Guix derivations or byte-identical NARs
-is not a release gate; the gates are SODS-native reproducibility, host
-independence, and a seed-free self-hosted base.
+The project centers on reproducible builds, host-independent closures, a
+self-hosted Linux toolchain, and durable package distribution. Store and
+substitute metadata use Nix-compatible conventions where they provide useful
+interop and external validation.
 
 ## Verified baseline
 
@@ -38,8 +37,8 @@ independence, and a seed-free self-hosted base.
       2.41, full GCC 12.5, and binutils 2.42
 - [x] 13-package pure base (bash, coreutils, gawk, grep, gzip, openssl, perl,
       pkgconf, python, sed, tar, xz, zstd) with `--check` reproducibility
-- [x] Pure-base runtime closure is 14 nodes (13 packages plus glibc) with
-      no bootstrap or stage-2 references
+- [x] Pure-base runtime closure is the 14-node self-contained set: the 13
+      packages plus glibc
 - [x] Stage-3 GCC built by stage-2 GCC: 4-node seed-free closure
 - [x] Stage-4 glibc built by stage-3 GCC: single-node closure
 - [x] Stage-4 base set rebuilt with `cc-stage4`/`glibc-2.41-stage4`: 14 nodes,
@@ -65,8 +64,8 @@ independence, and a seed-free self-hosted base.
    successor) to object storage/CDN when the cache needs to serve other hosts
    or larger closures; GitHub raw has a 100 MB per-file limit.
 2. **Snapshot retention.** Keep `@0-empty`, `@2-base`, and `@3-profile` as
-   restore points; destroy `@1-toolchain` once no longer needed. Decide
-   whether build-only seed/toolchain paths stay in the store or are collected
+   restore points and retire `@1-toolchain` once it is no longer needed. Decide
+   whether build-only seed/toolchain paths remain resident or are collected
    after the profile is rooted.
 3. **Package coverage.** Add the next package set on top of the stage-4 base
    (for example build tooling and libraries) with reproducibility checks and
@@ -75,4 +74,5 @@ independence, and a seed-free self-hosted base.
    package-set conveniences at `stage4-base`; keep the stage4 registry distinct
    from the host-toolchain package registry.
 5. **Keep CI warm.** Populate the shared Actions store cache with a green
-   selfhost/cache-publish run so re-verification does not rebuild from source.
+   selfhost/cache-publish run, enabling cached re-verification from prior
+   outputs.

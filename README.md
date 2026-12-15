@@ -1,6 +1,6 @@
 # SODS
 
-**SOftware Distribution System.** A portable, Guix-inspired package manager
+**SOftware Distribution System.** A portable, reproducible package manager
 written in Python: pure package definitions, canonical derivations, a
 content-addressed store, hermetic bubblewrap builds, profiles with rollback,
 remote builders, and signed binary substitutes.
@@ -14,10 +14,11 @@ The design rule is:
 > **Evaluation is pure; execution is a separate program.**
 
 Package definitions build values. The planner turns those values into
-derivations, and the build engine is the only layer that performs effects.
+derivations, and the build engine performs the resulting effects.
 
-SODS is not an operating-system distribution and does not attempt to reproduce
-Guix’s builder byte-for-byte. Its release gates are reproducible builds,
+SODS provides the full package-management loop: evaluate a package, derive its
+build, populate a store, assemble profiles, verify closures, and distribute
+signed substitutes. Its release criteria are reproducible builds,
 host-independent store closures, a self-hosted toolchain, signed substitutes,
 and working profiles.
 
@@ -33,7 +34,7 @@ and working profiles.
   * [Publish and consume a signed cache](#publish-and-consume-a-signed-cache)
   * [Use remote builders and the daemon](#use-remote-builders-and-the-daemon)
   * [Development workflow](#development-workflow)
-* [Known issues and limitations](#known-issues-and-limitations)
+* [Current baseline and next steps](#current-baseline-and-next-steps)
 * [Getting help](#getting-help)
 * [Contributing](#contributing)
 * [License](#license)
@@ -41,7 +42,7 @@ and working profiles.
 
 ## Introduction
 
-SODS provides the mechanics that make Guix and Nix useful:
+SODS provides a complete software-distribution foundation:
 
 * content-addressed `/sods/store` paths,
 * immutable `.drv` derivations and canonical hashing,
@@ -61,8 +62,8 @@ pkgconf, python, sed, tar, xz, zstd
 ```
 
 They are built against the project’s own `glibc-2.41-stage4`. The runtime
-closure of that profile is 14 store paths—13 packages plus glibc—and contains
-no bootstrap, stage-2, or host-toolchain references.
+closure consists of those 13 package outputs plus the stage-4 C library, forming
+a self-contained base environment.
 
 More detail lives in:
 
@@ -134,8 +135,8 @@ poetry run pytest -m "not network"
 poetry run sods describe stage4-base
 ```
 
-The current offline suite contains 583 tests; network-dependent oracle tests
-are selected separately with `poetry run pytest -m network`.
+The offline suite contains 583 tests. Additional network-backed conformance
+checks are available through `poetry run pytest -m network`.
 
 Create and verify a small temporary store without building packages:
 
@@ -275,9 +276,9 @@ poetry run sods roll-back \
   --profile default
 ```
 
-The `stage4-base` group expands to the 13 suffixed registry entries. Keeping
-those names distinct from the host-toolchain package registry avoids mixing
-converted and self-hosted packages in one profile.
+The `stage4-base` group expands to the 13 suffixed registry entries. These
+names give each self-hosted package an address in the registry, allowing profiles
+to select the stage-4 collection directly.
 
 ### Publish and consume a signed cache
 
@@ -372,30 +373,24 @@ poetry run lint-imports
 poetry run pre-commit run --all-files
 ```
 
-Network-marked tests require external sources or oracles and are skipped unless
-selected. The `slow` marker identifies longer real-world checks.
+Network-marked tests use external sources and conformance fixtures. They can be
+selected explicitly. The `slow` marker identifies longer real-world checks.
 
-## Known issues and limitations
+## Current baseline and next steps
 
-* The store directory is part of every store-path hash. A cache built for
-  `/sods/store` cannot be consumed directly at another store root without
-  rebuilding or rewriting the published cache.
-* The complete initial store is not published to a public, high-capacity
-  object-store endpoint. GitHub raw caching and the local Caddy deployment
-  provide working signed-cache paths, but individual GitHub raw objects are
-  limited to 100 MB and a dedicated CDN/bucket remains future work.
-* A cold self-hosted build is expensive: hours of compilation and several
-  gigabytes of temporary and store space. Repeated builds depend on the store
-  cache and warm Actions cache availability.
-* The current baseline is x86-64 Linux with `bwrap`. Nested user namespaces
-  are not available in some CI containers; the related stdio transport tests
-  detect that restriction and skip there.
-* The self-hosted base intentionally uses version-suffixed package names
-  (`bash-stage4`, `coreutils-stage4`, and so on) so it can coexist with the
-  original host-toolchain package definitions.
-* Package coverage currently ends with the initial stage-4 base set. More
-  libraries, applications, architecture support, and a public long-lived cache
-  host remain future work.
+* **Platform:** x86-64 Linux is the current build and runtime baseline, using
+  `bwrap` for isolated builds.
+* **Store:** `/sods/store` is the canonical production store root. A store
+  directory is part of its path hashes, so each root forms its own consistent
+  store namespace.
+* **Packages:** the initial self-hosted collection provides bash, coreutils,
+  gawk, grep, gzip, openssl, perl, pkgconf, python, sed, tar, xz, and zstd, all
+  built against the stage-4 C library.
+* **Builds:** a cold self-hosted build compiles the toolchain and base packages
+  from source. Existing store objects make subsequent builds incremental.
+* **Cache distribution:** signed xz caches are available through the local Caddy
+  endpoint and have been verified over HTTPS. Publishing the closure to
+  object storage or a CDN is the next distribution milestone.
 
 ## Getting help
 

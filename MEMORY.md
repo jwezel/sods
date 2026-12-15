@@ -1,7 +1,6 @@
-# SODS — Notes and gotchas
+# SODS — Implementation notes
 
-Things learned the hard way, kept so they are not rediscovered. Organised by
-topic.
+Validated behavior and operational notes for SODS, organized by subsystem.
 
 ---
 
@@ -63,9 +62,10 @@ topic.
   points. Bind destinations must already exist; create output placeholders in
   the store and bind the host build directory over an existing directory such
   as `/mnt`.
-- Pure builds do not bind `/usr` or `/etc`. The impure host bridge binds `/usr`
-  and `/etc` and creates `/bin`, `/sbin`, `/lib`, `/lib64` symlinks into `/usr`,
-  hiding `/home`, `/root`, `/var`, and host `/tmp`.
+- Pure builds bind the store and their declared inputs. The impure host bridge
+  additionally binds `/usr` and `/etc` and creates `/bin`, `/sbin`, `/lib`, and
+  `/lib64` symlinks into `/usr`; its sandbox view is limited to the store plus
+  those declared host paths.
 - The sandbox build directory must be deterministic. GCC embeds the compilation
   directory in DWARF; binding the host temp directory at `/mnt` with
   `HOME`/`TMPDIR`/`PWD`/`NIX_BUILD_TOP` set to `/mnt` fixed non-reproducible
@@ -264,19 +264,20 @@ topic.
   `cache-roundtrip`, `cache-publish`, `cache-consume`, and manual `selfhost`.
 - A cold selfhost run from scratch took about 3h. The workflow now restores
   `$RUNNER_TEMP/store` and DB from `actions/cache` keyed on `src/**/*.py` and
-  `tools/**/*.py`; do not trigger repeated full rebuilds when the cache can be
-  reused. The cache may still be cold after a failed run.
+  `tools/**/*.py`; prefer restoring that cache to repeat a full rebuild when it
+  is available. A failed run leaves the cache cold, so the next run may still
+  rebuild from source.
 - The 3h42 selfhost run installed `stage4-base` (generation 1) and ran a
   bwrap-only profile: bash arithmetic, coreutils 9.1, sed 4.9, Python 42, and
   OpenSSL 3.5.9 without host `/usr`.
 - GHA containers allow one bubblewrap namespace level but deny nested ones, so
   `tests/daemon/test_stdio.py` uses a collection-time nested-bwrap probe and
   skips its two transport tests there.
-- Keep `/tmp` clean; persistent scratch/logs live under
-  `/home/j/.local/tmp/opencode/sods`. Store build temp should use that
-  filesystem, not `/tmp` tmpfs, which has a small inode limit.
-- The store dataset currently cannot be written by the build user unless
-  ownership is set; the local build set `/sods/store` and `/sods/state` to `j`.
+- Keep `/tmp/opencode` clean and place persistent scratch/logs under
+  `/home/j/.local/tmp/opencode/sods`. Store build temp belongs on that
+  filesystem because `/tmp` tmpfs has a comparatively small inode limit.
+- The build user needs ownership of `/sods/store` and `/sods/state`; local setup
+  sets both datasets to `j`.
 
 ---
 
