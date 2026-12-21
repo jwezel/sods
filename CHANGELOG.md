@@ -9,6 +9,20 @@ releases are reserved for compatible fixes.
 
 ## [Unreleased]
 
+### Added
+
+- Published corresponding source archives and patches for the stage-4 closure
+  at `https://cache.sods.dev/sources/` with a `SOURCES.json` manifest.
+- Published client-format `trusted-public-keys` alongside the raw public key.
+- `tools/publish_sources.py` and tests for packaging cache sources.
+- Automatic failover to a replicated cache mirror, plus scheduled verification
+  that opens an issue when the public cache check fails.
+
+### Removed
+
+- Obsolete manual `cache-publish` and `cache-consume` workflows that pushed
+  random-key caches to a `signed-cache` branch.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

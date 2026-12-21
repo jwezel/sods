@@ -1,7 +1,8 @@
 '''Publish real stage-4 package closures as a signed xz binary cache.
 
 Builds the requested packages if needed, adds every path in their runtime
-closures with xz compression, and writes ``public.key``/``paths.json``.
+closures with xz compression, and writes ``public.key``,
+``trusted-public-keys``, and ``paths.json``.
 Use ``--base-set`` to publish the whole ``stage4-base`` set, and
 ``--secret-key`` to sign with a persistent key created by
 ``sods cache keygen``.
@@ -10,6 +11,7 @@ Use ``--base-set`` to publish the whole ``stage4-base`` set, and
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import secrets
 from pathlib import Path
@@ -33,6 +35,12 @@ def _load_key(path: Path | None) -> SigningKey:
   if len(seed) != 32:
     raise SystemExit(f'invalid secret key length in {path}')
   return SigningKey(seed)
+
+
+def trusted_public_key(key_name: str, key: SigningKey) -> str:
+  '''Return the client-format ``name:base64`` public key line.'''
+  encoded = base64.b64encode(key.public_key.data).decode('ascii')
+  return f'{key_name}:{encoded}\n'
 
 
 def _packages(
@@ -86,6 +94,9 @@ def publish(
     store.close()
 
   (cache_dir / 'public.key').write_bytes(key.public_key.data)
+  (cache_dir / 'trusted-public-keys').write_text(
+    trusted_public_key(key_name, key), encoding='utf-8'
+  )
   first_output = next(iter(outputs.values()))
   payload: dict[str, object] = {
     'packages': [name for name, _package in selected],

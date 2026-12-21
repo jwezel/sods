@@ -79,5 +79,4 @@ interop and external validation.
    package-set conveniences at `stage4-base`; keep the stage4 registry distinct
    from the host-toolchain package registry.
 5. **Keep CI warm.** Populate the shared Actions store cache with a green
-   selfhost/cache-publish run, enabling cached re-verification from prior
-   outputs.
+   selfhost run, enabling cached re-verification from prior outputs.

@@ -54,6 +54,21 @@ def test_public_cache_manifest_lists_the_baseline() -> None:
   assert manifest['outputs']['bash-stage4'] == BASELINE_PATH
 
 
+def test_public_cache_publishes_trust_and_sources() -> None:
+  trusted = _get(BASE_URL + 'trusted-public-keys').decode('utf-8')
+  assert trusted.strip().splitlines() == [PUBLIC_KEY]
+  manifest = json.loads(_get(BASE_URL + 'sources/SOURCES.json').decode('utf-8'))
+  assert 'bash-5.2.37-stage4' in manifest['packages']
+  assert 'glibc-2.41-stage4' in manifest['packages']
+  by_name = {entry['name']: entry for entry in manifest['sources']}
+  assert by_name['bash-5.2.tar.gz']['sha256'].startswith('sha256:')
+  assert by_name['glibc-2.41.tar.xz']['sha256'].startswith('sha256:')
+  request = urllib.request.Request(BASE_URL + 'sources/bash-5.2.tar.gz', method='HEAD')
+  with urllib.request.urlopen(request, timeout=30) as response:
+    assert response.status == 200
+    assert int(response.headers['Content-Length']) > 0
+
+
 @pytest.mark.parametrize('method', ['POST', 'PUT', 'DELETE'])
 def test_public_cache_rejects_writes(method: str) -> None:
   data = None if method == 'DELETE' else b'x'

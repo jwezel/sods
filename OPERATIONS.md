@@ -22,13 +22,17 @@ The repository is a static directory:
 * `/<hash-part>.narinfo` — signed narinfo for the store path with that hash part
 * `/nar/<file-hash>.nar.xz` — compressed NAR payload referenced by a narinfo
 * `/public.key` — raw 32-byte Ed25519 public key
+* `/trusted-public-keys` — client-format `name:base64` public key line
 * `/paths.json` — package names, output paths, and the published closure
+* `/sources/<filename>` — corresponding source archives and patches
+* `/sources/SOURCES.json` — source manifest with hashes, URLs, and store paths
 
 It is served over HTTPS only, with:
 
 * `GET` and `HEAD` allowed; `POST`, `PUT`, and `DELETE` return `405`
 * `Cache-Control: public, max-age=31536000, immutable` on `/nar/*`
-* `Cache-Control: public, max-age=3600` on `*.narinfo`
+* `Cache-Control: public, max-age=3600` on `*.narinfo`, `/paths.json`,
+  `/trusted-public-keys`, and `/sources/*`
 * `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, and no
   `Server` header
 
@@ -56,21 +60,56 @@ poetry run pytest -m network tests/network/test_public_cache.py
 ```
 
 The test pins the key above, verifies the baseline narinfo signature and NAR
-hashes, checks `/paths.json`, and confirms write methods are rejected.
+hashes, checks `/paths.json`, `/trusted-public-keys`, `/sources/SOURCES.json`,
+and confirms write methods are rejected. The scheduled `public-cache` workflow
+runs it daily and opens or updates an issue if it fails.
+
+## Corresponding sources
+
+GPL/LGPL binaries distributed through the public cache must be accompanied by
+their corresponding source. Publish them with:
+
+```sh
+poetry run python tools/publish_sources.py \
+  --store-dir /sods/store \
+  --db /sods/state/db/db.sqlite \
+  --cache-dir /srv/sods-cache
+```
+
+This copies the source archives and patches for the `stage4-base` packages and
+the stage-4 glibc into `sources/` and writes `sources/SOURCES.json` with each
+package, origin name, SHA-256, upstream URL(s), local patch path, and store
+path. Build scripts and patches also live in this repository at the matching
+release tag.
+
+## Availability and replication
+
+The public URL is served through a TLS front end with an automatic failover to
+a local replica if the primary origin is unavailable. Keep at least one
+independent copy of the cache directory outside the serving hosts. Health
+checks poll `/public.key`; an origin outage should be visible within a few
+seconds.
 
 ## Publishing and mirroring
 
-`tools/publish_stage4_cache.py --base-set --secret-key … --key-name
-sods-cache-1` builds and signs the closure into a cache directory. Publish by
-copying that directory to any static HTTPS host that preserves the layout.
+1. Build and sign a cache directory with
+   `tools/publish_stage4_cache.py --base-set --secret-key … --key-name
+   sods-cache-1` (this writes `public.key`, `trusted-public-keys`, narinfos,
+   NARs, and `paths.json`).
+2. Publish corresponding sources with `tools/publish_sources.py`.
+3. Stage the directory on the serving host, verify it, then swap it into place
+   atomically; copy the same directory to each replica.
+4. Verify `https://cache.sods.dev/` and run the network test above before
+   announcing the update.
 
-* Never place the secret signing key in the web root or in the repository.
+* Never place the secret signing key in the web root, the repository, or any
+  cache host; keep an offline backup with the maintainers.
 * Keep the public key available to clients before rotating keys; publish a new
   key alongside the old one during a transition.
 * A mirror only needs the static files; clients verify every narinfo signature
   and NAR hash, so mirrors cannot alter verified content.
-* Changes to the published closure should update `/paths.json` and be verified
-  with the network test before announcement.
+* Host-specific deployment steps are kept in the maintainers' private
+  operations notes outside this repository.
 
 ## Contact
 

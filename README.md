@@ -319,8 +319,9 @@ poetry run sods cache serve \
 The public substitute repository is `https://cache.sods.dev/`, signed by
 `sods-cache-1:PoEgIIfRg7pl5oTUxRiQNT+lgsNeqUXrhCnMedP0vVQ=`. See
 [`OPERATIONS.md`](OPERATIONS.md) for the cache layout, verification, and
-mirroring notes. A local development endpoint remains at
-`https://cache.sods.test/`.
+mirroring notes; corresponding source archives for the published closure are
+available at `https://cache.sods.dev/sources/`. A local development endpoint
+remains at `https://cache.sods.test/`.
 
 Substitute a store path from an empty target store:
 
