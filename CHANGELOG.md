@@ -9,6 +9,13 @@ releases are reserved for compatible fixes.
 
 ## [Unreleased]
 
+### Added
+
+- Nixpkgs package importer (`sods.importers.nix`), batch import tool
+  (`tools/nix_import.py`), and `nix-import` GitHub Actions workflow that writes
+  converted packages to `src/sods/pkgs/imported/` and queues failed
+  conversions under `imports/queue/nix/`.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added

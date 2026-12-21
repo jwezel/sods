@@ -438,6 +438,22 @@ poetry run pre-commit run --all-files
 Network-marked tests use external sources and conformance fixtures. They can be
 selected explicitly. The `slow` marker identifies longer real-world checks.
 
+## Importing packages from Nix
+
+The Nix importer converts selected Nixpkgs attributes into SODS package
+definitions under `src/sods/pkgs/imported/`. Trigger
+`.github/workflows/nix-import.yml` with `workflow_dispatch` (optionally passing
+`packages="hello zlib"`), or run locally with Nix installed:
+
+```sh
+python tools/nix_import.py --targets imports/nix/targets.txt
+```
+
+Successful conversions are written to `src/sods/pkgs/imported/` and appear on
+the pull request opened by the workflow. Packages that cannot be converted
+automatically are placed in `imports/queue/nix/*.json` with the error and raw
+Nix metadata for triage; see [`imports/README.md`](imports/README.md).
+
 ## Current baseline and next steps
 
 * **Platform:** x86-64 Linux is the current build and runtime baseline, using
