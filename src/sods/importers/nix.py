@@ -1,0 +1,274 @@
+'''Import package definitions from Nixpkgs metadata.'''
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from sods.core.errors import SodsError
+from sods.core.hashing import Hash
+from sods.pkgs.buildsystems import (
+  BuildSystem,
+  cargo_build_system,
+  cmake_build_system,
+  gnu_build_system,
+  pyproject_build_system,
+)
+from sods.pkgs.errors import PackageError
+from sods.pkgs.origin import Origin, origin
+from sods.pkgs.package import Package, package
+
+
+class NixImportError(SodsError):
+  '''A Nix evaluation request failed.'''
+
+
+class NixConversionError(PackageError):
+  '''Nix metadata cannot be converted into a SODS package.'''
+
+
+_BUILD_SYSTEMS: dict[str, tuple[str, BuildSystem]] = {
+  'gnu': ('gnu_build_system', gnu_build_system),
+  'cmake': ('cmake_build_system', cmake_build_system),
+  'cargo': ('cargo_build_system', cargo_build_system),
+  'pyproject': ('pyproject_build_system', pyproject_build_system),
+}
+
+_TARGET_RE = re.compile(r'^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*$')
+_REV_RE = re.compile(r'^[0-9a-f]{40}$')
+
+
+def _text(value: object) -> str:
+  return value if isinstance(value, str) else ''
+
+
+def nix_module_name(name: str) -> str:
+  '''Return the module and variable name for a converted package.'''
+  slug = re.sub(r'\W+', '_', name).strip('_')
+  if not slug or slug[0].isdigit():
+    slug = f'pkg_{slug}'
+  return f'nix_{slug}'
+
+
+def _package_name(payload: dict[str, Any], attr: str) -> str:
+  pname = _text(payload.get('pname'))
+  if pname:
+    return pname
+  name = _text(payload.get('name'))
+  version = _text(payload.get('version'))
+  if name and version and name.endswith(f'-{version}'):
+    return name[: -len(version) - 1]
+  return name or attr.rsplit('.', 1)[-1]
+
+
+def _package_version(payload: dict[str, Any], name: str) -> str:
+  version = _text(payload.get('version'))
+  if version:
+    return version
+  full_name = _text(payload.get('name'))
+  prefix = f'{name}-'
+  if full_name.startswith(prefix) and full_name != prefix:
+    return full_name[len(prefix) :]
+  raise NixConversionError(f'{name}: missing version')
+
+
+def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
+  raw = payload.get('source')
+  if not isinstance(raw, dict):
+    raise NixConversionError(f'{name}: missing source metadata')
+  source_name = _text(raw.get('name')) or f'{name}-{version}'
+  raw_urls = raw.get('urls')
+  urls: tuple[str, ...] = ()
+  if isinstance(raw_urls, list):
+    urls = tuple(item for item in raw_urls if isinstance(item, str) and item)
+  url = _text(raw.get('url')) or (urls[0] if urls else '')
+  if not url.startswith(('http://', 'https://')):
+    raise NixConversionError(f'{name}: unsupported source URL: {url or "missing"}')
+  mirrors = tuple(item for item in urls if item != url)
+  hash_text = _text(raw.get('sha256'))
+  if not hash_text:
+    raise NixConversionError(f'{name}: missing source hash')
+  try:
+    digest = Hash.parse(hash_text)
+  except (SodsError, ValueError) as error:
+    raise NixConversionError(f'{name}: invalid source hash: {hash_text!r}') from error
+  rev = _text(raw.get('rev'))
+  mode = _text(raw.get('outputHashMode')) or 'flat'
+  if rev:
+    if mode != 'recursive':
+      raise NixConversionError(f'{name}: git source must use recursive hash mode')
+    try:
+      return origin(
+        name=source_name,
+        sha256=digest,
+        url=url,
+        urls=mirrors,
+        method='git-fetch',
+        recursive=True,
+        directory=True,
+        commit=rev,
+      )
+    except SodsError as error:
+      raise NixConversionError(f'{name}: invalid source: {error}') from error
+  if mode != 'flat':
+    raise NixConversionError(f'{name}: unsupported source hash mode: {mode}')
+  try:
+    return origin(name=source_name, sha256=digest, url=url, urls=mirrors)
+  except SodsError as error:
+    raise NixConversionError(f'{name}: invalid source: {error}') from error
+
+
+def package_from_nix(payload: dict[str, Any], *, name: str | None = None) -> Package:
+  '''Convert a Nixpkgs metadata payload into a SODS package value.'''
+  if not isinstance(payload, dict):
+    raise NixConversionError('metadata must be a JSON object')
+  attr = _text(payload.get('attr'))
+  package_name = name or _package_name(payload, attr)
+  if not package_name:
+    raise NixConversionError('missing package name')
+  version = _package_version(payload, package_name)
+  outputs = payload.get('outputs')
+  if isinstance(outputs, list):
+    extra = sorted(str(item) for item in outputs if str(item) != 'out')
+    if extra:
+      raise NixConversionError(
+        f'{package_name}: unsupported multiple outputs: {", ".join(extra)}'
+      )
+  build_name = _text(payload.get('buildSystem'))
+  if build_name not in _BUILD_SYSTEMS:
+    raise NixConversionError(
+      f'{package_name}: unsupported build system: {build_name or "missing"}'
+    )
+  _, build_system = _BUILD_SYSTEMS[build_name]
+  source = _nix_source(payload, package_name, version)
+  try:
+    return package(
+      name=package_name,
+      version=version,
+      source=source,
+      build_system=build_system,
+      impure_host_toolchain=True,
+      synopsis=_text(payload.get('description')),
+      home_page=_text(payload.get('homepage')),
+      license=_text(payload.get('license')),
+    )
+  except (SodsError, ValueError) as error:
+    raise NixConversionError(f'{package_name}: {error}') from error
+
+
+def render_package(value: Package) -> str:
+  '''Render a converted package as a Python module.'''
+  source = value.source
+  if source is None:
+    raise NixConversionError(f'{value.name}: generated package has no source')
+  symbol = next(
+    (
+      symbol
+      for symbol, build_system in _BUILD_SYSTEMS.values()
+      if build_system.name == value.build_system.name
+    ),
+    None,
+  )
+  if symbol is None:
+    raise NixConversionError(
+      f'{value.name}: unsupported build system: {value.build_system.name}'
+    )
+  variable = nix_module_name(value.name)
+  lines = [
+    '# Generated by tools/nix_import.py; do not edit.',
+    'from __future__ import annotations',
+    '',
+    f'from sods.pkgs.buildsystems import {symbol}',
+    'from sods.pkgs.origin import origin',
+    'from sods.pkgs.package import package',
+    '',
+    f'{variable} = package(',
+    f'  name={value.name!r},',
+    f'  version={value.version!r},',
+    '  source=origin(',
+    f'    name={source.name!r},',
+    f'    sha256={source.sha256.base32()!r},',
+    f'    url={source.url!r},',
+  ]
+  if source.urls:
+    lines.append(f'    urls={source.urls!r},')
+  if source.method != 'url-fetch':
+    lines.append(f'    method={source.method!r},')
+  if source.commit is not None:
+    lines.append(f'    commit={source.commit!r},')
+  if source.recursive:
+    lines.append('    recursive=True,')
+  if source.directory:
+    lines.append('    directory=True,')
+  lines += [
+    '  ),',
+    f'  build_system={symbol},',
+    '  impure_host_toolchain=True,',
+    f'  synopsis={value.synopsis!r},',
+    f'  home_page={value.home_page!r},',
+    f'  license={value.license!r},',
+    ')',
+    '',
+  ]
+  return '\n'.join(lines)
+
+
+def evaluate_nix_package(
+  attr: str,
+  nixpkgs_rev: str,
+  *,
+  repo_root: Path,
+  nix_bin: str = 'nix',
+  timeout: float = 300.0,
+) -> dict[str, Any]:
+  '''Evaluate one Nixpkgs attribute through ``imports/nix/eval-package.nix``.'''
+  if not _TARGET_RE.fullmatch(attr):
+    raise NixImportError(f'invalid nix attribute path: {attr!r}')
+  if not _REV_RE.fullmatch(nixpkgs_rev):
+    raise NixImportError(f'invalid nixpkgs revision: {nixpkgs_rev!r}')
+  expression_path = (repo_root / 'imports' / 'nix' / 'eval-package.nix').resolve()
+  expression = (
+    'let pkgs = import (builtins.getFlake '
+    f'"github:NixOS/nixpkgs/{nixpkgs_rev}") {{}}; '
+    f'extract = import {json.dumps(str(expression_path))}; '
+    f'attrPath = pkgs.lib.splitString "." {json.dumps(attr)}; '
+    'pkg = pkgs.lib.attrByPath attrPath pkgs null; '
+    f'in if pkg == null then throw "nix package not found: {attr}" '
+    'else extract pkg'
+  )
+  command = [
+    nix_bin,
+    'eval',
+    '--json',
+    '--impure',
+    '--extra-experimental-features',
+    'nix-command flakes',
+    '--expr',
+    expression,
+  ]
+  try:
+    completed = subprocess.run(
+      command,
+      capture_output=True,
+      check=True,
+      timeout=timeout,
+    )
+  except FileNotFoundError as error:
+    raise NixImportError(f'nix is not installed: {nix_bin}') from error
+  except subprocess.TimeoutExpired as error:
+    raise NixImportError(f'nix eval timed out for {attr}') from error
+  except subprocess.CalledProcessError as error:
+    detail = error.stderr.decode('utf-8', 'replace').strip()
+    raise NixImportError(
+      f'nix eval failed for {attr}: {detail or error.returncode}'
+    ) from error
+  try:
+    payload = json.loads(completed.stdout.decode('utf-8'))
+  except (UnicodeDecodeError, ValueError) as error:
+    raise NixImportError(f'invalid nix eval output for {attr}: {error}') from error
+  if not isinstance(payload, dict):
+    raise NixImportError(f'nix eval for {attr} did not return an object')
+  return payload

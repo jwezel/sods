@@ -1,0 +1,204 @@
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from sods.core.hashing import Hash
+from sods.importers.nix import (
+  NixConversionError,
+  NixImportError,
+  evaluate_nix_package,
+  package_from_nix,
+  render_package,
+)
+
+SHA_HEX = 'a' * 64
+REV = 'b' * 40
+
+
+def payload(**overrides: object) -> dict[str, object]:
+  data: dict[str, object] = {
+    'attr': 'hello',
+    'name': 'hello-2.12.3',
+    'pname': 'hello',
+    'version': '2.12.3',
+    'description': 'GNU Hello',
+    'homepage': 'https://www.gnu.org/software/hello/',
+    'license': 'GPL-3.0-or-later',
+    'buildSystem': 'gnu',
+    'outputs': ['out'],
+    'source': {
+      'name': 'hello-2.12.3.tar.gz',
+      'url': 'https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz',
+      'urls': [],
+      'sha256': SHA_HEX,
+      'outputHashMode': 'flat',
+      'rev': '',
+    },
+  }
+  data.update(overrides)
+  return data
+
+
+def test_package_from_nix_builds_a_url_fetch_package() -> None:
+  value = package_from_nix(payload())
+  assert value.name == 'hello'
+  assert value.version == '2.12.3'
+  assert value.source is not None
+  assert value.source.name == 'hello-2.12.3.tar.gz'
+  assert value.source.url == 'https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz'
+  assert value.source.sha256 == Hash.from_hex(SHA_HEX)
+  assert value.build_system.name == 'gnu-build-system'
+  assert value.impure_host_toolchain is True
+  assert value.synopsis == 'GNU Hello'
+  assert value.home_page == 'https://www.gnu.org/software/hello/'
+  assert value.license == 'GPL-3.0-or-later'
+
+
+def test_package_from_nix_supports_git_sources() -> None:
+  original = payload(
+    attr='git-demo',
+    name='git-demo-abc123',
+    pname='git-demo',
+    version='abc123',
+  )
+  original['source'] = {
+    'name': 'git-demo',
+    'url': 'https://github.com/example/demo.git',
+    'urls': [],
+    'sha256': SHA_HEX,
+    'outputHashMode': 'recursive',
+    'rev': REV,
+  }
+  value = package_from_nix(original)
+  assert value.source is not None
+  assert value.source.method == 'git-fetch'
+  assert value.source.commit == REV
+  assert value.source.recursive is True
+  assert value.source.directory is True
+  text = render_package(value)
+  assert "method='git-fetch'" in text
+  assert f"commit='{REV}'" in text
+
+
+@pytest.mark.parametrize(
+  ('build_system', 'symbol'),
+  [
+    ('gnu', 'gnu_build_system'),
+    ('cmake', 'cmake_build_system'),
+    ('cargo', 'cargo_build_system'),
+    ('pyproject', 'pyproject_build_system'),
+  ],
+)
+def test_render_package_imports_the_detected_build_system(
+  build_system: str, symbol: str
+) -> None:
+  value = package_from_nix(payload(buildSystem=build_system))
+  text = render_package(value)
+  assert 'nix_hello = package(' in text
+  assert f'from sods.pkgs.buildsystems import {symbol}' in text
+  assert f'build_system={symbol},' in text
+  assert 'impure_host_toolchain=True,' in text
+  assert "name='hello'," in text
+
+
+@pytest.mark.parametrize(
+  ('overrides', 'message'),
+  [
+    ({'buildSystem': 'meson'}, 'unsupported build system: meson'),
+    ({'buildSystem': ''}, 'unsupported build system: missing'),
+    ({'outputs': ['out', 'dev']}, 'unsupported multiple outputs: dev'),
+    ({'source': None}, 'missing source metadata'),
+    (
+      {
+        'source': {
+          'name': 'x',
+          'url': 'https://example.test/x.tar.gz',
+          'urls': [],
+          'sha256': 'not-a-hash',
+          'outputHashMode': 'flat',
+          'rev': '',
+        }
+      },
+      'invalid source hash',
+    ),
+    (
+      {
+        'source': {
+          'name': 'x',
+          'url': 'file:///tmp/x.tar.gz',
+          'urls': [],
+          'sha256': SHA_HEX,
+          'outputHashMode': 'flat',
+          'rev': '',
+        }
+      },
+      'unsupported source URL',
+    ),
+    (
+      {
+        'source': {
+          'name': 'x',
+          'url': 'https://example.test/x.tar.gz',
+          'urls': [],
+          'sha256': SHA_HEX,
+          'outputHashMode': 'recursive',
+          'rev': '',
+        }
+      },
+      'unsupported source hash mode: recursive',
+    ),
+  ],
+)
+def test_package_from_nix_rejects_unsupported_metadata(
+  overrides: dict[str, object], message: str
+) -> None:
+  with pytest.raises(NixConversionError, match=message):
+    package_from_nix(payload(**overrides))
+
+
+def test_evaluate_nix_package_invokes_nix_with_a_quoted_attr_path(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  calls: list[list[str]] = []
+
+  def fake_run(
+    command: list[str], **kwargs: object
+  ) -> subprocess.CompletedProcess[bytes]:
+    calls.append(command)
+    return subprocess.CompletedProcess(
+      command, 0, b'{"attr": "hello", "name": "hello-2.12.3"}', b''
+    )
+
+  monkeypatch.setattr('sods.importers.nix.subprocess.run', fake_run)
+  result = evaluate_nix_package('hello', REV, repo_root=tmp_path)
+  assert result['attr'] == 'hello'
+  assert calls and calls[0][:3] == ['nix', 'eval', '--json']
+  assert REV in calls[0][-1]
+  assert 'hello' in calls[0][-1]
+
+
+def test_evaluate_nix_package_reports_a_missing_nix_binary(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  def fake_run(command: list[str], **kwargs: object) -> None:
+    raise FileNotFoundError(command[0])
+
+  monkeypatch.setattr('sods.importers.nix.subprocess.run', fake_run)
+  with pytest.raises(NixImportError, match='nix is not installed'):
+    evaluate_nix_package('hello', REV, repo_root=tmp_path)
+
+
+def test_evaluate_nix_package_reports_evaluation_failure(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  def fake_run(
+    command: list[str], **kwargs: object
+  ) -> subprocess.CompletedProcess[bytes]:
+    raise subprocess.CalledProcessError(1, command, b'', b'attribute not found')
+
+  monkeypatch.setattr('sods.importers.nix.subprocess.run', fake_run)
+  with pytest.raises(NixImportError, match='nix eval failed for hello'):
+    evaluate_nix_package('hello', REV, repo_root=tmp_path)
