@@ -312,8 +312,11 @@ poetry run sods cache serve \
   --listen 127.0.0.1:8080
 ```
 
-The project’s local production endpoint uses Caddy at
-`https://cache.sods.test/`; its configuration is described in `MEMORY.md`.
+The public substitute repository is `https://cache.sods.dev/`, signed by
+`sods-cache-1:PoEgIIfRg7pl5oTUxRiQNT+lgsNeqUXrhCnMedP0vVQ=`. Its cache files
+live on `starfish` and are published through `remote1`; the configuration is
+described in `MEMORY.md`. A local development endpoint remains at
+`https://cache.sods.test/`.
 
 Substitute a store path from an empty target store:
 
@@ -321,7 +324,7 @@ Substitute a store path from an empty target store:
 poetry run sods substitute \
   --store-dir /sods/store \
   --db /tmp/consume.sqlite \
-  --url https://cache.sods.test/ \
+  --url https://cache.sods.dev/ \
   --public-key "$(cat "$HOME/.config/sods/cache.pub")" \
   /sods/store/PATH
 ```
@@ -388,9 +391,10 @@ selected explicitly. The `slow` marker identifies longer real-world checks.
   built against the stage-4 C library.
 * **Builds:** a cold self-hosted build compiles the toolchain and base packages
   from source. Existing store objects make subsequent builds incremental.
-* **Cache distribution:** signed xz caches are available through the local Caddy
-  endpoint and have been verified over HTTPS. Publishing the closure to
-  object storage or a CDN is the next distribution milestone.
+* **Cache distribution:** signed xz caches are published at
+  `https://cache.sods.dev/` with key `sods-cache-1`, and have been verified
+  over HTTPS. Automated publication to the public repository is the next
+  distribution milestone.
 
 ## Getting help
 

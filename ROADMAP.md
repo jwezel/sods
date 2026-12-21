@@ -54,15 +54,19 @@ interop and external validation.
       toolchain, base, and profile stages
 - [x] Local Caddy HTTPS cache at `https://cache.sods.test/` serving the full
       14-node signed xz closure from `/srv/sods-cache`
+- [x] Public signed substitute repository at `https://cache.sods.dev/`:
+      static cache files on starfish, loopback Caddy plus rathole tunnel to
+      remote1, TLS and reverse proxy on remote1, DNS zone `sods.dev`
 - [x] Signed-cache round-trip and real-closure consume checks on GitHub
       Actions; clean-room self-hosting build from an empty store
 - [x] Host-matrix workflow green on Debian, Fedora, and Arch
 
 ## Immediate next actions
 
-1. **Cache hosting beyond one machine.** Move `/srv/sods-cache` (or its
-   successor) to object storage/CDN when the cache needs to serve other hosts
-   or larger closures; GitHub raw has a 100 MB per-file limit.
+1. **Automate public cache publication.** Publishing currently copies
+   `/srv/sods-cache` from beluga to starfish with `rsync`; make a repeatable
+   publish tool or workflow that rebuilds, signs, and syncs the public
+   repository, with retention for older packages.
 2. **Snapshot retention.** Keep `@0-empty`, `@2-base`, and `@3-profile` as
    restore points and retire `@1-toolchain` once it is no longer needed. Decide
    whether build-only seed/toolchain paths remain resident or are collected

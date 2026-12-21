@@ -259,6 +259,16 @@ Validated behavior and operational notes for SODS, organized by subsystem.
 - Caddyfile: `cache.sods.test` has `tls internal`, `root * /srv/sods-cache`,
   immutable cache headers on `/nar/*`, 3600s on `*.narinfo`, HSTS/nosniff,
   GET/HEAD only (POST returns 405), and logs to `/var/log/caddy/sods-cache.log`.
+- Public repository: `https://cache.sods.dev/` serves the stage-4 closure from
+  `/srv/sods-cache` on starfish (10.0.2.5). Caddy on starfish listens on
+  127.0.0.1:18080 (GET/HEAD only, immutable headers on `/nar/*`); rathole
+  service `sods-cache-starfish` forwards it to `127.0.0.1:18080` on remote1;
+  remote1's Caddy (`/srv/caddy/Caddyfile`) reverse-proxies `cache.sods.dev`
+  with automatic HTTPS. DNS zone `sods.dev` lives in remote1 PowerDNS with
+  `cache.sods.dev A 95.216.168.254` and is transferred to remote2 as an
+  explicit secondary zone. Republish by
+  copying cache files: `rsync -a --delete /srv/sods-cache/ starfish:/srv/sods-cache/`.
+  Public key `sods-cache-1:PoEgIIfRg7pl5oTUxRiQNT+lgsNeqUXrhCnMedP0vVQ=`.
 - Public repo: `github.com/jwezel/sods` (`origin`). GitHub workflows:
   `host-matrix` (Debian/Fedora/Arch containers, `options: --privileged`),
   `cache-roundtrip`, `cache-publish`, `cache-consume`, and manual `selfhost`.
