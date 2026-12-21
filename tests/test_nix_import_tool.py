@@ -1,0 +1,194 @@
+'''Tests for tools/nix_import.py.'''
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+ROOT = Path(__file__).parents[1]
+REV = 'a' * 40
+SHA = 'b' * 64
+
+
+def _load_tool() -> ModuleType:
+  path = ROOT / 'tools' / 'nix_import.py'
+  spec = importlib.util.spec_from_file_location('nix_import_tool', path)
+  assert spec is not None and spec.loader is not None
+  module = importlib.util.module_from_spec(spec)
+  sys.modules['nix_import_tool'] = module
+  spec.loader.exec_module(module)
+  return module
+
+
+def _payload(name: str = 'demo', build_system: str = 'gnu') -> dict[str, object]:
+  return {
+    'attr': name,
+    'name': f'{name}-1.0',
+    'pname': name,
+    'version': '1.0',
+    'description': 'Demo package',
+    'homepage': 'https://example.test/demo',
+    'license': 'MIT',
+    'buildSystem': build_system,
+    'outputs': ['out'],
+    'source': {
+      'name': f'{name}-1.0.tar.gz',
+      'url': f'https://example.test/{name}-1.0.tar.gz',
+      'urls': [],
+      'sha256': SHA,
+      'outputHashMode': 'flat',
+      'rev': '',
+    },
+  }
+
+
+def _setup(
+  tmp_path: Path, targets: list[str], metadata: dict[str, object]
+) -> tuple[object, Path, Path]:
+  tool = _load_tool()
+  targets_path = tmp_path / 'targets.txt'
+  targets_path.write_text('\n'.join(targets) + '\n', encoding='utf-8')
+  metadata_dir = tmp_path / 'metadata'
+  metadata_dir.mkdir()
+  for slug, value in metadata.items():
+    if isinstance(value, str):
+      (metadata_dir / f'{slug}.err').write_text(value, encoding='utf-8')
+    else:
+      (metadata_dir / f'{slug}.json').write_text(json.dumps(value), encoding='utf-8')
+  return tool, targets_path, metadata_dir
+
+
+def _run(
+  tool: object,
+  tmp_path: Path,
+  targets_path: Path,
+  metadata_dir: Path,
+  repo_root: Path | None = None,
+) -> int:
+  return tool.main(  # type: ignore[attr-defined]
+    [
+      '--repo-root',
+      str(repo_root or tmp_path / 'repo'),
+      '--targets',
+      str(targets_path),
+      '--nixpkgs-rev',
+      REV,
+      '--metadata-dir',
+      str(metadata_dir),
+    ]
+  )
+
+
+def test_run_import_writes_module_manifest_registry_and_clears_queue(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  tool, targets, metadata = _setup(tmp_path, ['demo'], {'demo': _payload()})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert 'imported demo -> src/sods/pkgs/imported/nix_demo.py' in output
+  assert 'summary: 1 imported, 0 queued' in output
+  module = repo / 'src/sods/pkgs/imported/nix_demo.py'
+  assert module.is_file()
+  assert 'nix_demo = package(' in module.read_text(encoding='utf-8')
+  manifest = json.loads(
+    (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
+  )
+  assert manifest == {
+    'demo': {
+      'attr': 'demo',
+      'module': 'nix_demo',
+      'variable': 'nix_demo',
+      'nixpkgs_rev': REV,
+    }
+  }
+  registry = (repo / 'src/sods/pkgs/imported/__init__.py').read_text(encoding='utf-8')
+  assert 'from sods.pkgs.imported.nix_demo import nix_demo' in registry
+  assert "('demo', nix_demo)" in registry
+  assert not (repo / 'imports/queue/nix/demo.json').exists()
+
+
+def test_conversion_failure_is_queued_with_metadata(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  bad = _payload('bad', build_system='meson')
+  tool, targets, metadata = _setup(tmp_path, ['bad'], {'bad': bad})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert (
+    'queued bad -> imports/queue/nix/bad.json: bad: unsupported build system: meson'
+    in output
+  )
+  queue_file = repo / 'imports/queue/nix/bad.json'
+  queue = json.loads(queue_file.read_text(encoding='utf-8'))
+  assert queue['attr'] == 'bad'
+  assert queue['nixpkgs_rev'] == REV
+  assert queue['status'] == 'needs-triage'
+  assert queue['error'] == 'bad: unsupported build system: meson'
+  assert queue['metadata'] == bad
+  assert not (repo / 'src/sods/pkgs/imported/nix_bad.py').exists()
+
+
+def test_evaluation_failure_is_queued(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  tool, targets, metadata = _setup(
+    tmp_path, ['broken'], {'broken': 'nix package not found: broken'}
+  )
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert 'queued broken -> imports/queue/nix/broken.json' in output
+  queue = json.loads(
+    (repo / 'imports/queue/nix/broken.json').read_text(encoding='utf-8')
+  )
+  assert queue['error'] == 'nix package not found: broken'
+  assert queue['metadata'] is None
+
+
+def test_core_name_collision_is_queued(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  tool, targets, metadata = _setup(tmp_path, ['hello'], {'hello': _payload('hello')})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert (
+    'queued hello -> imports/queue/nix/hello.json: package name already exists: hello'
+    in output
+  )
+  assert (repo / 'imports/queue/nix/hello.json').is_file()
+
+
+def test_success_removes_a_stale_queue_entry(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  queue = repo / 'imports/queue/nix/demo.json'
+  queue.parent.mkdir(parents=True)
+  queue.write_text('{}\n', encoding='utf-8')
+  tool, targets, metadata = _setup(tmp_path, ['demo'], {'demo': _payload()})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  assert not queue.exists()
+  assert (repo / 'src/sods/pkgs/imported/nix_demo.py').is_file()
+
+
+def test_invalid_target_returns_error_status(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  tool, targets, metadata = _setup(tmp_path, ['bad target'], {})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 2
+  assert 'invalid target' in capsys.readouterr().err
