@@ -270,9 +270,14 @@ Validated behavior and operational notes for SODS, organized by subsystem.
   remote2 as an explicit secondary zone. Republish by
   copying cache files: `rsync -a --delete /srv/sods-cache/ starfish:/srv/sods-cache/`.
   Public key `sods-cache-1:PoEgIIfRg7pl5oTUxRiQNT+lgsNeqUXrhCnMedP0vVQ=`.
-- Public repo: `github.com/jwezel/sods` (`origin`). GitHub workflows:
-  `host-matrix` (Debian/Fedora/Arch containers, `options: --privileged`),
-  `cache-roundtrip`, `cache-publish`, `cache-consume`, and manual `selfhost`.
+- Public repo: `github.com/jwezel/sods` (`origin`); `https://sods.dev/`
+  redirects to the repository. GitHub workflows: `host-matrix` (Debian/Fedora/
+  Arch containers, `options: --privileged`, plus a `quality` job running
+  black, basedpyright, and import-linter) and `cache-roundtrip` on push/PR;
+  `public-cache` daily; tag-triggered `release`; manual `cache-publish`,
+  `cache-consume`, and `selfhost`. `main` is protected with required checks
+  and does not allow force pushes or deletions. Release `v0.1.0` was published
+  on 2026-12-21.
 - A cold selfhost run from scratch took about 3h. The workflow now restores
   `$RUNNER_TEMP/store` and DB from `actions/cache` keyed on `src/**/*.py` and
   `tools/**/*.py`; prefer restoring that cache to repeat a full rebuild when it
