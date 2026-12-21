@@ -265,8 +265,9 @@ Validated behavior and operational notes for SODS, organized by subsystem.
   service `sods-cache-starfish` forwards it to `127.0.0.1:18080` on remote1;
   remote1's Caddy (`/srv/caddy/Caddyfile`) reverse-proxies `cache.sods.dev`
   with automatic HTTPS. DNS zone `sods.dev` lives in remote1 PowerDNS with
-  `cache.sods.dev A 95.216.168.254` and is transferred to remote2 as an
-  explicit secondary zone. Republish by
+  `cache.sods.dev A 95.216.168.254` and `sods.dev A 95.216.168.254` (Caddy
+  redirects the apex to the GitHub repository); the zone is transferred to
+  remote2 as an explicit secondary zone. Republish by
   copying cache files: `rsync -a --delete /srv/sods-cache/ starfish:/srv/sods-cache/`.
   Public key `sods-cache-1:PoEgIIfRg7pl5oTUxRiQNT+lgsNeqUXrhCnMedP0vVQ=`.
 - Public repo: `github.com/jwezel/sods` (`origin`). GitHub workflows:

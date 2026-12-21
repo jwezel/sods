@@ -190,7 +190,7 @@ def _decompress(payload: bytes, compression: str) -> bytes:
     return bz2.decompress(payload)
   if compression == 'zstd':
     try:
-      from compression import zstd
+      from compression import zstd  # pyright: ignore[reportMissingImports]
     except ImportError as error:
       raise SubstituteError('zstd support is unavailable') from error
     return zstd.decompress(payload)
