@@ -51,7 +51,22 @@ poetry run sods substitute \
 ```
 
 `install` and `upgrade` accept the same `--substitute-url` and `--public-key`
-options. Signature failures abort; a missing substitute falls back to building.
+options. They use `https://cache.sods.dev/` and the pinned key above by
+default; `--no-substitute` disables that.
+
+Configuration is read from `$SODS_CONFIG` or
+`$XDG_CONFIG_HOME/sods/config.toml` (`~/.config/sods/config.toml`):
+
+```toml
+store_dir = "/sods/store"
+state_dir = "/sods/state"
+substitute_urls = ["https://cache.sods.dev/"]
+public_keys = ["sods-cache-1:PoEgIIfRg7pl5oTUxRiQNT+lgsNeqUXrhCnMedP0vVQ="]
+```
+
+CLI flags override configured URLs; an explicit `--substitute-url` without
+`--allow-unsigned` still trusts the pinned public key unless `--public-key`
+overrides it. `sods init --write-config` writes the store and state paths.
 
 Verify the repository end to end:
 

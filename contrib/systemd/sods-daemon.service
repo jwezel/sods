@@ -1,0 +1,25 @@
+[Unit]
+Description=SODS store daemon
+Documentation=https://github.com/jwezel/sods
+After=local-fs.target
+
+[Service]
+Type=simple
+RuntimeDirectory=sods
+RuntimeDirectoryMode=0755
+ExecStart=/usr/bin/sods daemon \
+  --store-dir /sods/store \
+  --db /sods/state/db/db.sqlite \
+  --socket /run/sods/daemon.sock \
+  --socket-group sods \
+  --socket-mode 0660 \
+  --allow-group sods \
+  --log-dir /sods/state/log
+# Build users require a root daemon; add --build-user NAME:UID:GID when a
+# dedicated unprivileged build user is configured. Otherwise keep the daemon
+# running as the store owner and remove the options that require root.
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

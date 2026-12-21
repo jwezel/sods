@@ -80,22 +80,81 @@ More detail lives in:
 
 ### Prerequisites
 
-Required for development and builds:
+Required for use and builds:
 
 * Linux x86-64 (other architectures are not part of the current baseline)
 * Python 3.12 or newer
-* [Poetry](https://python-poetry.org/docs/#installation)
-* `bwrap` (bubblewrap)
-* Network access for source downloads and bootstrap binaries
+* `bwrap` (bubblewrap) with unprivileged user namespaces
+* Network access for source downloads, bootstrap binaries, and substitutes
 * Enough disk space for the populated store and build temporary directories
 
-Optional but used by the production workflow:
+Optional:
 
-* ZFS, for `/sods/store` and `/sods/state` snapshots
+* [Poetry](https://python-poetry.org/docs/#installation), for development from a
+  source checkout
+* `git`, for remote-builder examples and source checkouts
+* ZFS, for snapshots of `/sods/store` and `/sods/state`
 * Caddy or another HTTPS static file server, for cache publication
-* `git`, for remote-builder examples
 
-### Install SODS
+### Install a release
+
+Install the latest wheel from the GitHub releases:
+
+```sh
+python3 -m venv ~/.local/venvs/sods
+~/.local/venvs/sods/bin/pip install \
+  https://github.com/jwezel/sods/releases/download/v0.2.0/sods-0.2.0-py3-none-any.whl
+~/.local/venvs/sods/bin/sods version
+```
+
+Or install from source with `pip` (no Poetry required):
+
+```sh
+pip install --user git+https://github.com/jwezel/sods.git
+sods version
+```
+
+### Initialize SODS
+
+Use `sods init` to create the store, state directories, and database. For the
+canonical layout used by the public substitute repository:
+
+```sh
+sudo install -d -o "$USER" -g "$(id -gn)" /sods/store /sods/state
+sods init --store-dir /sods/store --state-dir /sods/state --write-config
+```
+
+`--write-config` saves the paths in `~/.config/sods/config.toml` so later
+commands use them without flags. For a per-user (rootless) store:
+
+```sh
+sods init --rootless
+```
+
+A rootless store uses a different store-directory hash namespace, so public
+substitutes signed for `/sods/store` are only usable with the canonical store.
+Use the canonical layout to consume `https://cache.sods.dev/`.
+
+Check prerequisites and paths with:
+
+```sh
+sods doctor
+```
+
+### Install from the public cache
+
+The CLI substitutes from the public repository at `https://cache.sods.dev/`
+with its pinned key by default; packages missing from the cache fall back to
+building. Disable that with `--no-substitute`, or configure URLs and keys in
+`~/.config/sods/config.toml`.
+
+```sh
+sods install stage4-base
+sods list-generations
+sods shell
+```
+
+### Development install
 
 ```sh
 git clone https://github.com/jwezel/sods.git
@@ -112,16 +171,6 @@ poetry shell
 sods version
 ```
 
-### Production paths
-
-The canonical store location is `/sods/store`; the database, profiles, logs,
-and GC roots live under `/sods/state`.
-
-```sh
-sudo mkdir -p /sods/store /sods/state/db /sods/state/log
-sudo chown -R "$USER": /sods/store /sods/state
-```
-
 Build temporary directories also need substantial space and inode capacity.
 Set a persistent location before starting a large build:
 
@@ -132,6 +181,9 @@ mkdir -p "$TMPDIR"
 
 ## Quick start
 
+The examples below use `poetry run` for a source checkout; when SODS is
+installed from a release, run `sods` directly.
+
 Run the offline test suite and inspect the package registry:
 
 ```sh
@@ -139,8 +191,9 @@ poetry run pytest -m "not network"
 poetry run sods describe stage4-base
 ```
 
-The offline suite contains 583 tests. Additional network-backed conformance
-checks are available through `poetry run pytest -m network`.
+The offline test suite covers the core, store, planner, engine, profiles,
+daemon, and CLI. Additional network-backed conformance checks are available
+through `poetry run pytest -m network`.
 
 Create and verify a small temporary store without building packages:
 
@@ -366,7 +419,8 @@ poetry run sods build \
 
 The remote process speaks the same framed JSON/NAR transport used by the
 daemon. The builder owns its store and database; store paths are validated and
-transferred as content-addressed NARs.
+transferred as content-addressed NARs. Example systemd units for the daemon
+are in [`contrib/systemd`](contrib/systemd).
 
 ### Development workflow
 

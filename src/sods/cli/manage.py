@@ -7,10 +7,10 @@ import sys
 from pathlib import Path
 
 from sods.cli.backend import add_daemon_option, build_derivation, open_store
+from sods.config import resolve_substituters
 from sods.core.errors import SodsError
 from sods.core.storepath import StorePath
 from sods.core.values import Map
-from sods.daemon.client import DaemonStore
 from sods.drv.derivation import Derivation
 from sods.engine.build import BuildEngine
 from sods.engine.sandbox import BwrapSandbox
@@ -51,6 +51,11 @@ def _add_substitute_options(parser: argparse.ArgumentParser) -> None:
   )
   parser.add_argument('--public-key', action='append', default=[])
   parser.add_argument('--allow-unsigned', action='store_true')
+  parser.add_argument(
+    '--no-substitute',
+    action='store_true',
+    help='disable configured and default substitute repositories',
+  )
 
 
 def add_manage_parsers(
@@ -171,14 +176,19 @@ def _group_names(name: str) -> tuple[str, ...] | None:
 
 
 def _substituter(store: Store, arguments: argparse.Namespace) -> Substituter | None:
-  if not arguments.substitute_url:
+  if getattr(arguments, 'no_substitute', False):
     return None
-  if isinstance(store, DaemonStore):
-    raise SodsError('--substitute-url is not supported with --daemon yet')
+  urls, keys = resolve_substituters(
+    arguments.substitute_url,
+    arguments.public_key,
+    allow_unsigned=arguments.allow_unsigned,
+  )
+  if not urls:
+    return None
   return Substituter(
     store,
-    tuple(arguments.substitute_url),
-    keys=public_keys(arguments.public_key),
+    urls,
+    keys=public_keys(keys),
     allow_unsigned=arguments.allow_unsigned,
   )
 
@@ -206,17 +216,18 @@ def _install(arguments: argparse.Namespace) -> int:
   with open_store(arguments) as store:
     manager = _manager(arguments, store)
     manifest = manager.current_manifest()
-    plan = PackagePlan(store, system=arguments.system)
+    plan = PackagePlan(store, system=arguments.system, fetch_origins=False)
     engine = _engine(store, plan, arguments)
     substituter = _substituter(store, arguments)
     for name in arguments.names:
       for registry_name, package in _registry_entries(name):
         derivation = plan.derivation(package)
         _try_substitute(store, plan, derivation, substituter)
-        build_derivation(store, plan.graph, derivation, engine)
-        manifest = manifest.add(
-          _entry(package, plan.graph.output_paths(derivation), registry_name)
-        )
+        outputs = plan.graph.output_paths(derivation)
+        if not all(store.is_valid_path(path) for path in outputs.values()):
+          plan.materialize_origins(package)
+          build_derivation(store, plan.graph, derivation, engine)
+        manifest = manifest.add(_entry(package, outputs, registry_name))
     generation = create_generation(manager, store, manifest)
     print(f'generation {generation[0]} {generation[2]}')
     return 0
@@ -242,15 +253,18 @@ def _upgrade(arguments: argparse.Namespace) -> int:
   with open_store(arguments) as store:
     manager = _manager(arguments, store)
     manifest = manager.current_manifest()
-    plan = PackagePlan(store, system=arguments.system)
+    plan = PackagePlan(store, system=arguments.system, fetch_origins=False)
     engine = _engine(store, plan, arguments)
     substituter = _substituter(store, arguments)
     for entry in manifest.entries:
       package = package_by_name(entry.name)
       derivation = plan.derivation(package)
       _try_substitute(store, plan, derivation, substituter)
-      build_derivation(store, plan.graph, derivation, engine)
-      manifest = manifest.add(_entry(package, plan.graph.output_paths(derivation)))
+      outputs = plan.graph.output_paths(derivation)
+      if not all(store.is_valid_path(path) for path in outputs.values()):
+        plan.materialize_origins(package)
+        build_derivation(store, plan.graph, derivation, engine)
+      manifest = manifest.add(_entry(package, outputs))
     generation = create_generation(manager, store, manifest)
     print(f'generation {generation[0]} {generation[2]}')
     return 0
@@ -355,16 +369,18 @@ def _describe(arguments: argparse.Namespace) -> int:
 
 def _substitute(arguments: argparse.Namespace) -> int:
   with open_store(arguments) as store:
-    if isinstance(store, DaemonStore):
-      raise SodsError(
-        'sods substitute does not support --daemon yet; '
-        'substitution must run as the store owner'
-      )
     path = StorePath.parse(arguments.path, store.store_dir)
+    urls, keys = resolve_substituters(
+      arguments.url,
+      arguments.public_key,
+      allow_unsigned=arguments.allow_unsigned,
+    )
+    if not urls:
+      raise SodsError('no substitute URL configured')
     substituter = Substituter(
       store,
-      tuple(arguments.url),
-      keys=public_keys(arguments.public_key),
+      urls,
+      keys=public_keys(keys),
       allow_unsigned=arguments.allow_unsigned,
     )
     info = substituter.fetch(path)

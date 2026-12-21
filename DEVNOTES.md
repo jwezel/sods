@@ -182,8 +182,14 @@ the repository.
   removes a dead socket, and leaves non-socket paths alone. `shutdown` unlinks
   only the socket it created.
 - `DaemonStore` implements the full protocol, including `build`; server-side
-  `register_paths` is rejected. `sods substitute --daemon` is rejected until
-  restoration has a daemon trust model.
+  `register_paths` is rejected. `Substituter` restores through
+  `Store.import_nar`, so substitution also works through the daemon: the
+  client verifies signatures and hashes and uploads the NAR, and the server
+  validates and registers it.
+- `PackagePlan(fetch_origins=False)` computes derivations without fetching
+  sources. `sods install` and `upgrade` use it, try substitutes first, and call
+  `materialize_origins(package)` only when a build is actually needed; other
+  `PackagePlan` callers keep eager origin fetching.
 - `Store.export_nar`/`import_nar` preserve input-addressed store paths, unlike
   `add_nar_to_store`, which derives a source path. `sods copy --from-socket`
   copies reference closures, dependencies first, and requires matching store

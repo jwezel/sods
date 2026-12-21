@@ -27,8 +27,9 @@ from sods.engine.sandbox import SandboxSpec
 from sods.pkgs.buildsystems import trivial_build_system
 from sods.pkgs.package import Package
 from sods.profile.profile import ProfileManager
-from sods.store.nar import dump_string
+from sods.store.nar import dump_string, remove_path
 from sods.store.store import LocalStore
+from sods.subst.cache import LocalBinaryCache
 
 
 @pytest.fixture
@@ -508,13 +509,19 @@ def test_daemon_does_not_read_client_paths(
   assert 'unknown daemon operation' in response['error']
 
 
-def test_substitute_rejects_daemon(
+def test_substitute_works_through_daemon(
   daemon: tuple[LocalStore, DaemonStore, DaemonServer],
   tmp_path: Path,
   capsys: pytest.CaptureFixture[str],
 ) -> None:
-  _, _, server = daemon
-  probe = '/sods/store/' + '0' * 32 + '-probe'
+  store, _, server = daemon
+  seed_db = tmp_path / 'seed.sqlite'
+  cache = tmp_path / 'cache'
+  with LocalStore(store.store_dir, seed_db) as seed:
+    path = seed.add_text_to_store('daemon-substitute', b'daemon-substitute')
+    LocalBinaryCache(cache).add(seed, path)
+  remove_path(Path(path.path))
+  seed_db.unlink()
   assert (
     main(
       [
@@ -522,14 +529,15 @@ def test_substitute_rejects_daemon(
         '--daemon-socket',
         str(server.socket_path),
         '--url',
-        (tmp_path / 'cache').as_uri(),
+        cache.as_uri(),
         '--allow-unsigned',
-        probe,
+        str(path),
       ]
     )
-    == 1
+    == 0
   )
-  assert 'does not support --daemon' in capsys.readouterr().err
+  assert str(path) in capsys.readouterr().out
+  assert store.is_valid_path(path)
 
 
 def test_register_paths_is_rejected_over_the_daemon(

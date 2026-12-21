@@ -196,19 +196,49 @@ class PackagePlan:
     system: str = 'x86_64-linux',
     graph: DerivationGraph | None = None,
     cc: str | None = None,
+    fetch_origins: bool = True,
   ) -> None:
     self.store = store
     self.system = system
     self.graph = graph if graph is not None else DerivationGraph(store.store_dir)
     self.cc = cc
+    self.fetch_origins = fetch_origins
     self._derivations: dict[Package, Derivation] = {}
     self._visiting: set[str] = set()
+
+  def _origin_path(self, origin: Origin) -> StorePath:
+    '''Return an origin's store path, fetching it unless disabled.'''
+    if self.fetch_origins:
+      return ensure_origin(self.store, origin)
+    return origin.store_path(self.store.store_dir)
+
+  def materialize_origins(self, package: Package) -> None:
+    '''Fetch every origin needed to build ``package`` and its inputs.'''
+    seen: set[str] = set()
+
+    def visit(current: Package) -> None:
+      if current.store_name in seen:
+        return
+      seen.add(current.store_name)
+      if current.fixed_origin is not None:
+        ensure_origin(self.store, current.fixed_origin)
+        return
+      for dependency in (*current.inputs, *current.native_inputs):
+        visit(dependency)
+      if current.builder is not None:
+        visit(current.builder)
+      if current.source is not None:
+        ensure_origin(self.store, current.source)
+      for extra in current.sources:
+        ensure_origin(self.store, extra)
+
+    visit(package)
 
   def _fixed_derivation(self, package: Package) -> Derivation:
     origin = package.fixed_origin
     if origin is None:
       raise PackageError(f'{package.store_name}: missing fixed origin')
-    path = ensure_origin(self.store, origin)
+    path = self._origin_path(origin)
     output = Output(
       'out',
       kind=OutputKind.FIXED,
@@ -288,18 +318,14 @@ class PackagePlan:
       if package.impure_host_toolchain:
         path_entries.extend(('/usr/local/bin', '/usr/bin', '/bin'))
 
-      source = (
-        ensure_origin(self.store, package.source)
-        if package.source is not None
-        else None
-      )
+      source = self._origin_path(package.source) if package.source is not None else None
       extra_sources: dict[str, StorePath] = {}
       for extra in package.sources:
         if extra.name in extra_sources:
           raise PackageError(
             f'{package.store_name}: duplicate extra source {extra.name!r}'
           )
-        extra_sources[extra.name] = ensure_origin(self.store, extra)
+        extra_sources[extra.name] = self._origin_path(extra)
       phases = package.effective_phases
       script = build_script(phases, create_source_dir=package.needs_source_dir)
       configure_flags = package.build_system.configure_flags + package.configure_flags

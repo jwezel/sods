@@ -1,0 +1,12 @@
+[Unit]
+Description=SODS per-user store daemon
+Documentation=https://github.com/jwezel/sods
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/sods daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

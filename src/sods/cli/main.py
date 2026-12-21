@@ -19,7 +19,9 @@ from sods.cli.c4 import add_c4_parser, run_c4_command
 from sods.cli.cache import add_cache_parser, run_cache_command
 from sods.cli.copy import add_copy_parser, run_copy_command
 from sods.cli.daemon import add_daemon_parser, run_daemon_command
+from sods.cli.doctor import add_doctor_parser, run_doctor_command
 from sods.cli.importer import add_import_parser, run_import_command
+from sods.cli.init import add_init_parser, run_init_command
 from sods.cli.repl import add_repl_parser, run_repl_command
 from sods.cli.shell import add_shell_parser, run_shell_command
 from sods.cli.system import add_system_parser, run_system_command
@@ -41,6 +43,8 @@ def build_parser() -> argparse.ArgumentParser:
 
   subparsers.add_parser('version', help='print the SODS version')
 
+  add_init_parser(subparsers)
+  add_doctor_parser(subparsers)
   add_store_parser(subparsers)
   add_drv_parser(subparsers)
   add_build_parser(subparsers)
@@ -80,6 +84,10 @@ def main(argv: Sequence[str] | None = None) -> int:
   if arguments.command == 'version':
     print(f'sods {__version__}')
     return 0
+  if arguments.command == 'init':
+    return run_init_command(arguments)
+  if arguments.command == 'doctor':
+    return run_doctor_command(arguments)
   if arguments.command == 'hash':
     return hash_files(arguments)
   if arguments.command == 'store':

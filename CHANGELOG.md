@@ -9,8 +9,19 @@ releases are reserved for compatible fixes.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-21
+
 ### Added
 
+- End-user installation from release wheels or `pip install git+…`, plus
+  `sods init` (canonical or `--rootless`), configuration files, and
+  `sods doctor` prerequisite checks.
+- Built-in default public substituter (`https://cache.sods.dev/`) and pinned
+  key, with `--no-substitute` and TOML configuration overrides.
+- Binary-cache installs no longer fetch package sources when every output is
+  substituted; source materialization is deferred until a build is needed.
+- Substitution works through the daemon by importing verified NARs.
+- Example systemd units for system and per-user daemons in `contrib/systemd/`.
 - Published corresponding source archives and patches for the stage-4 closure
   at `https://cache.sods.dev/sources/` with a `SOURCES.json` manifest.
 - Published client-format `trusted-public-keys` alongside the raw public key.
@@ -45,5 +56,6 @@ releases are reserved for compatible fixes.
 - Network test verifying the public repository's signatures and payload hashes,
   and a scheduled CI job that checks it daily.
 
-[Unreleased]: https://github.com/jwezel/sods/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/jwezel/sods/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/jwezel/sods/releases/tag/v0.2.0
 [0.1.0]: https://github.com/jwezel/sods/releases/tag/v0.1.0

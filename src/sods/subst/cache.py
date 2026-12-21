@@ -11,7 +11,7 @@ from pathlib import Path
 
 from sods.core.hashing import sha256
 from sods.core.storepath import StorePath
-from sods.store.nar import dump_path, parse_nar, remove_path, restore_node
+from sods.store.nar import dump_path
 from sods.store.store import PathInfo, Store
 from sods.store.errors import StoreError
 from sods.subst.ed25519 import PublicKey, SigningKey
@@ -158,23 +158,10 @@ class Substituter:
     if sha256(nar) != narinfo.nar_hash or len(nar) != narinfo.nar_size:
       raise SubstituteError(f'{path}: NAR hash or size mismatch')
 
-    final = Path(path.path)
-    if final.exists() or final.is_symlink():
-      raise SubstituteError(f'output path already exists: {final}')
-    try:
-      restore_node(parse_nar(nar), final)
-      deriver = narinfo.deriver
-      if deriver is not None and not self.store.is_valid_path(deriver):
-        deriver = None
-      self.store.register_paths(
-        [(path, frozenset(narinfo.references))],
-        deriver=deriver,
-        allow_self_references=True,
-      )
-    except BaseException:
-      if final.exists() or final.is_symlink():
-        remove_path(final)
-      raise
+    deriver = narinfo.deriver
+    if deriver is not None and not self.store.is_valid_path(deriver):
+      deriver = None
+    self.store.import_nar(path, nar, narinfo.references, deriver=deriver)
     info = self.store.query_path_info(path)
     if info is None:
       raise SubstituteError(f'path was not registered: {path}')

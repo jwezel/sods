@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from sods.config import load_config
 from sods.core.storepath import DEFAULT_STORE_DIR
 
 
@@ -13,6 +14,9 @@ def default_state_dir() -> Path:
   configured = os.environ.get('SODS_STATE_DIR')
   if configured:
     return Path(configured)
+  config_state = load_config().state_dir
+  if config_state is not None:
+    return Path(config_state)
   return Path.home() / '.local' / 'var' / 'sods'
 
 
@@ -32,7 +36,13 @@ def default_store_dir() -> str:
   ``SODS_STORE`` exists for development.  It is part of every hash, so a
   different value is a different store, not a relocated one.
   '''
-  return os.environ.get('SODS_STORE', DEFAULT_STORE_DIR)
+  configured = os.environ.get('SODS_STORE')
+  if configured:
+    return configured
+  config_store = load_config().store_dir
+  if config_store is not None:
+    return config_store
+  return DEFAULT_STORE_DIR
 
 
 def gcroots_dir() -> Path:

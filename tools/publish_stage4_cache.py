@@ -82,9 +82,9 @@ def publish(
     for name, package in selected:
       derivation = plan.derivation(package)
       engine.build(derivation)
-      output = plan.graph.output_paths(derivation)['out']
-      outputs[name] = str(output)
-      roots.append(output)
+      package_outputs = plan.graph.output_paths(derivation)
+      outputs[name] = str(package_outputs['out'])
+      roots.extend(package_outputs.values())
     closure = sorted(store.closure(roots), key=str)
     key = _load_key(secret_key)
     cache = LocalBinaryCache(cache_dir, signing_key=key, key_name=key_name)

@@ -279,3 +279,63 @@ def test_install_uses_a_substitute(
     profile = Path(current[2].path)
     assert (profile / 'marker').read_text() == 'from-cache'
     assert target.is_valid_path(output)
+
+
+def test_install_from_cache_does_not_fetch_sources(
+  tmp_path: Path,
+  monkeypatch: pytest.MonkeyPatch,
+  capsys: pytest.CaptureFixture[str],
+) -> None:
+  from sods.core.hashing import sha256
+  from sods.pkgs.origin import Origin
+
+  origin = Origin(
+    'demo-source.tar.gz',
+    sha256(b'source-archive'),
+    url='https://invalid.example/demo-source.tar.gz',
+  )
+  package = Package(
+    'cached-source',
+    '1.0',
+    source=origin,
+    build_system=trivial_build_system,
+    env=Map.of(SODS_TRIVIAL_TEXT=Text('cached')),
+    impure_host_toolchain=True,
+  )
+  monkeypatch.setattr('sods.cli.manage.package_by_name', lambda name: package)
+  store_dir = tmp_path / 'store'
+  with LocalStore(str(store_dir), tmp_path / 'seed.sqlite') as seed:
+    plan = PackagePlan(seed, fetch_origins=False)
+    derivation = plan.derivation(package)
+    output = plan.graph.output_paths(derivation)['out']
+    root = Path(output.path)
+    root.mkdir()
+    (root / 'marker').write_text('from-cache', encoding='utf-8')
+    seed.register_paths([(output, frozenset())])
+    LocalBinaryCache(tmp_path / 'cache').add(seed, output)
+  remove_path(store_dir)
+
+  assert (
+    main(
+      [
+        'install',
+        '--store-dir',
+        str(store_dir),
+        '--db',
+        str(tmp_path / 'target.sqlite'),
+        '--state-dir',
+        str(tmp_path / 'state'),
+        '--profile',
+        'demo',
+        '--substitute-url',
+        (tmp_path / 'cache').as_uri(),
+        '--allow-unsigned',
+        'cached-source',
+      ]
+    )
+    == 0
+  )
+  assert 'generation 1' in capsys.readouterr().out
+  with LocalStore(str(store_dir), tmp_path / 'target.sqlite') as target:
+    assert target.is_valid_path(output)
+    assert not target.is_valid_path(origin.store_path(target.store_dir))

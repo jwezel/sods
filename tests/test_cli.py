@@ -8,7 +8,7 @@ from sods.core.hashing import sha256
 
 def test_version(capsys) -> None:
   assert main(['version']) == 0
-  assert 'sods 0.1.0' in capsys.readouterr().out
+  assert 'sods 0.2.0' in capsys.readouterr().out
 
 
 def test_hash_prints_guix_base32(tmp_path: Path, capsys) -> None:

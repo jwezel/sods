@@ -22,7 +22,7 @@ from sods.core.storepath import (
 from sods.core.text import Text
 from sods.core.values import Map, record
 
-__version__ = '0.1.0'
+__version__ = '0.2.0'
 
 __all__ = [
   'Base32Error',
