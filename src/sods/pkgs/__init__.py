@@ -42,6 +42,7 @@ from sods.pkgs.packages.which import which
 from sods.pkgs.packages.xz import xz
 from sods.pkgs.packages.zlib import zlib
 from sods.pkgs.packages.zstd import zstd
+from sods.pkgs.imported import IMPORTED_PACKAGES
 from sods.pkgs.base4 import (
   bash_stage4,
   coreutils_stage4,
@@ -79,38 +80,38 @@ BASE_SETS: Map[str, tuple[tuple[str, Package], ...]] = Map(
   [('stage4-base', STAGE4_PACKAGES)]
 )
 
-PACKAGES: Map[str, Package] = Map(
-  [
-    ('bash', bash),
-    ('bc', bc),
-    ('bison', bison),
-    ('bzip2', bzip2),
-    ('coreutils', coreutils),
-    ('diffutils', diffutils),
-    ('ed', ed),
-    ('file', file),
-    ('flex', flex),
-    ('findutils', findutils),
-    ('gawk', gawk),
-    ('grep', grep),
-    ('gzip', gzip),
-    ('lzip', lzip),
-    ('m4', m4),
-    ('make', make),
-    ('hello', hello),
-    ('ncurses', ncurses),
-    ('patch', patch),
-    ('python-attrs', python_attrs),
-    ('readline', readline),
-    ('sed', sed),
-    ('sqlite', sqlite),
-    ('tar', tar),
-    ('which', which),
-    ('xz', xz),
-    ('zlib', zlib),
-    ('zstd', zstd),
-  ]
-)
+_CORE_PACKAGES: list[tuple[str, Package]] = [
+  ('bash', bash),
+  ('bc', bc),
+  ('bison', bison),
+  ('bzip2', bzip2),
+  ('coreutils', coreutils),
+  ('diffutils', diffutils),
+  ('ed', ed),
+  ('file', file),
+  ('flex', flex),
+  ('findutils', findutils),
+  ('gawk', gawk),
+  ('grep', grep),
+  ('gzip', gzip),
+  ('lzip', lzip),
+  ('m4', m4),
+  ('make', make),
+  ('hello', hello),
+  ('ncurses', ncurses),
+  ('patch', patch),
+  ('python-attrs', python_attrs),
+  ('readline', readline),
+  ('sed', sed),
+  ('sqlite', sqlite),
+  ('tar', tar),
+  ('which', which),
+  ('xz', xz),
+  ('zlib', zlib),
+  ('zstd', zstd),
+]
+
+PACKAGES: Map[str, Package] = Map([*_CORE_PACKAGES, *IMPORTED_PACKAGES.items()])
 
 STAGE4_REGISTRY: Map[str, Package] = Map(STAGE4_PACKAGES)
 
