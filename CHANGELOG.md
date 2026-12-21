@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to SODS are documented in this file.
+
+The project follows [Semantic Versioning](https://semver.org/) and the format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While the
+major version is zero, minor releases may contain breaking changes and patch
+releases are reserved for compatible fixes.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-21
+
+### Added
+
+- Pure Python evaluation of package definitions, canonical values, `.drv`
+  derivations, and Nix-compatible store-path hashing.
+- Content-addressed SQLite store with references, closure queries, read-only
+  objects, verification, and garbage collection.
+- Bubblewrap build engine with deterministic sandboxes, build logs, `--check`
+  reproducibility verification, and an explicit impure host bridge.
+- Profiles, manifests, generations, rollback, and `sods shell`.
+- Ed25519-signed narinfo substitutes with xz-compressed NARs and recursive
+  reference fetching.
+- Single-user and multi-user daemon operation, TLS transport, and remote
+  builder protocol.
+- Self-hosted stage-4 base closure: bash, coreutils, gawk, grep, gzip, openssl,
+  perl, pkgconf, python, sed, tar, xz, and zstd on glibc 2.41.
+- Public signed substitute repository at `https://cache.sods.dev/` using key
+  `sods-cache-1:PoEgIIfRg7pl5oTUxRiQNT+lgsNeqUXrhCnMedP0vVQ=`.
+- Network test verifying the public repository's signatures and payload hashes,
+  and a scheduled CI job that checks it daily.
+
+[Unreleased]: https://github.com/jwezel/sods/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/jwezel/sods/releases/tag/v0.1.0

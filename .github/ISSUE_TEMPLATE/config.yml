@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/jwezel/sods/security/advisories/new
+    about: Report security issues privately instead of opening a public issue.
+  - name: Usage and design documentation
+    url: https://github.com/jwezel/sods#readme
+    about: Check the README, DESIGN.md, and ROADMAP.md before opening an issue.

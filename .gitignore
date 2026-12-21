@@ -11,3 +11,6 @@ dist/
 .import_linter_cache/
 .coverage
 htmlcov/
+.hermes/
+*.sublime-project
+*.sublime-workspace

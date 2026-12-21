@@ -1,0 +1,76 @@
+# Releasing SODS
+
+## Versioning
+
+SODS follows [Semantic Versioning](https://semver.org/). Releases are tagged
+`vMAJOR.MINOR.PATCH`.
+
+While the major version is zero, minor releases may include breaking changes
+and patch releases are reserved for backwards-compatible fixes. After 1.0,
+breaking changes require a major version bump.
+
+The version is stored in two places and must stay equal:
+
+- `pyproject.toml` (`[project].version`)
+- `src/sods/__init__.py` (`__version__`)
+
+## Changelog
+
+`CHANGELOG.md` follows Keep a Changelog. Before tagging, move the entries for
+the release from `[Unreleased]` into a new `## [X.Y.Z] - YYYY-MM-DD` section
+and add links for the new tag.
+
+## Release checklist
+
+1. Ensure `main` is green in CI (`host-matrix`, `quality`, cache round-trip)
+   and the working tree is clean.
+2. Verify the release locally:
+
+   ```sh
+   poetry run python tools/check_release.py vX.Y.Z
+   poetry run pre-commit run --all-files
+   poetry run pytest -m "not network"
+   poetry run pytest -m network tests/network/test_public_cache.py
+   ```
+
+3. For changes affecting hashing, the sandbox, profiles, or substitutes,
+   confirm reproducibility on a populated store, for example:
+
+   ```sh
+   poetry run python tools/build_stage4_base.py \
+     --store-dir /sods/store \
+     --db /sods/state/db/db.sqlite \
+     --log-dir "${TMPDIR:-/tmp}/sods-release-logs" \
+     --verify-closure --check
+   ```
+
+4. If the packaged closure changed, rebuild, sign, and publish the public
+   cache, then confirm `https://cache.sods.dev/` serves the new reference
+   paths (see `MEMORY.md` for the current publication procedure).
+5. Commit the release prep, tag it, push the branch and tag:
+
+   ```sh
+   git tag -a vX.Y.Z -m "SODS X.Y.Z"
+   git push origin main
+   git push origin vX.Y.Z
+   ```
+
+6. Create the GitHub release from `CHANGELOG.md`:
+
+   ```sh
+   gh release create vX.Y.Z --title "SODS X.Y.Z" --notes-file - <<'NOTES'
+   ...release notes from CHANGELOG.md...
+   NOTES
+   ```
+
+   The tag-triggered `release` workflow verifies that the tag, package
+   version, changelog entry, formatting, types, import contracts, offline
+   tests, and public cache test all agree before the release is trusted.
+
+## Cache key rotation
+
+The public cache is signed by `sods-cache-1`. Do not rotate or delete an old
+key without publishing the new key alongside it and documenting a transition
+period, because clients pin the key name and public key string they trust.
+Back up the secret key outside the repository and never copy it to cache
+hosts.

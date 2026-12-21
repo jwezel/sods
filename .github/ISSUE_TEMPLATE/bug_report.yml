@@ -1,0 +1,63 @@
+name: Bug report
+description: Report a reproducible problem in SODS
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. Please fill in the
+        details below so the issue can be reproduced. Do not include secrets
+        or cache private keys.
+  - type: input
+    id: version
+    attributes:
+      label: SODS version
+      description: Output of `sods version`
+      placeholder: sods 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Distribution, kernel, architecture, Python version, bwrap version
+      placeholder: |
+        Debian trixie, x86-64, Linux 6.12, Python 3.12, bubblewrap 0.11
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Exact commands and inputs needed to reproduce the problem
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened, including the last 20-40 lines of output or log
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: extras
+    attributes:
+      label: Additional context
+      description: Store directory, profile, substitute URL/key, or anything else relevant
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues for duplicates
+          required: true
+        - label: This report does not contain security secrets or private keys
+          required: true

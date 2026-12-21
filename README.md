@@ -6,8 +6,10 @@ content-addressed store, hermetic bubblewrap builds, profiles with rollback,
 remote builders, and signed binary substitutes.
 
 [![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/jwezel/sods)](https://github.com/jwezel/sods/releases)
 [![Host matrix CI](https://github.com/jwezel/sods/actions/workflows/host-matrix.yml/badge.svg)](https://github.com/jwezel/sods/actions/workflows/host-matrix.yml)
 [![Signed cache CI](https://github.com/jwezel/sods/actions/workflows/cache-roundtrip.yml/badge.svg)](https://github.com/jwezel/sods/actions/workflows/cache-roundtrip.yml)
+[![Public cache](https://github.com/jwezel/sods/actions/workflows/public-cache.yml/badge.svg)](https://github.com/jwezel/sods/actions/workflows/public-cache.yml)
 
 The design rule is:
 
@@ -412,11 +414,19 @@ When reporting a build or cache failure, include:
 
 The repository’s `DESIGN.md`, `ROADMAP.md`, and `MEMORY.md` are the best
 starting points for understanding intended behavior versus operational state.
+Please report security vulnerabilities privately as described in
+[`SECURITY.md`](SECURITY.md), and follow [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
+in project spaces.
 
 ## Contributing
 
 Contributions are welcome. For substantial changes, open an issue first so the
-design and scope can be agreed before work begins.
+design and scope can be agreed before work begins. See
+[`CONTRIBUTING.md`](CONTRIBUTING.md) for workflow details,
+[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) for community expectations,
+[`SECURITY.md`](SECURITY.md) for private vulnerability reporting, and
+[`RELEASING.md`](RELEASING.md) for the release process. User-visible changes
+are tracked in [`CHANGELOG.md`](CHANGELOG.md).
 
 Before submitting a pull request:
 

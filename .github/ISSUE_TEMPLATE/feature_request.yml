@@ -1,0 +1,35 @@
+name: Feature request
+description: Suggest an improvement or new capability for SODS
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What limitation or workflow problem are you facing?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should SODS do instead? Include commands or examples if useful
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches or workarounds you have considered
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and compatibility
+      description: Package definitions, store format, CLI, daemon, profiles, substitutes, or docs
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and the design documents for this idea
+          required: true
