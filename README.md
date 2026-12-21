@@ -72,7 +72,9 @@ More detail lives in:
 * [`DESIGN.md`](DESIGN.md): architecture, hashing, store, sandbox, profiles,
   substitutes, and daemon protocol.
 * [`ROADMAP.md`](ROADMAP.md): current milestones and next actions.
-* [`MEMORY.md`](MEMORY.md): implementation notes and operational decisions.
+* [`OPERATIONS.md`](OPERATIONS.md): public substitute repository, cache layout,
+  consumption, and verification.
+* [`DEVNOTES.md`](DEVNOTES.md): implementation notes and development gotchas.
 
 ## Installation
 
@@ -315,9 +317,9 @@ poetry run sods cache serve \
 ```
 
 The public substitute repository is `https://cache.sods.dev/`, signed by
-`sods-cache-1:PoEgIIfRg7pl5oTUxRiQNT+lgsNeqUXrhCnMedP0vVQ=`. Its cache files
-live on `starfish` and are published through `remote1`; the configuration is
-described in `MEMORY.md`. A local development endpoint remains at
+`sods-cache-1:PoEgIIfRg7pl5oTUxRiQNT+lgsNeqUXrhCnMedP0vVQ=`. See
+[`OPERATIONS.md`](OPERATIONS.md) for the cache layout, verification, and
+mirroring notes. A local development endpoint remains at
 `https://cache.sods.test/`.
 
 Substitute a store path from an empty target store:
@@ -412,8 +414,9 @@ When reporting a build or cache failure, include:
 * relevant paths from `--log-dir`,
 * the public key used for a substitution attempt.
 
-The repository’s `DESIGN.md`, `ROADMAP.md`, and `MEMORY.md` are the best
-starting points for understanding intended behavior versus operational state.
+The repository’s `DESIGN.md`, `ROADMAP.md`, `OPERATIONS.md`, and `DEVNOTES.md`
+are the best starting points for understanding intended behavior, public cache
+usage, and development notes.
 Please report security vulnerabilities privately as described in
 [`SECURITY.md`](SECURITY.md), and follow [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
 in project spaces.

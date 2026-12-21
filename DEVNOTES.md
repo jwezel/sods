@@ -1,6 +1,9 @@
 # SODS — Implementation notes
 
-Validated behavior and operational notes for SODS, organized by subsystem.
+Validated behavior and development notes for SODS, organized by subsystem.
+Architecture lives in [`DESIGN.md`](DESIGN.md); public cache operations live in
+[`OPERATIONS.md`](OPERATIONS.md). Internal deployment notes are kept outside
+the repository.
 
 ---
 
@@ -232,71 +235,6 @@ Validated behavior and operational notes for SODS, organized by subsystem.
 
 ---
 
-## Local deployment
-
-- The populated store is `/sods/store` (ZFS dataset
-  `pool1/DATA/sods/store`) with state in `/sods/state`
-  (`pool1/DATA/sods/state`). It contains the seed chain, stage-2/3/4 toolchain,
-  and 13-package stage-4 base; the base runtime closure is 14 nodes / 0 seed
-  nodes. The `default` profile is generation 1.
-- Paired snapshots are `@0-empty`, `@1-toolchain`, `@2-base`, `@3-profile` on
-  both datasets. Snapshot names use dataset names, not mount paths:
-  `pool1/DATA/sods/store@2-base`. No builds or daemon may run while taking a
-  paired snapshot.
-- Caddy 2.11.7 serves `/srv/sods-cache` at `https://cache.sods.test/` with
-  `tls internal`; `/etc/hosts` maps `cache.sods.test` to 127.0.0.1. The local
-  root CA is installed via `/etc/ca-certificates/trust-source/anchors/sods-caddy.crt`
-  and `update-ca-trust`. Homebrew curl/Python use their own CA bundle, so pass
-  `CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt` or
-  `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`.
-- `/srv/sods-cache` holds 14 signed narinfos and 14 xz NARs, plus `public.key`
-  and `paths.json`. The persistent key is
-  `/home/j/.config/sods/cache.key` (`sods-cache-1`, mode 600); it must stay
-  outside the web root.
-- `tools/publish_stage4_cache.py --base-set --secret-key … --key-name
-  sods-cache-1` built and signed the closure. HTTPS substitution into an empty
-  store verified signatures, references, `store.verify()`, and `ls 9.1`.
-- Caddyfile: `cache.sods.test` has `tls internal`, `root * /srv/sods-cache`,
-  immutable cache headers on `/nar/*`, 3600s on `*.narinfo`, HSTS/nosniff,
-  GET/HEAD only (POST returns 405), and logs to `/var/log/caddy/sods-cache.log`.
-- Public repository: `https://cache.sods.dev/` serves the stage-4 closure from
-  `/srv/sods-cache` on starfish (10.0.2.5). Caddy on starfish listens on
-  127.0.0.1:18080 (GET/HEAD only, immutable headers on `/nar/*`); rathole
-  service `sods-cache-starfish` forwards it to `127.0.0.1:18080` on remote1;
-  remote1's Caddy (`/srv/caddy/Caddyfile`) reverse-proxies `cache.sods.dev`
-  with automatic HTTPS. DNS zone `sods.dev` lives in remote1 PowerDNS with
-  `cache.sods.dev A 95.216.168.254` and `sods.dev A 95.216.168.254` (Caddy
-  redirects the apex to the GitHub repository); the zone is transferred to
-  remote2 as an explicit secondary zone. Republish by
-  copying cache files: `rsync -a --delete /srv/sods-cache/ starfish:/srv/sods-cache/`.
-  Public key `sods-cache-1:PoEgIIfRg7pl5oTUxRiQNT+lgsNeqUXrhCnMedP0vVQ=`.
-- Public repo: `github.com/jwezel/sods` (`origin`); `https://sods.dev/`
-  redirects to the repository. GitHub workflows: `host-matrix` (Debian/Fedora/
-  Arch containers, `options: --privileged`, plus a `quality` job running
-  black, basedpyright, and import-linter) and `cache-roundtrip` on push/PR;
-  `public-cache` daily; tag-triggered `release`; manual `cache-publish`,
-  `cache-consume`, and `selfhost`. `main` is protected with required checks
-  and does not allow force pushes or deletions. Release `v0.1.0` was published
-  on 2026-12-21.
-- A cold selfhost run from scratch took about 3h. The workflow now restores
-  `$RUNNER_TEMP/store` and DB from `actions/cache` keyed on `src/**/*.py` and
-  `tools/**/*.py`; prefer restoring that cache to repeat a full rebuild when it
-  is available. A failed run leaves the cache cold, so the next run may still
-  rebuild from source.
-- The 3h42 selfhost run installed `stage4-base` (generation 1) and ran a
-  bwrap-only profile: bash arithmetic, coreutils 9.1, sed 4.9, Python 42, and
-  OpenSSL 3.5.9 without host `/usr`.
-- GHA containers allow one bubblewrap namespace level but deny nested ones, so
-  `tests/daemon/test_stdio.py` uses a collection-time nested-bwrap probe and
-  skips its two transport tests there.
-- Keep `/tmp/opencode` clean and place persistent scratch/logs under
-  `/home/j/.local/tmp/opencode/sods`. Store build temp belongs on that
-  filesystem because `/tmp` tmpfs has a comparatively small inode limit.
-- The build user needs ownership of `/sods/store` and `/sods/state`; local setup
-  sets both datasets to `j`.
-
----
-
 ## Python
 
 - **`Map` keys** are restricted to `str`, `int`, `bytes`, `StorePath`, and
@@ -331,20 +269,12 @@ Validated behavior and operational notes for SODS, organized by subsystem.
 
 ## Tooling
 
-- Environment: Python 3.15 from linuxbrew, venv at `.venv`; Poetry works with
-  the in-project venv. `blackest` installs a `black` executable; pre-commit
-  calls `.venv/bin/black --check`.
-- basedpyright uses `standard` mode with `extraPaths = ["src"]`.
-  import-linter forbidden contracts fail if the forbidden module is missing, so
-  stub packages exist.
-- `bwrap` is at `/usr/bin/bwrap`. `caddy` 2.11.7 is installed as a system
-  service. `zfs` manages the store/state datasets; snapshot/destroy need sudo.
-- Homebrew curl and Python use `/home/linuxbrew/.linuxbrew/etc/openssl@4/cert.pem`
-  by default, separate from the system CA bundle; set the CA env vars above when
-  testing Caddy's internal TLS.
-- The public repo is at `https://github.com/jwezel/sods`; `gh` is authenticated
-  as `jwezel`. Pushes trigger host-matrix and cache-roundtrip; selfhost and
-  cache-publish are manual.
+- `blackest` installs a `black` executable; pre-commit runs `.venv/bin/black --check`.
+- basedpyright uses `standard` mode with `extraPaths = ["src"]` and includes
+  `src`, `tests`, and `tools`. import-linter forbidden contracts fail if the
+  forbidden module is missing, so stub packages exist.
+- Pre-commit runs black, basedpyright, import-linter, and the offline pytest
+  suite. Network tests use external mirrors and `https://cache.sods.dev/`.
 
 ---
 
@@ -364,7 +294,7 @@ Validated behavior and operational notes for SODS, organized by subsystem.
 
 ---
 
-## Repository and operations
+## Repository conventions
 
 - `LocalStore` creates its store root in `__init__`. SQLite foreign keys are
   enabled per connection; `Refs` cascade on deletion.
@@ -374,9 +304,3 @@ Validated behavior and operational notes for SODS, organized by subsystem.
   re-checks references by default.
 - `sods store` options (`--store-dir`, `--db`) go before nested commands, e.g.
   `sods store --store-dir X --db Y add PATH`.
-- Snapshot rollback:
-  `sudo zfs rollback -r pool1/DATA/sods/store@2-base` and the paired state
-  dataset; destroy intermediates with
-  `sudo zfs destroy pool1/DATA/sods/store@1-toolchain`.
-- Cleanup: keep `/tmp/opencode` empty; the current scratch/log directory is
-  `/home/j/.local/tmp/opencode/sods` (~6M); store/build temp is separate.

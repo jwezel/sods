@@ -46,7 +46,8 @@ and add links for the new tag.
 
 4. If the packaged closure changed, rebuild, sign, and publish the public
    cache, then confirm `https://cache.sods.dev/` serves the new reference
-   paths (see `MEMORY.md` for the current publication procedure).
+   paths (see the maintainers' private operations notes outside this
+   repository).
 5. Commit the release prep, tag it, push the branch and tag:
 
    ```sh

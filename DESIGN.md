@@ -213,11 +213,11 @@ output is available.
 generation, publishing, and local HTTP serving. `tools/publish_stage4_cache.py`
 builds a package or the whole `stage4-base` set, signs with a persistent key,
 and exports xz-compressed cache content. The public repository serves that cache at
-`https://cache.sods.dev/` (static files on starfish, reverse-proxied by Caddy
-on remote1); the local development deployment serves it with Caddy's internal
-TLS CA at `https://cache.sods.test/`. The layout is a static directory of
-narinfos and `nar/*.nar.xz`, so any static HTTPS/CDN host can replace Caddy
-without changing clients.
+`https://cache.sods.dev/` through a TLS reverse proxy; the local development
+deployment serves it with Caddy's internal TLS CA at
+`https://cache.sods.test/`. The layout is a static directory of narinfos and
+`nar/*.nar.xz`, so any static HTTPS/CDN host can replace Caddy without
+changing clients.
 
 ---
 

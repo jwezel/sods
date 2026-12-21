@@ -1,6 +1,7 @@
 # SODS — Roadmap
 
-Architecture lives in `DESIGN.md`; implementation notes live in `MEMORY.md`.
+Architecture lives in `DESIGN.md`; implementation notes live in `DEVNOTES.md`;
+public cache operations live in `OPERATIONS.md`.
 This file is the current development plan for the portable package manager.
 
 ## Mission
@@ -50,21 +51,21 @@ interop and external validation.
 
 - [x] Local populated store `/sods/store` with state in `/sods/state`;
       `default` profile generation 1
-- [x] Paired ZFS snapshots on `pool1/DATA/sods/{store,state}` for empty,
+- [x] Paired ZFS snapshots on the store and state datasets for empty,
       toolchain, base, and profile stages
 - [x] Local Caddy HTTPS cache at `https://cache.sods.test/` serving the full
       14-node signed xz closure from `/srv/sods-cache`
 - [x] Public signed substitute repository at `https://cache.sods.dev/`:
-      static cache files on starfish, loopback Caddy plus rathole tunnel to
-      remote1, TLS and reverse proxy on remote1, DNS zone `sods.dev`
+      static cache files, loopback Caddy plus reverse tunnel, TLS reverse
+      proxy, and DNS zone `sods.dev`
 - [x] Signed-cache round-trip and real-closure consume checks on GitHub
       Actions; clean-room self-hosting build from an empty store
 - [x] Host-matrix workflow green on Debian, Fedora, and Arch
 
 ## Immediate next actions
 
-1. **Automate public cache publication.** Publishing currently copies
-   `/srv/sods-cache` from beluga to starfish with `rsync`; make a repeatable
+1. **Automate public cache publication.** Publishing currently copies the
+   local signed cache to the public host with `rsync`; make a repeatable
    publish tool or workflow that rebuilds, signs, and syncs the public
    repository, with retention for older packages.
 2. **Snapshot retention.** Keep `@0-empty`, `@2-base`, and `@3-profile` as
