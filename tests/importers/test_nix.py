@@ -178,6 +178,7 @@ def test_evaluate_nix_package_invokes_nix_with_a_quoted_attr_path(
   assert calls and calls[0][:3] == ['nix', 'eval', '--json']
   assert REV in calls[0][-1]
   assert 'hello' in calls[0][-1]
+  assert 'attrByPath attrPath null pkgs' in calls[0][-1]
 
 
 def test_evaluate_nix_package_reports_a_missing_nix_binary(

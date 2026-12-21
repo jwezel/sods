@@ -235,7 +235,7 @@ def evaluate_nix_package(
     f'"github:NixOS/nixpkgs/{nixpkgs_rev}") {{}}; '
     f'extract = import {json.dumps(str(expression_path))}; '
     f'attrPath = pkgs.lib.splitString "." {json.dumps(attr)}; '
-    'pkg = pkgs.lib.attrByPath attrPath pkgs null; '
+    'pkg = pkgs.lib.attrByPath attrPath null pkgs; '
     f'in if pkg == null then throw "nix package not found: {attr}" '
     'else extract pkg'
   )
