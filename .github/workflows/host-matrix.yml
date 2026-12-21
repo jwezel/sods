@@ -50,3 +50,22 @@ jobs:
         if: failure()
         run: |
           find /tmp/pytest-of-root -name '*.log' -type f -maxdepth 5 -print -exec tail -80 {} \;
+
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install SODS and development tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pytest hypothesis blackest basedpyright import-linter
+      - name: Check formatting
+        run: black --check src tests tools
+      - name: Type check
+        run: basedpyright
+      - name: Check import contracts
+        run: lint-imports
