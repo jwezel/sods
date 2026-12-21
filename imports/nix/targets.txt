@@ -1,0 +1,3 @@
+# Nixpkgs attribute paths to attempt importing, one per line.
+# Workflow dispatch can override this list with the `packages` input.
+hello
