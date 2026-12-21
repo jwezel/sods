@@ -37,7 +37,7 @@ markers = [
 
 [tool.basedpyright]
 typeCheckingMode = "standard"
-include = ["src", "tests"]
+include = ["src", "tests", "tools"]
 extraPaths = ["src"]
 exclude = [".venv", "build", "dist"]
 reportMissingTypeStubs = false

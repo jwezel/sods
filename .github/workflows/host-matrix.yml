@@ -2,7 +2,11 @@ name: host-matrix
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   offline:
@@ -63,9 +67,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e . pytest hypothesis blackest basedpyright import-linter
+      - name: Install ISO tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorriso mtools dosfstools
       - name: Check formatting
         run: black --check src tests tools
       - name: Type check
         run: basedpyright
       - name: Check import contracts
         run: lint-imports
+      - name: Test system image building
+        run: python -m pytest tests/test_system_image.py

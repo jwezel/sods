@@ -63,9 +63,12 @@ and add links for the new tag.
    NOTES
    ```
 
-   The tag-triggered `release` workflow verifies that the tag, package
-   version, changelog entry, formatting, types, import contracts, offline
-   tests, and public cache test all agree before the release is trusted.
+   If the release does not exist when the tag workflow finishes, the workflow
+   creates it with generated notes; edit the notes afterwards to match
+   `CHANGELOG.md` if desired. The tag-triggered `release` workflow verifies
+   that the tag, package version, changelog entry, formatting, types, import
+   contracts, offline tests, and public cache test all agree, then builds the
+   wheel and sdist and attaches them to the release.
 
 ## Cache key rotation
 

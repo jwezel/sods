@@ -12,6 +12,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
 
 FIXTURES = Path(__file__).resolve().parents[1] / 'tests' / 'fixtures' / 'guix'
@@ -29,7 +30,7 @@ SYSTEM_IMPORTS = (
 )
 
 
-def _source_name(fixture: dict[str, object]) -> str:
+def _source_name(fixture: dict[str, Any]) -> str:
   source = fixture['source']
   if source['method'] == 'git-fetch':
     return f"{fixture['name']}-{fixture['version']}"
@@ -38,7 +39,9 @@ def _source_name(fixture: dict[str, object]) -> str:
 
 
 def skeleton(package: str) -> str:
-  fixture = json.loads((FIXTURES / f'{package}.json').read_text(encoding='utf-8'))
+  fixture: dict[str, Any] = json.loads(
+    (FIXTURES / f'{package}.json').read_text(encoding='utf-8')
+  )
   source = fixture['source']
   build_system = BUILD_SYSTEMS[fixture['build_system']]
   imports = SYSTEM_IMPORTS.format(build_system=build_system)

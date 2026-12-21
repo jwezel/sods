@@ -24,13 +24,13 @@ def test_release_check_accepts_the_current_version() -> None:
   version = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))[
     'project'
   ]['version']
-  result = _run(f'v{version}')
+  result = _run(f'v{version}', '--root', str(ROOT))
   assert result.returncode == 0, result.stderr
   assert f'release check: v{version} ok' in result.stdout
 
 
 def test_release_check_rejects_a_mismatched_tag() -> None:
-  result = _run('v0.0.0')
+  result = _run('v0.0.0', '--root', str(ROOT))
   assert result.returncode == 1
   assert 'version' in result.stderr
 
