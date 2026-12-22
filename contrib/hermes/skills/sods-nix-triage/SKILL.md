@@ -26,5 +26,12 @@ Procedure:
 6. Do not commit or push. Write the outcome JSON exactly as requested in the
    prompt.
 
-Never use sudo or install system packages. If the package needs unavailable
-dependencies, write `{"status": "needs-human", "error": "..."}` and stop.
+You may install missing build dependencies with
+`sudo apt-get update -qq && sudo apt-get install -y <packages>` (passwordless
+sudo is configured for user `j`). Prefer minimal packages required to build the
+target, avoid unrelated system changes, and mention installed packages in the
+outcome summary. For Python packages use
+`PIP_CONFIG_FILE=/dev/null /home/j/sods-import/triage/venv/bin/pip install ...`
+because the system pip proxy config is unreachable. Only write a `needs-human`
+outcome if the package cannot be built with available or installable
+dependencies.

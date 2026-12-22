@@ -25,9 +25,15 @@ multiple outputs, or a missing build system).
 
 Rules:
 1. Do not run `git commit`, `git push`, `git reset`, or `git checkout`.
-2. Do not edit files outside {{SODS_REPO}} and {{PACKAGES_REPO}}.
-3. Do not use sudo, apt, or install system packages. If a new dependency is
-   truly required, stop and write `needs-human` outcome explaining why.
+2. Do not edit repository files outside {{SODS_REPO}} and {{PACKAGES_REPO}}.
+   Installing missing build dependencies is allowed (see rule 3).
+3. You may install missing build dependencies with
+   `sudo apt-get update -qq && sudo apt-get install -y <packages>` (user `j`
+   has passwordless sudo). Prefer minimal packages needed for this package,
+   do not modify unrelated services or system configuration, and mention
+   installed packages in your outcome summary. For Python tools, install into
+   the triage venv with `PIP_CONFIG_FILE=/dev/null {{VENV}}/bin/pip install ...`
+   (the system pip config points at an unreachable proxy).
 4. Keep changes minimal and follow existing repository style (2-space indent,
    single quotes, black).
 5. For main-repo changes, update or add tests and run the offline test suite.
