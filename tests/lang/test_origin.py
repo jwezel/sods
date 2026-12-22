@@ -162,9 +162,7 @@ def test_origin_git_fetch_includes_submodules(
   subprocess.run(['git', '-C', str(sub), 'config', 'user.name', 'Test'], check=True)
   (sub / 'README').write_text('sub\n', encoding='utf-8')
   subprocess.run(['git', '-C', str(sub), 'add', 'README'], check=True)
-  subprocess.run(
-    ['git', '-C', str(sub), 'commit', '--quiet', '-m', 'sub'], check=True
-  )
+  subprocess.run(['git', '-C', str(sub), 'commit', '--quiet', '-m', 'sub'], check=True)
   superproject = tmp_path / 'super'
   superproject.mkdir()
   subprocess.run(['git', 'init', '--quiet', str(superproject)], check=True)
@@ -209,9 +207,7 @@ def test_origin_git_fetch_includes_submodules(
     text=True,
   ).stdout.strip()
   expected = tmp_path / 'expected'
-  shutil.copytree(
-    superproject, expected, ignore=shutil.ignore_patterns('.git')
-  )
+  shutil.copytree(superproject, expected, ignore=shutil.ignore_patterns('.git'))
   value = origin(
     'git-submodules',
     sha256(dump_path(expected)),
