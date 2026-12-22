@@ -150,6 +150,42 @@ def test_package_from_nix_supports_recursive_url_sources() -> None:
   assert 'directory=True,' in text
 
 
+def test_package_from_nix_expands_sourceforge_mirror_urls() -> None:
+  original = payload()
+  original['source'] = {
+    'name': 'source',
+    'url': 'mirror://sourceforge/tass64/64tass-1.60.3243-src.zip',
+    'urls': ['mirror://sourceforge/tass64/64tass-1.60.3243-src.zip'],
+    'sha256': SHA_HEX,
+    'outputHashMode': 'recursive',
+    'rev': '',
+  }
+  value = package_from_nix(original)
+  assert value.source is not None
+  assert value.source.url == (
+    'https://downloads.sourceforge.net/tass64/64tass-1.60.3243-src.zip'
+  )
+  assert value.source.urls == (
+    'https://prdownloads.sourceforge.net/tass64/64tass-1.60.3243-src.zip',
+  )
+
+
+def test_package_from_nix_expands_gnu_mirror_urls() -> None:
+  original = payload()
+  original['source'] = {
+    'name': 'hello-2.12.3.tar.gz',
+    'url': 'mirror://gnu/hello/hello-2.12.3.tar.gz',
+    'urls': ['mirror://gnu/hello/hello-2.12.3.tar.gz'],
+    'sha256': SHA_HEX,
+    'outputHashMode': 'flat',
+    'rev': '',
+  }
+  value = package_from_nix(original)
+  assert value.source is not None
+  assert value.source.url == 'https://ftpmirror.gnu.org/hello/hello-2.12.3.tar.gz'
+  assert value.source.urls == ('https://ftp.gnu.org/pub/gnu/hello/hello-2.12.3.tar.gz',)
+
+
 @pytest.mark.parametrize(
   ('build_system', 'symbol'),
   [
@@ -202,6 +238,19 @@ def test_render_package_imports_the_detected_build_system(
         }
       },
       'unsupported source URL',
+    ),
+    (
+      {
+        'source': {
+          'name': 'x',
+          'url': 'mirror://example/x.tar.gz',
+          'urls': [],
+          'sha256': SHA_HEX,
+          'outputHashMode': 'flat',
+          'rev': '',
+        }
+      },
+      'unsupported mirror site: mirror://example/',
     ),
     (
       {

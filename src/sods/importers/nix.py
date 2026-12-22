@@ -38,6 +38,36 @@ _BUILD_SYSTEMS: dict[str, tuple[str, BuildSystem]] = {
   'pyproject': ('pyproject_build_system', pyproject_build_system),
 }
 
+# Mirrors for ``mirror://site/path`` URLs, matching Nixpkgs' fetchurl
+# definitions.  The first HTTP(S) entry becomes the primary URL and the rest
+# are recorded as fallbacks.
+_MIRROR_PREFIXES: dict[str, tuple[str, ...]] = {
+  'apache': ('https://dlcdn.apache.org/', 'https://archive.apache.org/dist/'),
+  'cpan': ('https://cpan.metacpan.org/',),
+  'debian': ('https://httpredir.debian.org/debian/', 'https://ftp.debian.org/debian/'),
+  'fedora': ('https://archives.fedoraproject.org/pub/fedora/',),
+  'gentoo': ('https://distfiles.gentoo.org/',),
+  'gnome': ('https://download.gnome.org/',),
+  'gnu': ('https://ftpmirror.gnu.org/', 'https://ftp.gnu.org/pub/gnu/'),
+  'hackage': ('https://hackage.haskell.org/package/',),
+  'kde': ('https://download.kde.org/',),
+  'kernel': ('https://cdn.kernel.org/pub/',),
+  'pypi': ('https://files.pythonhosted.org/packages/source/',),
+  'qt': ('https://download.qt.io/',),
+  'samba': ('https://download.samba.org/pub/',),
+  'savannah': (
+    'https://download.savannah.gnu.org/releases/',
+    'https://download.savannah.nongnu.org/releases/',
+  ),
+  'sourceforge': (
+    'https://downloads.sourceforge.net/',
+    'https://prdownloads.sourceforge.net/',
+  ),
+  'ubuntu': ('https://archive.ubuntu.com/ubuntu/',),
+  'xfce': ('https://archive.xfce.org/',),
+  'xorg': ('https://xorg.freedesktop.org/releases/', 'https://ftp.x.org/archive/'),
+}
+
 _TARGET_RE = re.compile(r'^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*$')
 _REV_RE = re.compile(r'^[0-9a-f]{40}$')
 
@@ -76,6 +106,39 @@ def _package_version(payload: dict[str, Any], name: str) -> str:
   raise NixConversionError(f'{name}: missing version')
 
 
+def _expand_mirror_url(name: str, url: str) -> tuple[str, ...]:
+  '''Expand a ``mirror://site/path`` URL into its HTTP(S) mirror URLs.'''
+  match = re.fullmatch(r'mirror://([a-z0-9]+)/(.+)', url)
+  if match is None:
+    raise NixConversionError(f'{name}: unsupported source URL: {url}')
+  site, path = match.groups()
+  prefixes = _MIRROR_PREFIXES.get(site)
+  if prefixes is None:
+    raise NixConversionError(f'{name}: unsupported mirror site: mirror://{site}/')
+  return tuple(f'{prefix}{path}' for prefix in prefixes)
+
+
+def _resolve_urls(name: str, url: str, urls: tuple[str, ...]) -> tuple[str, ...]:
+  '''Return the primary URL followed by any fallbacks, expanding mirrors.'''
+  primary_url = url
+  resolved: list[str] = []
+  if url.startswith('mirror://'):
+    expanded = _expand_mirror_url(name, url)
+    url = expanded[0]
+    resolved.extend(expanded[1:])
+  if not url.startswith(('http://', 'https://')):
+    raise NixConversionError(f'{name}: unsupported source URL: {url or "missing"}')
+  for item in urls:
+    if item == primary_url:
+      continue
+    if item.startswith('mirror://'):
+      resolved.extend(_expand_mirror_url(name, item))
+    else:
+      resolved.append(item)
+  mirrors = tuple(dict.fromkeys(item for item in resolved if item != url))
+  return (url, *mirrors)
+
+
 def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
   raw = payload.get('source')
   if not isinstance(raw, dict):
@@ -86,9 +149,8 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
   if isinstance(raw_urls, list):
     urls = tuple(item for item in raw_urls if isinstance(item, str) and item)
   url = _text(raw.get('url')) or (urls[0] if urls else '')
-  if not url.startswith(('http://', 'https://')):
-    raise NixConversionError(f'{name}: unsupported source URL: {url or "missing"}')
-  mirrors = tuple(item for item in urls if item != url)
+  url, *fallbacks = _resolve_urls(name, url, urls)
+  mirrors = tuple(fallbacks)
   hash_text = _text(raw.get('sha256'))
   if not hash_text:
     raise NixConversionError(f'{name}: missing source hash')
