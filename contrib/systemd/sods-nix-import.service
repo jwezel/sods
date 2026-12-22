@@ -13,7 +13,7 @@ Environment=HOME=/home/j
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 Environment="NIX_CONFIG=experimental-features = nix-command flakes"
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/home/j/sods-import/venv/bin/python tools/nix_import_all.py --repo-root /home/j/sods-import/sods --nix-bin /home/j/sods-import/sods/tools/nix-docker --publish --remote origin --branch main --batch-size 25
+ExecStart=/home/j/sods-import/venv/bin/python tools/nix_import_all.py --repo-root /home/j/sods-import/sods --output-repo /home/j/sods-import/sods-packages --nix-bin /home/j/sods-import/sods/tools/nix-docker --publish --remote origin --branch main --batch-size 25
 Restart=on-failure
 RestartSec=30
 

@@ -11,14 +11,26 @@ releases are reserved for compatible fixes.
 
 ### Added
 
-- Nixpkgs package importer (`sods.importers.nix`), batch import tool
-  (`tools/nix_import.py`), and `nix-import` GitHub Actions workflow that writes
-  converted packages to `src/sods/pkgs/imported/` and queues failed
-  conversions under `imports/queue/nix/`.
+- Nixpkgs package importer (`sods.importers.nix`) and batch import tool
+  (`tools/nix_import.py`) that converts Nixpkgs attributes into SODS package
+  modules; generated output lives in the separate `jwezel/sods-packages`
+  repository.
 - Resumable all-Nixpkgs import worker (`tools/nix_import_all.py`) and
   starfish systemd unit (`contrib/systemd/sods-nix-import.service`) that
   commits converted packages and queue entries in batches until every
   enumerated Nixpkgs attribute has an outcome.
+
+### Changed
+
+- Generated Nix packages, manifest, and triage queue now live in the separate
+  `jwezel/sods-packages` repository; `sods` discovers them via the
+  `sods.package_sets` entry-point group.
+- `tools/nix_import.py` and `tools/nix_import_all.py` accept `--output-repo`.
+
+### Removed
+
+- `.github/workflows/nix-import.yml`, superseded by the starfish worker that
+  writes to `jwezel/sods-packages`.
 
 ## [0.2.0] - 2026-12-21
 

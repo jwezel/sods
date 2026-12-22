@@ -441,18 +441,28 @@ selected explicitly. The `slow` marker identifies longer real-world checks.
 ## Importing packages from Nix
 
 The Nix importer converts selected Nixpkgs attributes into SODS package
-definitions under `src/sods/pkgs/imported/`. Trigger
-`.github/workflows/nix-import.yml` with `workflow_dispatch` (optionally passing
-`packages="hello zlib"`), or run locally with Nix installed:
+definitions. Generated packages, the registry manifest, and the triage queue
+live in the separate public repository
+[`jwezel/sods-packages`](https://github.com/jwezel/sods-packages); this
+repository keeps only the tooling and inputs (`tools/nix_import.py`,
+`tools/nix_import_all.py`, `tools/nix-docker`, `imports/nix/eval-package.nix`,
+`imports/nix/nixpkgs.rev`, and `imports/nix/targets.txt`).
+
+Run the importer locally with Nix installed, writing into a checkout of
+`sods-packages`:
 
 ```sh
-python tools/nix_import.py --targets imports/nix/targets.txt
+python tools/nix_import.py --targets imports/nix/targets.txt \
+  --output-repo /path/to/sods-packages
 ```
 
-Successful conversions are written to `src/sods/pkgs/imported/` and appear on
-the pull request opened by the workflow. Packages that cannot be converted
-automatically are placed in `imports/queue/nix/*.json` with the error and raw
-Nix metadata for triage; see [`imports/README.md`](imports/README.md).
+Successful conversions are written to
+`src/sods_packages/imported/` in the output repository. Packages that cannot
+be converted automatically are placed in `imports/queue/nix/*.json` there with
+the error and raw Nix metadata for triage; see
+[`imports/README.md`](imports/README.md). SODS discovers the installed package
+set through the `sods.package_sets` entry-point group; install `sods` first,
+then `sods-packages`.
 
 To evaluate Nixpkgs metadata without installing Nix on the host, point the
 importer at the Docker wrapper: `python tools/nix_import.py --nix-bin
