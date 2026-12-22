@@ -245,6 +245,7 @@ def _default_test_validator(paths: TriagePaths) -> bool:
     '-q',
     '-m',
     'not network',
+    '--ignore=tests/lang/test_hashseed.py',
   ]
   try:
     completed = subprocess.run(

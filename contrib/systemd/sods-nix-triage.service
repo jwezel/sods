@@ -12,7 +12,7 @@ WorkingDirectory=/home/j/sods-import/triage
 Environment=HOME=/home/j
 Environment=PATH=/home/j/.local/bin:/home/j/.hermes/hermes-agent/.hermes/bin:/usr/local/bin:/usr/bin:/bin
 Environment=HERMES_HOME=/home/j/.hermes
-Environment=TMPDIR=/home/j/sods-import/triage/tmp
+Environment=TMPDIR=/tmp
 Environment=PYTHONUNBUFFERED=1
 ExecStart=/usr/bin/flock -n /home/j/sods-import/triage.lock /home/j/sods-import/triage/venv/bin/python /home/j/sods-import/triage/sods/tools/nix_triage.py --triage-root /home/j/sods-import/triage --hermes-bin /home/j/.local/bin/hermes --max-attempts 3 run-one
 TimeoutStartSec=4200

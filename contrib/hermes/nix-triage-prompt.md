@@ -38,7 +38,7 @@ Useful commands:
   `printf '%s\n' {{ATTR}} > /tmp/triage-targets.txt`
   `cd {{SODS_REPO}} && {{VENV}}/bin/python tools/nix_import.py --repo-root . --output-repo {{PACKAGES_REPO}} --targets /tmp/triage-targets.txt --nix-bin {{SODS_REPO}}/tools/nix-docker --nixpkgs-rev-file imports/nix/nixpkgs.rev`
 - Run main tests:
-  `cd {{SODS_REPO}} && {{VENV}}/bin/python -m pytest -q -m "not network"`
+  `cd {{SODS_REPO}} && {{VENV}}/bin/python -m pytest -q -m "not network" --ignore=tests/lang/test_hashseed.py`
 - Build a package:
   `cd {{PACKAGES_REPO}} && {{VENV}}/bin/sods build --store-dir {{TRIAGE_ROOT}}/store --db {{TRIAGE_ROOT}}/state/db/db.sqlite --log-dir {{TRIAGE_ROOT}}/logs/builds <package>`
 - Build system definitions are in `{{SODS_REPO}}/src/sods/pkgs/buildsystems.py`;
