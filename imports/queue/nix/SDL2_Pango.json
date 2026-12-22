@@ -1,0 +1,31 @@
+{
+  "attr": "SDL2_Pango",
+  "error": "sdl2-pango: unsupported multiple outputs: dev",
+  "metadata": {
+    "attr": "sdl2-pango",
+    "buildSystem": "gnu",
+    "description": "Library for graphically rendering internationalized and tagged text in SDL2 using TrueType fonts",
+    "homepage": "https://github.com/markuskimius/SDL2_Pango",
+    "license": "LGPL-2.1-or-later",
+    "name": "sdl2-pango-2.1.5",
+    "outputs": [
+      "out",
+      "dev"
+    ],
+    "pname": "sdl2-pango",
+    "source": {
+      "name": "source",
+      "outputHashAlgo": null,
+      "outputHashMode": "recursive",
+      "rev": "v2.1.5",
+      "sha256": "sha256-8SL5ylxi87TuKreC8m2kxlLr8rcmwYYvwkp4vQZ9dkc=",
+      "url": "https://github.com/markuskimius/SDL2_Pango/archive/v2.1.5.tar.gz",
+      "urls": [
+        "https://github.com/markuskimius/SDL2_Pango/archive/v2.1.5.tar.gz"
+      ]
+    },
+    "version": "2.1.5"
+  },
+  "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+  "status": "needs-triage"
+}

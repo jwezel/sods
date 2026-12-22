@@ -5,6 +5,26 @@ from __future__ import annotations
 from sods.core.values import Map
 from sods.pkgs.package import Package
 
-IMPORTED_PACKAGES: Map[str, Package] = Map([])
+from sods.pkgs.imported.nix_SDL_audiolib import nix_SDL_audiolib
+from sods.pkgs.imported.nix_amb_plugins import nix_amb_plugins
+from sods.pkgs.imported.nix_archisteamfarm import nix_archisteamfarm
+from sods.pkgs.imported.nix_disnix_web_service import nix_disnix_web_service
+from sods.pkgs.imported.nix_lastools import nix_lastools
+from sods.pkgs.imported.nix_lycheeslicer import nix_lycheeslicer
+from sods.pkgs.imported.nix_mma import nix_mma
+from sods.pkgs.imported.nix_quadprogpp import nix_quadprogpp
+from sods.pkgs.imported.nix_sdl12_compat import nix_sdl12_compat
+
+IMPORTED_PACKAGES: Map[str, Package] = Map([
+  ('SDL_audiolib', nix_SDL_audiolib),
+  ('amb-plugins', nix_amb_plugins),
+  ('archisteamfarm', nix_archisteamfarm),
+  ('disnix-web-service', nix_disnix_web_service),
+  ('lastools', nix_lastools),
+  ('lycheeslicer', nix_lycheeslicer),
+  ('mma', nix_mma),
+  ('quadprogpp', nix_quadprogpp),
+  ('sdl12-compat', nix_sdl12_compat),
+])
 
 __all__ = ['IMPORTED_PACKAGES']

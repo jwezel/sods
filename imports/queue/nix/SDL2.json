@@ -1,0 +1,31 @@
+{
+  "attr": "SDL2",
+  "error": "sdl2-compat: unsupported multiple outputs: dev",
+  "metadata": {
+    "attr": "sdl2-compat",
+    "buildSystem": "cmake",
+    "description": "SDL2 compatibility layer that uses SDL3 behind the scenes",
+    "homepage": "https://libsdl.org",
+    "license": "Zlib",
+    "name": "sdl2-compat-2.32.74",
+    "outputs": [
+      "out",
+      "dev"
+    ],
+    "pname": "sdl2-compat",
+    "source": {
+      "name": "source",
+      "outputHashAlgo": null,
+      "outputHashMode": "recursive",
+      "rev": "refs/tags/release-2.32.74",
+      "sha256": "sha256-6P81AUl1KRA3OysI3Ma2uoIqlrHvtQvaVm6VIlRguLI=",
+      "url": "https://github.com/libsdl-org/sdl2-compat/archive/refs/tags/release-2.32.74.tar.gz",
+      "urls": [
+        "https://github.com/libsdl-org/sdl2-compat/archive/refs/tags/release-2.32.74.tar.gz"
+      ]
+    },
+    "version": "2.32.74"
+  },
+  "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+  "status": "needs-triage"
+}

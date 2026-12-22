@@ -1,0 +1,30 @@
+{
+  "attr": "SDL_compat",
+  "error": "package name already imported from SDL: sdl12-compat",
+  "metadata": {
+    "attr": "sdl12-compat",
+    "buildSystem": "cmake",
+    "description": "Cross-platform multimedia library - build SDL 1.2 applications against 2.0",
+    "homepage": "https://www.libsdl.org/",
+    "license": "Zlib",
+    "name": "sdl12-compat-1.2.78",
+    "outputs": [
+      "out"
+    ],
+    "pname": "sdl12-compat",
+    "source": {
+      "name": "source",
+      "outputHashAlgo": null,
+      "outputHashMode": "recursive",
+      "rev": "release-1.2.78",
+      "sha256": "sha256-vq7ZzcBl8zh4KugNPcI5dVL7pg7g5KcC+6hlcHEmcLo=",
+      "url": "https://github.com/libsdl-org/sdl12-compat/archive/release-1.2.78.tar.gz",
+      "urls": [
+        "https://github.com/libsdl-org/sdl12-compat/archive/release-1.2.78.tar.gz"
+      ]
+    },
+    "version": "1.2.78"
+  },
+  "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+  "status": "needs-triage"
+}

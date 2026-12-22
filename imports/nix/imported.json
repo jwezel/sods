@@ -1,1 +1,56 @@
-{}
+{
+  "SDL_audiolib": {
+    "attr": "SDL_audiolib",
+    "module": "nix_SDL_audiolib",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_SDL_audiolib"
+  },
+  "amb-plugins": {
+    "attr": "AMB-plugins",
+    "module": "nix_amb_plugins",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_amb_plugins"
+  },
+  "archisteamfarm": {
+    "attr": "ArchiSteamFarm",
+    "module": "nix_archisteamfarm",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_archisteamfarm"
+  },
+  "disnix-web-service": {
+    "attr": "DisnixWebService",
+    "module": "nix_disnix_web_service",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_disnix_web_service"
+  },
+  "lastools": {
+    "attr": "LAStools",
+    "module": "nix_lastools",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_lastools"
+  },
+  "lycheeslicer": {
+    "attr": "LycheeSlicer",
+    "module": "nix_lycheeslicer",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_lycheeslicer"
+  },
+  "mma": {
+    "attr": "MMA",
+    "module": "nix_mma",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_mma"
+  },
+  "quadprogpp": {
+    "attr": "QuadProgpp",
+    "module": "nix_quadprogpp",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_quadprogpp"
+  },
+  "sdl12-compat": {
+    "attr": "SDL",
+    "module": "nix_sdl12_compat",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_sdl12_compat"
+  }
+}

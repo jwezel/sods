@@ -1,0 +1,31 @@
+{
+  "attr": "OVMF-amdsev",
+  "error": "OVMF-amdsev: unsupported multiple outputs: fd",
+  "metadata": {
+    "attr": "OVMF-amdsev",
+    "buildSystem": "gnu",
+    "description": "UEFI firmware with AMD SEV, SEV-ES and SEV-SNP support, direct kernel boot only",
+    "homepage": "https://github.com/tianocore/tianocore.github.io/wiki/OVMF",
+    "license": "BSD-2-Clause",
+    "name": "OVMF-amdsev-202611",
+    "outputs": [
+      "out",
+      "fd"
+    ],
+    "pname": "OVMF-amdsev",
+    "source": {
+      "name": "edk2-202611-unvendored-src",
+      "outputHashAlgo": null,
+      "outputHashMode": "flat",
+      "rev": "refs/tags/edk2-stable202611",
+      "sha256": "sha256-hPjDKOz02DYNYTAxA4qkTVQDK1wztn67e0fkj0tjE+g=",
+      "url": "https://github.com/tianocore/edk2.git",
+      "urls": [
+        "https://github.com/tianocore/edk2.git"
+      ]
+    },
+    "version": "202611"
+  },
+  "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+  "status": "needs-triage"
+}
