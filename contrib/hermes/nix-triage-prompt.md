@@ -26,14 +26,15 @@ multiple outputs, or a missing build system).
 Rules:
 1. Do not run `git commit`, `git push`, `git reset`, or `git checkout`.
 2. Do not edit repository files outside {{SODS_REPO}} and {{PACKAGES_REPO}}.
-   Installing missing build dependencies is allowed (see rule 3).
-3. You may install missing build dependencies with
-   `sudo apt-get update -qq && sudo apt-get install -y <packages>` (user `j`
-   has passwordless sudo). Prefer minimal packages needed for this package,
-   do not modify unrelated services or system configuration, and mention
-   installed packages in your outcome summary. For Python tools, install into
-   the triage venv with `PIP_CONFIG_FILE=/dev/null {{VENV}}/bin/pip install ...`
-   (the system pip config points at an unreachable proxy).
+3. Do not install system packages with `apt`, `pip`, or other host package
+   managers to satisfy build or runtime dependencies. Dependencies must be
+   SODS packages: add them to the package's `inputs` / `native_inputs` using
+   existing packages from `sods.PACKAGES` or by importing/creating the needed
+   dependency package in {{PACKAGES_REPO}}, and verify those dependencies
+   build with SODS. `impure_host_toolchain=True` only bridges bootstrap host
+   tools that are already present; do not add new host packages. If a required
+   dependency cannot be provided as a SODS package, write a `needs-human`
+   outcome explaining which dependency is missing.
 4. Keep changes minimal and follow existing repository style (2-space indent,
    single quotes, black).
 5. For main-repo changes, update or add tests and run the offline test suite.

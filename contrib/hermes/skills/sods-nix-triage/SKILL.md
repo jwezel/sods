@@ -26,12 +26,11 @@ Procedure:
 6. Do not commit or push. Write the outcome JSON exactly as requested in the
    prompt.
 
-You may install missing build dependencies with
-`sudo apt-get update -qq && sudo apt-get install -y <packages>` (passwordless
-sudo is configured for user `j`). Prefer minimal packages required to build the
-target, avoid unrelated system changes, and mention installed packages in the
-outcome summary. For Python packages use
-`PIP_CONFIG_FILE=/dev/null /home/j/sods-import/triage/venv/bin/pip install ...`
-because the system pip proxy config is unreachable. Only write a `needs-human`
-outcome if the package cannot be built with available or installable
-dependencies.
+Do not install system packages with `apt`, `pip`, or other host package
+managers to satisfy build or runtime dependencies. Dependencies must be SODS
+packages: add them to `inputs` / `native_inputs` from `sods.PACKAGES` or by
+importing/creating the dependency package in the packages repository, and
+verify those dependencies build with SODS. `impure_host_toolchain=True` only
+bridges bootstrap host tools already present; do not add new host packages.
+Only write a `needs-human` outcome if a required dependency cannot be provided
+as a SODS package.
