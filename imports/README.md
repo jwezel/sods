@@ -65,3 +65,26 @@ On starfish, use the wrapper instead of installing Nix:
 - For the future `tools/nix_import_all.py` from the worker plan, add
   `--nix-bin` (default `nix`) and forward it to `nix_import.run_import()` and
   `run_all()` exactly as `tools/nix_import.py` does.
+
+## All-packages worker on starfish
+
+The long-running worker enumerates every top-level derivation in the pinned
+Nixpkgs `legacyPackages.x86_64-linux` and runs batches until every attribute
+has either a generated module or a queue entry:
+
+```sh
+python tools/nix_import_all.py --repo-root /home/j/sods-import/sods --nix-bin "$PWD/tools/nix-docker" --publish
+```
+
+State is derived from `imports/nix/imported.json` and
+`imports/queue/nix/*.json`: attributes with an outcome for the current
+`nixpkgs.rev` are skipped, so restarting the process or host resumes where it
+stopped. `--max-batches` is for smoke tests; omit it for the full run.
+
+On starfish the worker runs as the systemd unit
+`contrib/systemd/sods-nix-import.service` from a dedicated clone at
+`/home/j/sods-import/sods`. Check progress with:
+
+```sh
+ssh starfish.ocean 'systemctl status sods-nix-import --no-pager; journalctl -u sods-nix-import -n 30 --no-pager'
+```

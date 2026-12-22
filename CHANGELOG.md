@@ -15,6 +15,10 @@ releases are reserved for compatible fixes.
   (`tools/nix_import.py`), and `nix-import` GitHub Actions workflow that writes
   converted packages to `src/sods/pkgs/imported/` and queues failed
   conversions under `imports/queue/nix/`.
+- Resumable all-Nixpkgs import worker (`tools/nix_import_all.py`) and
+  starfish systemd unit (`contrib/systemd/sods-nix-import.service`) that
+  commits converted packages and queue entries in batches until every
+  enumerated Nixpkgs attribute has an outcome.
 
 ## [0.2.0] - 2026-12-21
 

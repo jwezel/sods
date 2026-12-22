@@ -458,6 +458,10 @@ To evaluate Nixpkgs metadata without installing Nix on the host, point the
 importer at the Docker wrapper: `python tools/nix_import.py --nix-bin
 "$PWD/tools/nix-docker"`. See [`imports/README.md`](imports/README.md).
 
+For the unattended all-Nixpkgs worker used on starfish, see
+[`imports/README.md`](imports/README.md) and
+`contrib/systemd/sods-nix-import.service`.
+
 ## Current baseline and next steps
 
 * **Platform:** x86-64 Linux is the current build and runtime baseline, using
