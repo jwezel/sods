@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic Hermes triage of faulty Nix packages
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+Persistent=true
+Unit=sods-nix-triage.service
+
+[Install]
+WantedBy=timers.target
