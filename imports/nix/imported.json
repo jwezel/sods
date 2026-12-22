@@ -1,9 +1,87 @@
 {
+  "0xFFFF": {
+    "attr": "_0xffff",
+    "module": "nix_pkg_0xFFFF",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_pkg_0xFFFF"
+  },
+  "1fps": {
+    "attr": "_1fps",
+    "module": "nix_pkg_1fps",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_pkg_1fps"
+  },
+  "1password": {
+    "attr": "_1password-gui",
+    "module": "nix_pkg_1password",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_pkg_1password"
+  },
+  "2048-in-terminal": {
+    "attr": "_2048-in-terminal",
+    "module": "nix_pkg_2048_in_terminal",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_pkg_2048_in_terminal"
+  },
+  "20kly": {
+    "attr": "_20kly",
+    "module": "nix_pkg_20kly",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_pkg_20kly"
+  },
+  "2bwm": {
+    "attr": "_2bwm",
+    "module": "nix_pkg_2bwm",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_pkg_2bwm"
+  },
+  "2ship2harkinian": {
+    "attr": "_2ship2harkinian",
+    "module": "nix_pkg_2ship2harkinian",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_pkg_2ship2harkinian"
+  },
+  "389-ds-base": {
+    "attr": "_389-ds-base",
+    "module": "nix_pkg_389_ds_base",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_pkg_389_ds_base"
+  },
   "SDL_audiolib": {
     "attr": "SDL_audiolib",
     "module": "nix_SDL_audiolib",
     "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
     "variable": "nix_SDL_audiolib"
+  },
+  "SDL_gfx": {
+    "attr": "SDL_gfx",
+    "module": "nix_SDL_gfx",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_SDL_gfx"
+  },
+  "SDL_net": {
+    "attr": "SDL_net",
+    "module": "nix_SDL_net",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_SDL_net"
+  },
+  "SDL_sixel": {
+    "attr": "SDL_sixel",
+    "module": "nix_SDL_sixel",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_SDL_sixel"
+  },
+  "SDL_sound": {
+    "attr": "SDL_sound",
+    "module": "nix_SDL_sound",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_SDL_sound"
+  },
+  "SDL_ttf": {
+    "attr": "SDL_ttf",
+    "module": "nix_SDL_ttf",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_SDL_ttf"
   },
   "amb-plugins": {
     "attr": "AMB-plugins",
@@ -28,6 +106,12 @@
     "module": "nix_lastools",
     "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
     "variable": "nix_lastools"
+  },
+  "libxaw3d": {
+    "attr": "Xaw3d",
+    "module": "nix_libxaw3d",
+    "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "variable": "nix_libxaw3d"
   },
   "lycheeslicer": {
     "attr": "LycheeSlicer",

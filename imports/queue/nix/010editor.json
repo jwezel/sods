@@ -1,0 +1,30 @@
+{
+  "attr": "_010editor",
+  "error": "010editor: unsupported source hash mode: recursive",
+  "metadata": {
+    "attr": "010editor",
+    "buildSystem": "gnu",
+    "description": "Text and hex editor",
+    "homepage": "https://www.sweetscape.com/010editor/",
+    "license": "",
+    "name": "010editor-17.0.3",
+    "outputs": [
+      "out"
+    ],
+    "pname": "010editor",
+    "source": {
+      "name": "source",
+      "outputHashAlgo": null,
+      "outputHashMode": "recursive",
+      "rev": "",
+      "sha256": "sha256-mY8yBfmTDTXZ771wHvo9JDNVv/emxDa1zqJyOnHQwZo=",
+      "url": "https://download.sweetscape.com/010EditorLinux64Installer17.0.3.tar.gz",
+      "urls": [
+        "https://download.sweetscape.com/010EditorLinux64Installer17.0.3.tar.gz"
+      ]
+    },
+    "version": "17.0.3"
+  },
+  "nixpkgs_rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+  "status": "needs-triage"
+}
