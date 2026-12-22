@@ -1,0 +1,403 @@
+#!/usr/bin/env python3
+'''Triage queued Nix packages with Hermes and validate the fixes.'''
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_TRIAGE_ROOT = Path('/home/j/sods-import/triage')
+DEFAULT_TEMPLATE = REPO_ROOT / 'contrib' / 'hermes' / 'nix-triage-prompt.md'
+
+
+@dataclass
+class QueueEntry:
+  path: Path
+  attr: str
+  data: dict[str, Any]
+
+
+@dataclass
+class TriagePaths:
+  root: Path
+  sods_repo: Path
+  packages_repo: Path
+  venv: Path
+  store: Path
+  db: Path
+  log_dir: Path
+  outcome_file: Path
+  prompt_file: Path
+  hermes_log: Path
+
+  @classmethod
+  def for_root(cls, root: Path) -> TriagePaths:
+    return cls(
+      root=root,
+      sods_repo=root / 'sods',
+      packages_repo=root / 'sods-packages',
+      venv=root / 'venv',
+      store=root / 'store',
+      db=root / 'state' / 'db' / 'db.sqlite',
+      log_dir=root / 'logs' / 'builds',
+      outcome_file=root / 'outcome.json',
+      prompt_file=root / 'prompt.md',
+      hermes_log=root / 'logs' / 'hermes.log',
+    )
+
+  @property
+  def queue_dir(self) -> Path:
+    return self.packages_repo / 'imports' / 'queue' / 'nix'
+
+
+class GitPublisher:
+  def __init__(
+    self, repo_root: Path, remote: str = 'origin', branch: str = 'main'
+  ) -> None:
+    self.repo_root = repo_root
+    self.remote = remote
+    self.branch = branch
+
+  def _git(self, *arguments: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+      ['git', '-C', str(self.repo_root), *arguments],
+      capture_output=True,
+      text=True,
+      check=False,
+    )
+
+  def sync(self) -> None:
+    fetched = self._git('fetch', self.remote, self.branch)
+    if fetched.returncode != 0:
+      raise RuntimeError(
+        f'git fetch failed in {self.repo_root}: {fetched.stderr.strip()}'
+      )
+    reset = self._git('reset', '--hard', f'{self.remote}/{self.branch}')
+    if reset.returncode != 0:
+      raise RuntimeError(
+        f'git reset failed in {self.repo_root}: {reset.stderr.strip()}'
+      )
+    cleaned = self._git('clean', '-fd')
+    if cleaned.returncode != 0:
+      raise RuntimeError(
+        f'git clean failed in {self.repo_root}: {cleaned.stderr.strip()}'
+      )
+
+  def publish(self, message: str) -> bool:
+    added = self._git('add', '-A')
+    if added.returncode != 0:
+      raise RuntimeError(f'git add failed in {self.repo_root}: {added.stderr.strip()}')
+    status = self._git('diff', '--cached', '--quiet')
+    if status.returncode == 0:
+      return False
+    if status.returncode != 1:
+      raise RuntimeError(
+        f'git diff failed in {self.repo_root}: {status.stderr.strip()}'
+      )
+    committed = self._git('commit', '-m', message)
+    if committed.returncode != 0:
+      raise RuntimeError(
+        f'git commit failed in {self.repo_root}: {committed.stderr.strip()}'
+      )
+    for _ in range(3):
+      pushed = self._git('push', self.remote, f'HEAD:{self.branch}')
+      if pushed.returncode == 0:
+        return True
+      rebased = self._git('pull', '--rebase', '--autostash', self.remote, self.branch)
+      if rebased.returncode != 0:
+        self._git('rebase', '--abort')
+        raise RuntimeError(
+          f'git push/rebase failed in {self.repo_root}: {pushed.stderr.strip()}'
+        )
+    raise RuntimeError(f'git push failed after retries in {self.repo_root}')
+
+
+def select_next_entry(queue_dir: Path, *, max_attempts: int = 3) -> QueueEntry | None:
+  candidates: list[QueueEntry] = []
+  if not queue_dir.is_dir():
+    return None
+  for path in sorted(queue_dir.glob('*.json')):
+    try:
+      data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+      continue
+    if not isinstance(data, dict) or not isinstance(data.get('attr'), str):
+      continue
+    if data.get('status') != 'needs-triage':
+      continue
+    attempts = data.get('attempts', 0)
+    if not isinstance(attempts, int) or attempts >= max_attempts:
+      continue
+    candidates.append(QueueEntry(path=path, attr=data['attr'], data=data))
+  if not candidates:
+    return None
+  return sorted(
+    candidates,
+    key=lambda entry: (int(entry.data.get('attempts', 0)), entry.path.name),
+  )[0]
+
+
+def record_failure(entry: QueueEntry, error: str, max_attempts: int) -> dict[str, Any]:
+  data = dict(entry.data)
+  attempts = data.get('attempts', 0)
+  attempts = attempts + 1 if isinstance(attempts, int) else 1
+  data['attempts'] = attempts
+  data['last_triage_error'] = error[:2000]
+  if attempts >= max_attempts:
+    data['status'] = 'needs-human'
+  entry.path.write_text(
+    json.dumps(data, indent=2, sort_keys=True) + '\n', encoding='utf-8'
+  )
+  return data
+
+
+def build_prompt(entry: QueueEntry, triage_root: Path, template: str) -> str:
+  replacements = {
+    '{{ATTR}}': entry.attr,
+    '{{QUEUE_FILE}}': str(entry.path),
+    '{{QUEUE_JSON}}': json.dumps(entry.data, indent=2, sort_keys=True),
+    '{{TRIAGE_ROOT}}': str(triage_root),
+    '{{SODS_REPO}}': str(triage_root / 'sods'),
+    '{{PACKAGES_REPO}}': str(triage_root / 'sods-packages'),
+    '{{VENV}}': str(triage_root / 'venv'),
+    '{{OUTCOME_FILE}}': str(triage_root / 'outcome.json'),
+  }
+  text = template
+  for key, value in replacements.items():
+    text = text.replace(key, value)
+  return text
+
+
+def _default_hermes_runner(paths: TriagePaths, hermes_bin: str, timeout: int) -> int:
+  paths.hermes_log.parent.mkdir(parents=True, exist_ok=True)
+  command = [
+    hermes_bin,
+    'chat',
+    '--query-file',
+    str(paths.prompt_file),
+    '--skills',
+    'sods-nix-triage',
+    '--in',
+    str(paths.root),
+    '--oneshot',
+    '--quiet',
+    '--yolo',
+    '--max-turns',
+    '120',
+    '--run-budget',
+    str(max(60, timeout - 60)),
+  ]
+  try:
+    with paths.hermes_log.open('a', encoding='utf-8') as log:
+      completed = subprocess.run(
+        command,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        check=False,
+        timeout=timeout,
+      )
+    return completed.returncode
+  except subprocess.TimeoutExpired:
+    return 124
+  except OSError as error:
+    paths.hermes_log.write_text(f'hermes launch error: {error}\n', encoding='utf-8')
+    return 127
+
+
+def _default_validator(paths: TriagePaths, package: str) -> bool:
+  paths.log_dir.mkdir(parents=True, exist_ok=True)
+  command = [
+    str(paths.venv / 'bin' / 'sods'),
+    'build',
+    '--store-dir',
+    str(paths.store),
+    '--db',
+    str(paths.db),
+    '--log-dir',
+    str(paths.log_dir),
+    package,
+  ]
+  try:
+    completed = subprocess.run(
+      command,
+      cwd=paths.packages_repo,
+      capture_output=True,
+      text=True,
+      check=False,
+      timeout=1800,
+    )
+  except (OSError, subprocess.TimeoutExpired):
+    return False
+  return completed.returncode == 0
+
+
+def _default_test_validator(paths: TriagePaths) -> bool:
+  command = [
+    str(paths.venv / 'bin' / 'python'),
+    '-m',
+    'pytest',
+    '-q',
+    '-m',
+    'not network',
+  ]
+  try:
+    completed = subprocess.run(
+      command,
+      cwd=paths.sods_repo,
+      capture_output=True,
+      text=True,
+      check=False,
+      timeout=1200,
+    )
+  except (OSError, subprocess.TimeoutExpired):
+    return False
+  return completed.returncode == 0
+
+
+def _read_outcome(path: Path) -> dict[str, Any] | None:
+  try:
+    data = json.loads(path.read_text(encoding='utf-8'))
+  except (OSError, ValueError):
+    return None
+  return data if isinstance(data, dict) else None
+
+
+def run_one(
+  paths: TriagePaths,
+  *,
+  hermes_bin: str = 'hermes',
+  max_attempts: int = 3,
+  template: str,
+  attr: str | None = None,
+  timeout: int = 2100,
+  hermes_runner: Callable[[TriagePaths, str, int], int] | None = None,
+  validator: Callable[[str], bool] | None = None,
+  test_validator: Callable[[], bool] | None = None,
+  publisher_sods: GitPublisher | None = None,
+  publisher_packages: GitPublisher | None = None,
+) -> int:
+  publisher_sods = publisher_sods or GitPublisher(paths.sods_repo)
+  publisher_packages = publisher_packages or GitPublisher(paths.packages_repo)
+  publisher_sods.sync()
+  publisher_packages.sync()
+  entry = select_next_entry(paths.queue_dir, max_attempts=max_attempts)
+  if attr is not None:
+    selected = [
+      item
+      for item in (
+        QueueEntry(
+          path=p,
+          attr=json.loads(p.read_text(encoding='utf-8')).get('attr', ''),
+          data=json.loads(p.read_text(encoding='utf-8')),
+        )
+        for p in sorted(paths.queue_dir.glob('*.json'))
+        if p.is_file()
+      )
+      if item.attr == attr
+    ]
+    entry = selected[0] if selected else None
+  if entry is None:
+    print('triage: no pending queue entry')
+    return 0
+  print(f'triage: target {entry.attr} ({entry.path})')
+  paths.prompt_file.write_text(
+    build_prompt(entry, paths.root, template), encoding='utf-8'
+  )
+  if paths.outcome_file.exists():
+    paths.outcome_file.unlink()
+  runner = hermes_runner or _default_hermes_runner
+  hermes_status = runner(paths, hermes_bin, timeout)
+  outcome = _read_outcome(paths.outcome_file)
+  package = outcome.get('package') if isinstance(outcome, dict) else None
+  build_ok = (
+    hermes_status == 0
+    and isinstance(outcome, dict)
+    and outcome.get('status') == 'built'
+    and isinstance(package, str)
+    and bool(package)
+    and (validator or (lambda name: _default_validator(paths, name)))(package)
+    and (test_validator or (lambda: _default_test_validator(paths)))()
+  )
+  if build_ok:
+    assert package is not None
+    if entry.path.is_file():
+      entry.path.unlink()
+    publisher_sods.publish(f'nix-triage: support {entry.attr}')
+    publisher_packages.publish(f'nix-triage: buildable {entry.attr} ({package})')
+    print(f'triage: success {entry.attr} -> {package}')
+    return 0
+  outcome_error = outcome.get('error') if isinstance(outcome, dict) else None
+  error = (
+    outcome_error
+    if isinstance(outcome_error, str)
+    else f'hermes failed (exit {hermes_status}) or build validation failed'
+  )
+  publisher_sods.sync()
+  publisher_packages.sync()
+  fresh = select_next_entry(paths.queue_dir, max_attempts=max_attempts)
+  target = fresh if fresh is not None and fresh.attr == entry.attr else None
+  if target is None:
+    path_for_entry = paths.queue_dir / entry.path.name
+    try:
+      data = json.loads(path_for_entry.read_text(encoding='utf-8'))
+      if isinstance(data, dict) and data.get('attr') == entry.attr:
+        target = QueueEntry(path=path_for_entry, attr=entry.attr, data=data)
+    except (OSError, ValueError):
+      target = None
+  if target is not None:
+    record_failure(target, error, max_attempts)
+    publisher_packages.publish(f'nix-triage: record failed attempt for {entry.attr}')
+  print(f'triage: failed {entry.attr}: {error}')
+  return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+  parser = argparse.ArgumentParser(description=__doc__)
+  parser.add_argument('--triage-root', default=str(DEFAULT_TRIAGE_ROOT))
+  parser.add_argument('--hermes-bin', default='hermes')
+  parser.add_argument('--max-attempts', type=int, default=3)
+  parser.add_argument('--attr', default=None)
+  parser.add_argument('--dry-run', action='store_true')
+  subparsers = parser.add_subparsers(dest='command')
+  subparsers.add_parser('list')
+  subparsers.add_parser('run-one')
+  arguments = parser.parse_args(argv)
+  paths = TriagePaths.for_root(Path(arguments.triage_root).resolve())
+  if arguments.command == 'list':
+    entry = select_next_entry(paths.queue_dir, max_attempts=arguments.max_attempts)
+    if entry is None:
+      print('triage: no pending queue entry')
+    else:
+      print(f'{entry.attr}\t{entry.path}')
+    return 0
+  template = DEFAULT_TEMPLATE.read_text(encoding='utf-8')
+  if arguments.dry_run:
+    publisher = GitPublisher(paths.packages_repo)
+    publisher.sync()
+    entry = select_next_entry(paths.queue_dir, max_attempts=arguments.max_attempts)
+    if entry is None:
+      print('triage: no pending queue entry')
+      return 0
+    print(build_prompt(entry, paths.root, template))
+    return 0
+  try:
+    return run_one(
+      paths,
+      hermes_bin=arguments.hermes_bin,
+      max_attempts=arguments.max_attempts,
+      template=template,
+      attr=arguments.attr,
+    )
+  except (OSError, RuntimeError, ValueError) as error:
+    print(f'triage: {error}', file=sys.stderr)
+    return 1
+
+
+if __name__ == '__main__':
+  raise SystemExit(main())
