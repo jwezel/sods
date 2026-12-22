@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -255,6 +256,10 @@ def evaluate_nix_package(
       capture_output=True,
       check=True,
       timeout=timeout,
+      env={
+        **os.environ,
+        'SODS_REPO_ROOT': str(repo_root.resolve()),
+      },
     )
   except FileNotFoundError as error:
     raise NixImportError(f'nix is not installed: {nix_bin}') from error

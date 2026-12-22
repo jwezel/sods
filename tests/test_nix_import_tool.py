@@ -192,3 +192,39 @@ def test_invalid_target_returns_error_status(
   tool, targets, metadata = _setup(tmp_path, ['bad target'], {})
   assert _run(tool, tmp_path, targets, metadata, repo) == 2
   assert 'invalid target' in capsys.readouterr().err
+
+
+def test_main_passes_nix_bin_to_evaluator(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  targets = tmp_path / 'targets.txt'
+  targets.write_text('demo\n', encoding='utf-8')
+  tool = _load_tool()
+  captured: dict[str, object] = {}
+
+  def fake_eval(
+    attr: str, revision: str, *, repo_root: Path, nix_bin: str = 'nix'
+  ) -> dict[str, object]:
+    captured['attr'] = attr
+    captured['nix_bin'] = nix_bin
+    return _payload('demo')
+
+  monkeypatch.setattr(tool, 'evaluate_nix_package', fake_eval)
+  assert (
+    tool.main(  # type: ignore[attr-defined]
+      [
+        '--repo-root',
+        str(repo),
+        '--targets',
+        str(targets),
+        '--nixpkgs-rev',
+        REV,
+        '--nix-bin',
+        '/opt/nix-docker',
+      ]
+    )
+    == 0
+  )
+  assert captured == {'attr': 'demo', 'nix_bin': '/opt/nix-docker'}

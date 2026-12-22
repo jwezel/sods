@@ -127,9 +127,10 @@ def _load_metadata(
   revision: str,
   repo_root: Path,
   metadata_dir: Path | None,
+  nix_bin: str = 'nix',
 ) -> dict[str, Any]:
   if metadata_dir is None:
-    return evaluate_nix_package(attr, revision, repo_root=repo_root)
+    return evaluate_nix_package(attr, revision, repo_root=repo_root, nix_bin=nix_bin)
   slug = _slug(attr)
   error_path = metadata_dir / f'{slug}.err'
   if error_path.is_file():
@@ -180,6 +181,7 @@ def run_import(
   *,
   metadata_dir: Path | None = None,
   existing_names: frozenset[str] = frozenset(),
+  nix_bin: str = 'nix',
 ) -> list[ImportResult]:
   manifest_path = repo_root / 'imports' / 'nix' / 'imported.json'
   manifest = _load_manifest(manifest_path)
@@ -187,7 +189,9 @@ def run_import(
   for attr in targets:
     metadata: dict[str, Any] | None = None
     try:
-      metadata = _load_metadata(attr, revision, repo_root, metadata_dir)
+      metadata = _load_metadata(
+        attr, revision, repo_root, metadata_dir, nix_bin=nix_bin
+      )
       value = package_from_nix(metadata)
       if value.name in existing_names and value.name not in manifest:
         raise ValueError(f'package name already exists: {value.name}')
@@ -234,6 +238,11 @@ def main(argv: list[str] | None = None) -> int:
     default=None,
     help='read <slug>.json or <slug>.err fixtures instead of running nix',
   )
+  parser.add_argument(
+    '--nix-bin',
+    default='nix',
+    help='nix executable or wrapper (for example tools/nix-docker)',
+  )
   arguments = parser.parse_args(argv)
   repo_root = Path(arguments.repo_root).resolve()
   try:
@@ -256,6 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     revision,
     metadata_dir=metadata_dir,
     existing_names=frozenset(PACKAGES.keys()),
+    nix_bin=arguments.nix_bin,
   )
   imported = 0
   queued = 0

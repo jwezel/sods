@@ -203,3 +203,25 @@ def test_evaluate_nix_package_reports_evaluation_failure(
   monkeypatch.setattr('sods.importers.nix.subprocess.run', fake_run)
   with pytest.raises(NixImportError, match='nix eval failed for hello'):
     evaluate_nix_package('hello', REV, repo_root=tmp_path)
+
+
+def test_evaluate_nix_package_uses_custom_binary_and_repo_env(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  calls: list[tuple[list[str], dict[str, object]]] = []
+
+  def fake_run(
+    command: list[str], **kwargs: object
+  ) -> subprocess.CompletedProcess[bytes]:
+    calls.append((command, kwargs))
+    return subprocess.CompletedProcess(command, 0, b'{"attr": "hello"}', b'')
+
+  monkeypatch.setattr('sods.importers.nix.subprocess.run', fake_run)
+  result = evaluate_nix_package(
+    'hello', REV, repo_root=tmp_path, nix_bin='/opt/nix-docker'
+  )
+  assert result['attr'] == 'hello'
+  assert calls[0][0][0] == '/opt/nix-docker'
+  env = calls[0][1].get('env')
+  assert isinstance(env, dict)
+  assert env['SODS_REPO_ROOT'] == str(tmp_path.resolve())
