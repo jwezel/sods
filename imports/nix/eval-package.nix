@@ -62,5 +62,6 @@ in
       outputHashAlgo = src.outputHashAlgo or "";
       outputHashMode = src.outputHashMode or "flat";
       rev = src.rev or "";
+      submodules = src.fetchSubmodules or false;
     };
 }

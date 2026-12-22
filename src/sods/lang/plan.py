@@ -86,6 +86,28 @@ def _strip_single_root(directory: Path) -> Path:
   return directory
 
 
+def _update_git_submodules(checkout: Path) -> None:
+  '''Fetch and check out git submodules, matching Nix's shallow update.'''
+  command = [
+    'git',
+    '-C',
+    str(checkout),
+    'submodule',
+    'update',
+    '--init',
+    '--recursive',
+    '--checkout',
+    '--depth',
+    '1',
+  ]
+  try:
+    subprocess.run(command, check=True, capture_output=True)
+  except subprocess.CalledProcessError:
+    command.remove('--depth')
+    command.remove('1')
+    subprocess.run(command, check=True, capture_output=True)
+
+
 def ensure_origin(store: Store, origin: Origin) -> StorePath:
   '''Fetch and verify an origin, returning its fixed-output store path.'''
   path = origin.store_path(store.store_dir)
@@ -160,6 +182,8 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
             check=True,
             capture_output=True,
           )
+        if origin.submodules:
+          _update_git_submodules(source)
       except FileNotFoundError as error:
         raise OriginError(f'{origin.name}: git is not installed') from error
       except subprocess.CalledProcessError as error:
@@ -169,7 +193,11 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
         ) from error
       except OSError as error:
         raise OriginError(f'{origin.name}: cannot run git: {error}') from error
-      shutil.rmtree(source / '.git')
+      for dotgit in sorted(source.rglob('.git'), reverse=True):
+        if dotgit.is_dir() and not dotgit.is_symlink():
+          shutil.rmtree(dotgit)
+        else:
+          dotgit.unlink()
     else:
       raise OriginError(f'{origin.name}: unsupported method {origin.method}')
 

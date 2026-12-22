@@ -29,6 +29,7 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
     expression
   )
   assert 'src = effective.src or null;' in expression
+  assert 'submodules = src.fetchSubmodules or false;' in expression
   assert 'if hasInput "cmake" then "cmake"' in expression
 
 
@@ -101,6 +102,29 @@ def test_package_from_nix_supports_git_sources() -> None:
   text = render_package(value)
   assert "method='git-fetch'" in text
   assert f"commit='{REV}'" in text
+
+
+def test_package_from_nix_supports_git_submodules() -> None:
+  original = payload(
+    attr='git-demo',
+    name='git-demo-abc123',
+    pname='git-demo',
+    version='abc123',
+  )
+  original['source'] = {
+    'name': 'source',
+    'url': 'https://github.com/example/demo.git',
+    'urls': [],
+    'sha256': SHA_HEX,
+    'outputHashMode': 'recursive',
+    'rev': REV,
+    'submodules': True,
+  }
+  value = package_from_nix(original)
+  assert value.source is not None
+  assert value.source.method == 'git-fetch'
+  assert value.source.submodules is True
+  assert 'submodules=True,' in render_package(value)
 
 
 def test_package_from_nix_supports_recursive_url_sources() -> None:

@@ -98,6 +98,7 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
     raise NixConversionError(f'{name}: invalid source hash: {hash_text!r}') from error
   rev = _text(raw.get('rev'))
   mode = _text(raw.get('outputHashMode')) or 'flat'
+  submodules = raw.get('submodules') is True
   if rev:
     if mode != 'recursive':
       raise NixConversionError(f'{name}: git source must use recursive hash mode')
@@ -111,6 +112,7 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
         recursive=True,
         directory=True,
         commit=rev,
+        submodules=submodules,
       )
     except SodsError as error:
       raise NixConversionError(f'{name}: invalid source: {error}') from error
@@ -216,6 +218,8 @@ def render_package(value: Package) -> str:
     lines.append('    recursive=True,')
   if source.directory:
     lines.append('    directory=True,')
+  if source.submodules:
+    lines.append('    submodules=True,')
   lines += [
     '  ),',
     f'  build_system={symbol},',

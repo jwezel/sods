@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import lzma
 import shutil
+import subprocess
 import tarfile
 import zipfile
 from collections.abc import Iterator
@@ -145,6 +146,87 @@ def test_origin_fetch_failure_is_an_origin_error(store: LocalStore) -> None:
 
 
 @pytest.mark.skipif(shutil.which('git') is None, reason='git is required')
+def test_origin_git_fetch_includes_submodules(
+  store: LocalStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  monkeypatch.setenv('GIT_CONFIG_COUNT', '1')
+  monkeypatch.setenv('GIT_CONFIG_KEY_0', 'protocol.file.allow')
+  monkeypatch.setenv('GIT_CONFIG_VALUE_0', 'always')
+  sub = tmp_path / 'sub'
+  sub.mkdir()
+  subprocess.run(['git', 'init', '--quiet', str(sub)], check=True)
+  subprocess.run(
+    ['git', '-C', str(sub), 'config', 'user.email', 'test@example.test'],
+    check=True,
+  )
+  subprocess.run(['git', '-C', str(sub), 'config', 'user.name', 'Test'], check=True)
+  (sub / 'README').write_text('sub\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(sub), 'add', 'README'], check=True)
+  subprocess.run(
+    ['git', '-C', str(sub), 'commit', '--quiet', '-m', 'sub'], check=True
+  )
+  superproject = tmp_path / 'super'
+  superproject.mkdir()
+  subprocess.run(['git', 'init', '--quiet', str(superproject)], check=True)
+  subprocess.run(
+    ['git', '-C', str(superproject), 'config', 'user.email', 'test@example.test'],
+    check=True,
+  )
+  subprocess.run(
+    ['git', '-C', str(superproject), 'config', 'user.name', 'Test'], check=True
+  )
+  (superproject / 'MAIN').write_text('main\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(superproject), 'add', 'MAIN'], check=True)
+  subprocess.run(
+    [
+      'git',
+      '-C',
+      str(superproject),
+      'submodule',
+      'add',
+      '--quiet',
+      str(sub),
+      'modules/sub',
+    ],
+    check=True,
+  )
+  subprocess.run(
+    [
+      'git',
+      '-C',
+      str(superproject),
+      'commit',
+      '--quiet',
+      '-m',
+      'initial',
+    ],
+    check=True,
+  )
+  commit = subprocess.run(
+    ['git', '-C', str(superproject), 'rev-parse', 'HEAD'],
+    check=True,
+    capture_output=True,
+    text=True,
+  ).stdout.strip()
+  expected = tmp_path / 'expected'
+  shutil.copytree(
+    superproject, expected, ignore=shutil.ignore_patterns('.git')
+  )
+  value = origin(
+    'git-submodules',
+    sha256(dump_path(expected)),
+    url=str(superproject),
+    method='git-fetch',
+    recursive=True,
+    directory=True,
+    commit=commit,
+    submodules=True,
+  )
+  path = ensure_origin(store, value)
+  assert (Path(path.path) / 'modules' / 'sub' / 'README').read_text() == 'sub\n'
+  assert not any(item.name == '.git' for item in Path(path.path).rglob('*'))
+
+
 def test_origin_git_failure_is_an_origin_error(store: LocalStore) -> None:
   value = origin(
     'bad-git-1.0',

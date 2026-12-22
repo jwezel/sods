@@ -36,6 +36,7 @@ class Origin:
   urls: tuple[str, ...] = ()
   nar_urls: tuple[str, ...] = ()
   executable: bool = False
+  submodules: bool = False
 
   def __post_init__(self) -> None:
     if not valid_name(self.name):
@@ -52,6 +53,8 @@ class Origin:
       raise OriginError('git-fetch origins are recursive')
     if self.directory and not self.recursive:
       raise OriginError('directory sources must be recursive')
+    if self.submodules and self.method != 'git-fetch':
+      raise OriginError('only git-fetch origins can fetch submodules')
 
   def endpoints(self) -> tuple[str, ...]:
     '''Return the candidate URLs, in preference order.'''
@@ -82,6 +85,7 @@ def origin(
   urls: tuple[str, ...] = (),
   nar_urls: tuple[str, ...] = (),
   executable: bool = False,
+  submodules: bool = False,
 ) -> Origin:
   '''Build an origin from a base32 hash or a ``Hash`` value.'''
   hashed = Hash.from_base32(sha256) if isinstance(sha256, str) else sha256
@@ -97,4 +101,5 @@ def origin(
     urls=urls,
     nar_urls=nar_urls,
     executable=executable,
+    submodules=submodules,
   )

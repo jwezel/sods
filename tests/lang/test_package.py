@@ -83,6 +83,14 @@ def test_origin_validation() -> None:
     origin('source', sha256(b'x'), method='git-fetch', url='https://example.invalid')
   with pytest.raises(OriginError):
     origin('source', sha256(b'x'), method='local')
+  with pytest.raises(OriginError):
+    origin(
+      'source',
+      sha256(b'x'),
+      method='url-fetch',
+      url='https://example.invalid/source',
+      submodules=True,
+    )
 
 
 def test_origin_accepts_a_base32_hash() -> None:
