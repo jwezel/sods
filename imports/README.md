@@ -32,3 +32,36 @@ python tools/nix_import.py
 
 The GitHub Actions workflow `.github/workflows/nix-import.yml` runs the same
 tool and opens a pull request containing successful modules and queue entries.
+
+## Running Nix evaluation without installing Nix on the host
+
+Nixpkgs is a Nix-language program: source URLs, hashes, build inputs, and
+metadata are only available after evaluation. Raw HTTPS downloads of Nixpkgs
+files or binary-cache narinfos cannot replace the evaluator. However, the
+evaluator can run in Docker instead of a host install:
+
+```sh
+python tools/nix_import.py --nix-bin "$PWD/tools/nix-docker"
+```
+
+`tools/nix-docker` runs the pinned `nixos/nix` image with a persistent
+`sods-nix-store` Docker volume mounted at `/nix`, the repository mounted at the
+same absolute path, and flakes enabled. `evaluate_nix_package()` passes
+`SODS_REPO_ROOT` so the container can import the repository's
+`imports/nix/eval-package.nix`. Source archives are still downloaded by SODS
+via ordinary HTTPS using the converted `source.url`; Nix never builds or
+downloads package outputs for this import workflow.
+
+On starfish, use the wrapper instead of installing Nix:
+
+- Do not run the Nix installer or install `nix-bin` on the host.
+- Verify Docker and pull the pinned image:
+  ```sh
+  docker --version
+  docker pull nixos/nix:2.34.8@sha256:c03c1081ba8fb98528dee2a677dee6f42bdddb6b90e1c14c67aba8c1e31ed4bb
+  ```
+- The worker's `ExecStart` must pass
+  `--nix-bin /home/j/sods-import/sods/tools/nix-docker`.
+- For the future `tools/nix_import_all.py` from the worker plan, add
+  `--nix-bin` (default `nix`) and forward it to `nix_import.run_import()` and
+  `run_all()` exactly as `tools/nix_import.py` does.
