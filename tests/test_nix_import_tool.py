@@ -188,9 +188,7 @@ def test_same_pname_is_imported_under_the_attribute_name(
   assert _run(tool, tmp_path, targets, metadata, repo) == 0
   output = capsys.readouterr().out
   assert 'imported demo-stable -> src/sods_packages/imported/nix_demo.py' in output
-  assert (
-    'imported demo-beta -> src/sods_packages/imported/nix_demo_beta.py' in output
-  )
+  assert 'imported demo-beta -> src/sods_packages/imported/nix_demo_beta.py' in output
   assert 'summary: 2 imported, 0 queued' in output
   manifest = json.loads(
     (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
@@ -297,3 +295,101 @@ def test_output_repo_is_separate_from_code_repo(
   assert (output_repo / 'imports/nix/imported.json').is_file()
   assert not (code_repo / 'src/sods_packages').exists()
   assert not (code_repo / 'imports/nix/imported.json').exists()
+
+
+def _graph_metadata() -> dict[str, object]:
+  root = _payload('demo')
+  dependency = _payload('depdemo')
+  root_node = dict(root)
+  root_node['drvPath'] = 'root.drv'
+  root_node['dependencies'] = ['depdemo.drv']
+  dependency_node = dict(dependency)
+  dependency_node['drvPath'] = 'depdemo.drv'
+  dependency_node['dependencies'] = []
+  root['drvPath'] = 'root.drv'
+  root['dependencyGraph'] = {
+    'root.drv': root_node,
+    'depdemo.drv': dependency_node,
+  }
+  return root
+
+
+def test_dependency_graph_is_imported_before_root(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  tool, targets, metadata = _setup(tmp_path, ['demo'], {'demo': _graph_metadata()})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert 'summary: 1 imported, 0 queued' in output
+  root_module = (repo / 'src/sods_packages/imported/nix_demo.py').read_text(
+    encoding='utf-8'
+  )
+  dependency_module = (repo / 'src/sods_packages/imported/nix_depdemo.py').read_text(
+    encoding='utf-8'
+  )
+  assert 'from sods_packages.imported.nix_depdemo import nix_depdemo' in root_module
+  assert '  inputs=(\n    nix_depdemo,\n  ),' in root_module
+  assert 'inputs=' not in dependency_module
+  manifest = json.loads(
+    (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
+  )
+  assert manifest['demo']['attr'] == 'demo'
+  assert manifest['depdemo']['attr'] == 'dependency:depdemo.drv'
+  registry = (repo / 'src/sods_packages/__init__.py').read_text(encoding='utf-8')
+  assert "('demo', nix_demo)" in registry
+  assert "('depdemo', nix_depdemo)" in registry
+
+
+def test_dependency_failure_queues_root_without_writing_modules(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency = graph['depdemo.drv']
+  assert isinstance(dependency, dict)
+  dependency['buildSystem'] = 'meson'
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'queued demo -> imports/queue/nix/demo.json' in capsys.readouterr().out
+  assert not (repo / 'src/sods_packages/imported/nix_demo.py').exists()
+  assert not (repo / 'src/sods_packages/imported/nix_depdemo.py').exists()
+  queue = json.loads((repo / 'imports/queue/nix/demo.json').read_text(encoding='utf-8'))
+  assert 'unsupported build system: meson' in queue['error']
+
+
+def test_dependency_cycle_is_queued(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency = graph['depdemo.drv']
+  assert isinstance(dependency, dict)
+  dependency['dependencies'] = ['root.drv']
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  output = capsys.readouterr().out
+  assert 'queued demo -> imports/queue/nix/demo.json' in output
+  assert 'dependency cycle' in output
+  assert not (repo / 'src/sods_packages/imported/nix_demo.py').exists()
+
+
+def test_dependency_graph_limit_is_queued(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  monkeypatch.setattr(tool, 'MAX_DEPENDENCY_PACKAGES', 1)  # type: ignore[attr-defined]
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  output = capsys.readouterr().out
+  assert 'queued demo -> imports/queue/nix/demo.json' in output
+  assert 'dependency graph has 2 packages' in output

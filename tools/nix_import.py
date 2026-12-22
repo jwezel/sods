@@ -13,6 +13,8 @@ from typing import Any
 
 from sods.core.errors import SodsError
 from sods.importers.nix import (
+  MAX_DEPENDENCY_PACKAGES,
+  NixConversionError,
   NixImportError,
   evaluate_nix_package,
   nix_module_name,
@@ -191,6 +193,114 @@ def _write_queue(
   return path
 
 
+@dataclass
+class _PlannedModule:
+  name: str
+  attr: str
+  module: str
+  rendered: str
+
+
+def _resolve_root_package(
+  attr: str,
+  metadata: dict[str, Any],
+  manifest: dict[str, dict[str, str]],
+  existing_names: frozenset[str],
+) -> tuple[Any, str]:
+  value = package_from_nix(metadata)
+  candidate = _attr_package_name(attr)
+  if value.name in existing_names and value.name not in manifest:
+    raise ValueError(f'package name already exists: {value.name}')
+  previous = manifest.get(value.name)
+  if previous is not None and previous['attr'] != attr:
+    if candidate == value.name:
+      raise ValueError(
+        f'package name already imported from {previous["attr"]}: {value.name}'
+      )
+    if candidate in existing_names and candidate not in manifest:
+      raise ValueError(f'package name already exists: {candidate}')
+    previous = manifest.get(candidate)
+    if previous is not None and previous['attr'] != attr:
+      raise ValueError(
+        f'package name already imported from {previous["attr"]}: {candidate}'
+      )
+    value = package_from_nix(metadata, name=candidate)
+  return value, nix_module_name(value.name)
+
+
+def _plan_graph_import(
+  attr: str,
+  metadata: dict[str, Any],
+  manifest: dict[str, dict[str, str]],
+  existing_names: frozenset[str],
+) -> tuple[list[_PlannedModule], str]:
+  graph = metadata.get('dependencyGraph')
+  root_key = metadata.get('drvPath')
+  if not isinstance(graph, dict) or not isinstance(root_key, str):
+    raise NixConversionError(f'{attr}: invalid dependency graph')
+  if root_key not in graph:
+    raise NixConversionError(f'{attr}: dependency graph is missing root {root_key}')
+  if len(graph) > MAX_DEPENDENCY_PACKAGES:
+    raise NixConversionError(
+      f'{attr}: dependency graph has {len(graph)} packages '
+      f'(limit {MAX_DEPENDENCY_PACKAGES})'
+    )
+  planned: list[_PlannedModule] = []
+  planned_by_key: dict[str, str] = {}
+  planned_names: dict[str, str] = {}
+  visiting: set[str] = set()
+
+  def visit(key: str) -> str:
+    if key in planned_by_key:
+      return planned_by_key[key]
+    if key in visiting:
+      raise NixConversionError(f'{attr}: dependency cycle at {key}')
+    node = graph.get(key)
+    if not isinstance(node, dict):
+      raise NixConversionError(f'{attr}: missing dependency node {key}')
+    raw_dependencies = node.get('dependencies', [])
+    if not isinstance(raw_dependencies, list) or not all(
+      isinstance(item, str) for item in raw_dependencies
+    ):
+      raise NixConversionError(f'{attr}: invalid dependencies for {key}')
+    visiting.add(key)
+    try:
+      dependency_modules: list[str] = []
+      for dependency_key in raw_dependencies:
+        module = visit(dependency_key)
+        if module not in dependency_modules:
+          dependency_modules.append(module)
+      if key == root_key:
+        value, module = _resolve_root_package(attr, metadata, manifest, existing_names)
+        attr_label = attr
+      else:
+        value = package_from_nix(node)
+        module = nix_module_name(value.name)
+        attr_label = f'dependency:{key}'
+        existing = manifest.get(value.name)
+        if existing is not None:
+          planned_by_key[key] = existing['module']
+          return existing['module']
+        if value.name in existing_names:
+          raise NixConversionError(
+            f'{attr}: dependency package name already exists: {value.name}'
+          )
+      if value.name in planned_names:
+        raise NixConversionError(
+          f'{attr}: duplicate dependency package name: {value.name}'
+        )
+      rendered = render_package(value, dependency_modules=tuple(dependency_modules))
+      planned.append(_PlannedModule(value.name, attr_label, module, rendered))
+      planned_names[value.name] = module
+      planned_by_key[key] = module
+      return module
+    finally:
+      visiting.discard(key)
+
+  root_module = visit(root_key)
+  return planned, root_module
+
+
 def run_import(
   repo_root: Path,
   targets: list[str],
@@ -211,6 +321,24 @@ def run_import(
       metadata = _load_metadata(
         attr, revision, repo_root, metadata_dir, nix_bin=nix_bin
       )
+      if isinstance(metadata.get('dependencyGraph'), dict):
+        planned, root_module = _plan_graph_import(
+          attr, metadata, manifest, existing_names
+        )
+        root = next(item for item in planned if item.attr == attr)
+        for item in planned:
+          _write_if_changed(_module_path(output_root, item.module), item.rendered)
+          manifest[item.name] = {
+            'attr': item.attr,
+            'module': item.module,
+            'variable': item.module,
+            'nixpkgs_rev': revision,
+          }
+        queue_file = _queue_path(output_root, attr)
+        if queue_file.is_file():
+          queue_file.unlink()
+        results.append(ImportResult(attr=attr, package=root.name, module=root_module))
+        continue
       value = package_from_nix(metadata)
       candidate = _attr_package_name(attr)
       if value.name in existing_names and value.name not in manifest:

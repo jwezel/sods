@@ -31,6 +31,8 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'src = effective.src or null;' in expression
   assert 'submodules = src.fetchSubmodules or false;' in expression
   assert 'if hasInput "cmake" then "cmake"' in expression
+  assert 'dependencyGraph = builtins.listToAttrs' in expression
+  assert 'builtins.genericClosure' in expression
 
 
 def payload(**overrides: object) -> dict[str, object]:
@@ -76,6 +78,22 @@ def test_package_from_nix_preserves_multiple_outputs() -> None:
   value = package_from_nix(payload(outputs=['out', 'doc']))
   assert value.outputs == ('out', 'doc')
   assert "  outputs=('out', 'doc')," in render_package(value)
+
+
+def test_render_package_includes_dependency_inputs() -> None:
+  dependency = package_from_nix(
+    payload(
+      attr='zlib',
+      name='zlib-1.3.1',
+      pname='zlib',
+      version='1.3.1',
+    )
+  )
+  value = package_from_nix(payload(), dependencies=(dependency,))
+  assert value.inputs == (dependency,)
+  text = render_package(value, dependency_modules=('nix_zlib',))
+  assert 'from sods_packages.imported.nix_zlib import nix_zlib' in text
+  assert '  inputs=(\n    nix_zlib,\n  ),' in text
 
 
 def test_package_from_nix_supports_git_sources() -> None:
@@ -132,8 +150,7 @@ def test_package_from_nix_supports_recursive_url_sources() -> None:
   original['source'] = {
     'name': 'source',
     'url': (
-      'https://github.com/0xType/0xPropo/releases/download/1.100/'
-      '0xPropo_1_100.zip'
+      'https://github.com/0xType/0xPropo/releases/download/1.100/' '0xPropo_1_100.zip'
     ),
     'urls': [],
     'sha256': SHA_HEX,

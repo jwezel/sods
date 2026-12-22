@@ -32,9 +32,12 @@ Rules:
    existing packages from `sods.PACKAGES` or by importing/creating the needed
    dependency package in {{PACKAGES_REPO}}, and verify those dependencies
    build with SODS. `impure_host_toolchain=True` only bridges bootstrap host
-   tools that are already present; do not add new host packages. If a required
-   dependency cannot be provided as a SODS package, write a `needs-human`
-   outcome explaining which dependency is missing.
+   tools that are already present; do not add new host packages. The importer
+   converts explicit Nix dependency graphs into SODS `inputs`; if a queued
+   `dependencyGraph` fails, fix the failing dependency build system/package
+   conversion before the root package (do not bypass it with apt). If a
+   required dependency cannot be provided as a SODS package, write a
+   `needs-human` outcome explaining which dependency is missing.
 4. Keep changes minimal and follow existing repository style (2-space indent,
    single quotes, black).
 5. For main-repo changes, update or add tests and run the offline test suite.

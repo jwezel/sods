@@ -71,6 +71,8 @@ _MIRROR_PREFIXES: dict[str, tuple[str, ...]] = {
 _TARGET_RE = re.compile(r'^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*$')
 _REV_RE = re.compile(r'^[0-9a-f]{40}$')
 
+MAX_DEPENDENCY_PACKAGES = 128
+
 
 def _text(value: object) -> str:
   return value if isinstance(value, str) else ''
@@ -198,7 +200,12 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
     raise NixConversionError(f'{name}: invalid source: {error}') from error
 
 
-def package_from_nix(payload: dict[str, Any], *, name: str | None = None) -> Package:
+def package_from_nix(
+  payload: dict[str, Any],
+  *,
+  name: str | None = None,
+  dependencies: tuple[Package, ...] = (),
+) -> Package:
   '''Convert a Nixpkgs metadata payload into a SODS package value.'''
   if not isinstance(payload, dict):
     raise NixConversionError('metadata must be a JSON object')
@@ -227,6 +234,7 @@ def package_from_nix(payload: dict[str, Any], *, name: str | None = None) -> Pac
       source=source,
       build_system=build_system,
       outputs=outputs,
+      inputs=dependencies,
       impure_host_toolchain=True,
       synopsis=_text(payload.get('description')),
       home_page=_text(payload.get('homepage')),
@@ -236,7 +244,11 @@ def package_from_nix(payload: dict[str, Any], *, name: str | None = None) -> Pac
     raise NixConversionError(f'{package_name}: {error}') from error
 
 
-def render_package(value: Package) -> str:
+def render_package(
+  value: Package,
+  *,
+  dependency_modules: tuple[str, ...] = (),
+) -> str:
   '''Render a converted package as a Python module.'''
   source = value.source
   if source is None:
@@ -261,6 +273,10 @@ def render_package(value: Package) -> str:
     f'from sods.pkgs.buildsystems import {symbol}',
     'from sods.pkgs.origin import origin',
     'from sods.pkgs.package import package',
+  ]
+  for dependency in dependency_modules:
+    lines.append(f'from sods_packages.imported.{dependency} import {dependency}')
+  lines += [
     '',
     f'{variable} = package(',
     f'  name={value.name!r},',
@@ -288,6 +304,10 @@ def render_package(value: Package) -> str:
   ]
   if value.outputs != ('out',):
     lines.append(f'  outputs={value.outputs!r},')
+  if dependency_modules:
+    lines.extend(
+      ['  inputs=(', *(f'    {module},' for module in dependency_modules), '  ),']
+    )
   lines += [
     '  impure_host_toolchain=True,',
     f'  synopsis={value.synopsis!r},',

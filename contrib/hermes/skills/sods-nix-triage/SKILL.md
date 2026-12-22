@@ -32,5 +32,7 @@ packages: add them to `inputs` / `native_inputs` from `sods.PACKAGES` or by
 importing/creating the dependency package in the packages repository, and
 verify those dependencies build with SODS. `impure_host_toolchain=True` only
 bridges bootstrap host tools already present; do not add new host packages.
-Only write a `needs-human` outcome if a required dependency cannot be provided
-as a SODS package.
+The importer converts explicit Nix dependency graphs into SODS `inputs`; if a
+queued `dependencyGraph` fails, fix the failing dependency conversion before
+the root package instead of bypassing it with apt. Only write a `needs-human`
+outcome if a required dependency cannot be provided as a SODS package.
