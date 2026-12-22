@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+'''Convert all Nixpkgs packages, resuming until every candidate has an outcome.'''
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TextIO
+
+TOOLS_DIR = Path(__file__).resolve().parent
+if str(TOOLS_DIR) not in sys.path:
+  sys.path.insert(0, str(TOOLS_DIR))
+
+import nix_import  # noqa: E402
+
+from sods.core.errors import SodsError
+from sods.importers.nix import list_nixpkgs_packages
+from sods.pkgs import PACKAGES
+
+
+@dataclass
+class GitPublisher:
+  '''Commit and push generated import output to a git remote.'''
+
+  repo_root: Path
+  remote: str = 'origin'
+  branch: str = 'main'
+
+  def _git(self, *arguments: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+      ['git', '-C', str(self.repo_root), *arguments],
+      capture_output=True,
+      text=True,
+      check=False,
+    )
+
+  def pull_rebase(self) -> None:
+    completed = self._git('pull', '--rebase', '--autostash', self.remote, self.branch)
+    if completed.returncode != 0:
+      detail = completed.stderr.strip() or completed.stdout.strip()
+      raise RuntimeError(f'git pull failed: {detail}')
+
+  def publish(self, message: str) -> bool:
+    paths = [
+      relative
+      for relative in ('imports', 'src/sods/pkgs/imported')
+      if (self.repo_root / relative).exists()
+    ]
+    if not paths:
+      return False
+    added = self._git('add', *paths)
+    if added.returncode != 0:
+      raise RuntimeError(
+        f'git add failed: {added.stderr.strip() or added.stdout.strip()}'
+      )
+    status = self._git('diff', '--cached', '--quiet')
+    if status.returncode == 0:
+      return False
+    if status.returncode != 1:
+      raise RuntimeError(
+        f'git diff failed: {status.stderr.strip() or status.stdout.strip()}'
+      )
+    committed = self._git('commit', '-m', message)
+    if committed.returncode != 0:
+      raise RuntimeError(
+        f'git commit failed: {committed.stderr.strip() or committed.stdout.strip()}'
+      )
+    pushed = self._git('push', self.remote, f'HEAD:{self.branch}')
+    if pushed.returncode != 0:
+      raise RuntimeError(
+        f'git push failed: {pushed.stderr.strip() or pushed.stdout.strip()}'
+      )
+    return True
+
+
+def _done_attrs(repo_root: Path, revision: str) -> set[str]:
+  done: set[str] = set()
+  manifest_path = repo_root / 'imports' / 'nix' / 'imported.json'
+  if manifest_path.is_file():
+    try:
+      manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+      manifest = {}
+    if isinstance(manifest, dict):
+      for entry in manifest.values():
+        if (
+          isinstance(entry, dict)
+          and entry.get('nixpkgs_rev') == revision
+          and isinstance(entry.get('attr'), str)
+        ):
+          done.add(entry['attr'])
+  queue_dir = repo_root / 'imports' / 'queue' / 'nix'
+  if queue_dir.is_dir():
+    for path in sorted(queue_dir.glob('*.json')):
+      try:
+        entry = json.loads(path.read_text(encoding='utf-8'))
+      except (OSError, ValueError):
+        continue
+      if (
+        isinstance(entry, dict)
+        and entry.get('nixpkgs_rev') == revision
+        and isinstance(entry.get('attr'), str)
+      ):
+        done.add(entry['attr'])
+  return done
+
+
+def pending_attrs(repo_root: Path, attrs: list[str], revision: str) -> list[str]:
+  '''Return candidate attrs without a current-revision outcome.'''
+  done = _done_attrs(repo_root, revision)
+  return [attr for attr in attrs if attr not in done]
+
+
+def run_all(
+  repo_root: Path,
+  revision: str,
+  attrs: list[str],
+  *,
+  batch_size: int = 25,
+  max_batches: int = 0,
+  metadata_dir: Path | None = None,
+  publisher: GitPublisher | None = None,
+  nix_bin: str = 'nix',
+  sleep_seconds: float = 0.0,
+  out: TextIO = sys.stdout,
+) -> int:
+  '''Process pending attrs in batches until done or max_batches is reached.'''
+  if batch_size < 1:
+    raise ValueError('batch_size must be at least 1')
+  if max_batches < 0:
+    raise ValueError('max_batches must not be negative')
+  pending = pending_attrs(repo_root, attrs, revision)
+  print(
+    f'nix-import-all: {len(attrs)} candidates, {len(pending)} pending',
+    file=out,
+  )
+  batches = 0
+  while pending and (max_batches == 0 or batches < max_batches):
+    if publisher is not None:
+      publisher.pull_rebase()
+    batch = pending[:batch_size]
+    pending = pending[batch_size:]
+    results = nix_import.run_import(
+      repo_root,
+      batch,
+      revision,
+      metadata_dir=metadata_dir,
+      existing_names=frozenset(PACKAGES.keys()),
+      nix_bin=nix_bin,
+    )
+    imported = sum(1 for result in results if result.imported)
+    queued = len(results) - imported
+    batches += 1
+    print(
+      f'nix-import-all: batch {batches}: {imported} imported, '
+      f'{queued} queued ({len(pending)} remaining)',
+      file=out,
+    )
+    if publisher is not None:
+      publisher.publish(
+        f'nix-import: batch {batches} ({imported} imported, {queued} queued)'
+      )
+    if pending and sleep_seconds:
+      time.sleep(sleep_seconds)
+  if pending:
+    print(
+      f'nix-import-all: stopped after {batches} batches, ' f'{len(pending)} pending',
+      file=out,
+    )
+  else:
+    print('nix-import-all: all candidates processed', file=out)
+  return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+  parser = argparse.ArgumentParser(description=__doc__)
+  parser.add_argument('--repo-root', default='.')
+  parser.add_argument('--nixpkgs-rev', default=None)
+  parser.add_argument('--nixpkgs-rev-file', default='imports/nix/nixpkgs.rev')
+  parser.add_argument('--batch-size', type=int, default=25)
+  parser.add_argument('--max-batches', type=int, default=0)
+  parser.add_argument('--sleep', type=float, default=0.0)
+  parser.add_argument(
+    '--attrs-file',
+    default=None,
+    help='read candidate attr paths from this file instead of enumerating Nixpkgs',
+  )
+  parser.add_argument('--metadata-dir', default=None)
+  parser.add_argument(
+    '--nix-bin',
+    default='nix',
+    help='nix executable or wrapper (for example tools/nix-docker)',
+  )
+  parser.add_argument('--publish', action='store_true')
+  parser.add_argument('--remote', default='origin')
+  parser.add_argument('--branch', default='main')
+  arguments = parser.parse_args(argv)
+  repo_root = Path(arguments.repo_root).resolve()
+  try:
+    revision = nix_import._read_rev(
+      repo_root, arguments.nixpkgs_rev, arguments.nixpkgs_rev_file
+    )
+    if arguments.attrs_file is not None:
+      attrs_path = Path(arguments.attrs_file)
+      if not attrs_path.is_absolute():
+        attrs_path = repo_root / attrs_path
+      attrs = nix_import._read_targets(attrs_path)
+    else:
+      attrs = list_nixpkgs_packages(
+        revision, repo_root=repo_root, nix_bin=arguments.nix_bin
+      )
+  except (OSError, ValueError, SodsError) as error:
+    print(f'nix-import-all: {error}', file=sys.stderr)
+    return 2
+  metadata_dir = (
+    Path(arguments.metadata_dir).resolve()
+    if arguments.metadata_dir is not None
+    else None
+  )
+  publisher = (
+    GitPublisher(repo_root, remote=arguments.remote, branch=arguments.branch)
+    if arguments.publish
+    else None
+  )
+  try:
+    return run_all(
+      repo_root,
+      revision,
+      attrs,
+      batch_size=arguments.batch_size,
+      max_batches=arguments.max_batches,
+      metadata_dir=metadata_dir,
+      publisher=publisher,
+      nix_bin=arguments.nix_bin,
+      sleep_seconds=arguments.sleep,
+    )
+  except (OSError, RuntimeError, SodsError, ValueError) as error:
+    print(f'nix-import-all: {error}', file=sys.stderr)
+    return 1
+
+
+if __name__ == '__main__':
+  raise SystemExit(main())
