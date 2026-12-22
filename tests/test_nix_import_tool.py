@@ -171,6 +171,35 @@ def test_core_name_collision_is_queued(
   assert (repo / 'imports/queue/nix/hello.json').is_file()
 
 
+def test_same_pname_is_imported_under_the_attribute_name(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  stable = _payload('demo')
+  stable['attr'] = 'demo-stable'
+  beta = _payload('demo')
+  beta['attr'] = 'demo-beta'
+  tool, targets, metadata = _setup(
+    tmp_path,
+    ['demo-stable', 'demo-beta'],
+    {'demo_stable': stable, 'demo_beta': beta},
+  )
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert 'imported demo-stable -> src/sods_packages/imported/nix_demo.py' in output
+  assert (
+    'imported demo-beta -> src/sods_packages/imported/nix_demo_beta.py' in output
+  )
+  assert 'summary: 2 imported, 0 queued' in output
+  manifest = json.loads(
+    (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
+  )
+  assert manifest['demo']['attr'] == 'demo-stable'
+  assert manifest['demo-beta']['attr'] == 'demo-beta'
+  assert not (repo / 'imports/queue/nix/demo_beta.json').exists()
+
+
 def test_success_removes_a_stale_queue_entry(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

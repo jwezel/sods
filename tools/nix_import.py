@@ -43,6 +43,11 @@ def _slug(text: str) -> str:
   return slug or 'package'
 
 
+def _attr_package_name(attr: str) -> str:
+  '''Return a package name derived from a Nix attribute path.'''
+  return attr.rsplit('.', 1)[-1].lstrip('_') or attr
+
+
 def _manifest_path(output_repo: Path) -> Path:
   return output_repo / 'imports' / 'nix' / 'imported.json'
 
@@ -207,13 +212,23 @@ def run_import(
         attr, revision, repo_root, metadata_dir, nix_bin=nix_bin
       )
       value = package_from_nix(metadata)
+      candidate = _attr_package_name(attr)
       if value.name in existing_names and value.name not in manifest:
         raise ValueError(f'package name already exists: {value.name}')
       previous = manifest.get(value.name)
       if previous is not None and previous['attr'] != attr:
-        raise ValueError(
-          f'package name already imported from {previous["attr"]}: {value.name}'
-        )
+        if candidate == value.name:
+          raise ValueError(
+            f'package name already imported from {previous["attr"]}: {value.name}'
+          )
+        if candidate in existing_names and candidate not in manifest:
+          raise ValueError(f'package name already exists: {candidate}')
+        previous = manifest.get(candidate)
+        if previous is not None and previous['attr'] != attr:
+          raise ValueError(
+            f'package name already imported from {previous["attr"]}: {candidate}'
+          )
+        value = package_from_nix(metadata, name=candidate)
       module = nix_module_name(value.name)
       rendered = render_package(value)
       module_path = _module_path(output_root, module)
