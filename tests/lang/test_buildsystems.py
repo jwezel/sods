@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from sods.pkgs.buildsystems import COMPRESS_DOCUMENTATION_SCRIPT, gnu_build_system
+from sods.pkgs.buildsystems import (
+  BOOTSTRAP_SCRIPT,
+  COMPRESS_DOCUMENTATION_SCRIPT,
+  gnu_build_system,
+)
 from sods.pkgs.packages.sqlite import sqlite
 from sods.pkgs.packages.zlib import zlib
 from sods.pkgs.phases import Shell
@@ -16,6 +20,13 @@ def test_gnu_phases_include_strip_and_documentation() -> None:
     'install-license-files',
     'compress-documentation',
   )
+
+
+def test_bootstrap_phase_runs_autoreconf_before_configure() -> None:
+  names = gnu_build_system.phases.names()
+  assert names.index('bootstrap') + 1 == names.index('configure')
+  assert 'autoreconf -vif' in BOOTSTRAP_SCRIPT.value
+  assert '[ -f configure.ac ]' in BOOTSTRAP_SCRIPT.value
 
 
 def test_documentation_phase_compresses_man_and_info() -> None:

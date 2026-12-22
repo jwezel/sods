@@ -58,6 +58,12 @@ def test_package_from_nix_builds_a_url_fetch_package() -> None:
   assert value.license == 'GPL-3.0-or-later'
 
 
+def test_package_from_nix_preserves_multiple_outputs() -> None:
+  value = package_from_nix(payload(outputs=['out', 'doc']))
+  assert value.outputs == ('out', 'doc')
+  assert "  outputs=('out', 'doc')," in render_package(value)
+
+
 def test_package_from_nix_supports_git_sources() -> None:
   original = payload(
     attr='git-demo',
@@ -133,7 +139,6 @@ def test_render_package_imports_the_detected_build_system(
   [
     ({'buildSystem': 'meson'}, 'unsupported build system: meson'),
     ({'buildSystem': ''}, 'unsupported build system: missing'),
-    ({'outputs': ['out', 'dev']}, 'unsupported multiple outputs: dev'),
     ({'source': None}, 'missing source metadata'),
     (
       {

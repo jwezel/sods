@@ -16,6 +16,12 @@ else
   esac
 fi''')
 
+# Regenerate the autotools build files when the source checkout ships only
+# configure.ac, matching Guix's bootstrap phase.
+BOOTSTRAP_SCRIPT = Text('''if [ ! -x ./configure ] && [ -f configure.ac ]; then
+  autoreconf -vif
+fi''')
+
 CONFIGURE_SCRIPT = Text('''set --
 while IFS= read -r flag; do
   if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
@@ -193,6 +199,7 @@ class BuildSystem:
 def _gnu_phases() -> Phases:
   return Phases.of(
     Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+    Phase('bootstrap', (Shell(BOOTSTRAP_SCRIPT),)),
     Phase('configure', (Shell(CONFIGURE_SCRIPT),)),
     Phase('build', (Shell(BUILD_SCRIPT),)),
     Phase('check', (Shell(Text('make check')),)),

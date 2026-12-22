@@ -143,13 +143,12 @@ def package_from_nix(payload: dict[str, Any], *, name: str | None = None) -> Pac
   if not package_name:
     raise NixConversionError('missing package name')
   version = _package_version(payload, package_name)
-  outputs = payload.get('outputs')
-  if isinstance(outputs, list):
-    extra = sorted(str(item) for item in outputs if str(item) != 'out')
-    if extra:
-      raise NixConversionError(
-        f'{package_name}: unsupported multiple outputs: {", ".join(extra)}'
-      )
+  raw_outputs = payload.get('outputs')
+  outputs: tuple[str, ...] = ('out',)
+  if isinstance(raw_outputs, list):
+    parsed = tuple(str(item) for item in raw_outputs if isinstance(item, str) and item)
+    if parsed:
+      outputs = parsed
   build_name = _text(payload.get('buildSystem'))
   if build_name not in _BUILD_SYSTEMS:
     raise NixConversionError(
@@ -163,6 +162,7 @@ def package_from_nix(payload: dict[str, Any], *, name: str | None = None) -> Pac
       version=version,
       source=source,
       build_system=build_system,
+      outputs=outputs,
       impure_host_toolchain=True,
       synopsis=_text(payload.get('description')),
       home_page=_text(payload.get('homepage')),
@@ -219,6 +219,10 @@ def render_package(value: Package) -> str:
   lines += [
     '  ),',
     f'  build_system={symbol},',
+  ]
+  if value.outputs != ('out',):
+    lines.append(f'  outputs={value.outputs!r},')
+  lines += [
     '  impure_host_toolchain=True,',
     f'  synopsis={value.synopsis!r},',
     f'  home_page={value.home_page!r},',
