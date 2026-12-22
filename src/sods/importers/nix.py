@@ -114,6 +114,18 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
       )
     except SodsError as error:
       raise NixConversionError(f'{name}: invalid source: {error}') from error
+  if mode == 'recursive':
+    try:
+      return origin(
+        name=source_name,
+        sha256=digest,
+        url=url,
+        urls=mirrors,
+        recursive=True,
+        directory=True,
+      )
+    except SodsError as error:
+      raise NixConversionError(f'{name}: invalid source: {error}') from error
   if mode != 'flat':
     raise NixConversionError(f'{name}: unsupported source hash mode: {mode}')
   try:

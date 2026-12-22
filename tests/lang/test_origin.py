@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import lzma
 import shutil
+import tarfile
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -66,6 +68,49 @@ def test_origin_falls_back_to_a_substitute_nar(
   path = ensure_origin(store, value)
   assert store.is_valid_path(path)
   assert Path(path.path).read_bytes() == payload
+
+
+def test_recursive_archive_origin_unpacks_and_strips_the_root(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  archive = tmp_path / 'source'
+  with zipfile.ZipFile(archive, 'w') as bundle:
+    bundle.writestr('fonts/file.txt', 'archive payload\n')
+  expected = tmp_path / 'expected'
+  expected.mkdir()
+  (expected / 'file.txt').write_text('archive payload\n', encoding='utf-8')
+  value = origin(
+    'source',
+    sha256(dump_path(expected)),
+    url=archive.as_uri(),
+    recursive=True,
+    directory=True,
+  )
+  path = ensure_origin(store, value)
+  assert (Path(path.path) / 'file.txt').read_text() == 'archive payload\n'
+
+
+def test_recursive_tar_archive_origin_unpacks_and_strips_the_root(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  tree = tmp_path / 'demo-1.0'
+  tree.mkdir()
+  (tree / 'README').write_text('demo\n', encoding='utf-8')
+  archive = tmp_path / 'source.tar.gz'
+  with tarfile.open(archive, 'w:gz') as bundle:
+    bundle.add(tree, arcname='demo-1.0')
+  expected = tmp_path / 'expected'
+  expected.mkdir()
+  (expected / 'README').write_text('demo\n', encoding='utf-8')
+  value = origin(
+    'source',
+    sha256(dump_path(expected)),
+    url=archive.as_uri(),
+    recursive=True,
+    directory=True,
+  )
+  path = ensure_origin(store, value)
+  assert (Path(path.path) / 'README').read_text() == 'demo\n'
 
 
 def test_recursive_origin_falls_back_to_a_substitute_nar(

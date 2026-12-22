@@ -84,6 +84,29 @@ def test_package_from_nix_supports_git_sources() -> None:
   assert f"commit='{REV}'" in text
 
 
+def test_package_from_nix_supports_recursive_url_sources() -> None:
+  original = payload()
+  original['source'] = {
+    'name': 'source',
+    'url': (
+      'https://github.com/0xType/0xPropo/releases/download/1.100/'
+      '0xPropo_1_100.zip'
+    ),
+    'urls': [],
+    'sha256': SHA_HEX,
+    'outputHashMode': 'recursive',
+    'rev': '',
+  }
+  value = package_from_nix(original)
+  assert value.source is not None
+  assert value.source.method == 'url-fetch'
+  assert value.source.recursive is True
+  assert value.source.directory is True
+  text = render_package(value)
+  assert 'recursive=True,' in text
+  assert 'directory=True,' in text
+
+
 @pytest.mark.parametrize(
   ('build_system', 'symbol'),
   [
@@ -145,11 +168,11 @@ def test_render_package_imports_the_detected_build_system(
           'url': 'https://example.test/x.tar.gz',
           'urls': [],
           'sha256': SHA_HEX,
-          'outputHashMode': 'recursive',
+          'outputHashMode': 'unknown',
           'rev': '',
         }
       },
-      'unsupported source hash mode: recursive',
+      'unsupported source hash mode: unknown',
     ),
   ],
 )

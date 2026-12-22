@@ -10,12 +10,15 @@ from __future__ import annotations
 import lzma
 import shlex
 import shutil
+import stat
 import subprocess
+import tarfile
 import tempfile
 import time
 import urllib.request
+import zipfile
 from collections.abc import Iterable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from sods.core.hashing import Hash, sha256
 from sods.core.storepath import StorePath
@@ -32,6 +35,55 @@ from sods.pkgs.phases import Copy, Phase, Phases, Run, Shell, Step
 from sods.store.errors import StoreError
 from sods.store.nar import dump_path, parse_nar, restore_node
 from sods.store.store import Store
+
+
+def _extract_zip(archive: Path, destination: Path) -> None:
+  '''Extract a zip archive, preserving executable bits and symlinks.'''
+  with zipfile.ZipFile(archive) as bundle:
+    for info in bundle.infolist():
+      name = PurePosixPath(info.filename)
+      if name.is_absolute() or '..' in name.parts:
+        raise OriginError(f'invalid archive member: {info.filename!r}')
+      if not name.parts:
+        continue
+      target = destination.joinpath(*name.parts)
+      if info.is_dir():
+        target.mkdir(parents=True, exist_ok=True)
+        continue
+      target.parent.mkdir(parents=True, exist_ok=True)
+      mode = info.external_attr >> 16
+      if stat.S_ISLNK(mode):
+        target.symlink_to(bundle.read(info).decode('utf-8'))
+        continue
+      with bundle.open(info) as source, target.open('wb') as output:
+        shutil.copyfileobj(source, output)
+      permissions = stat.S_IMODE(mode)
+      if permissions:
+        target.chmod(permissions)
+
+
+def _extract_tar(archive: Path, destination: Path) -> None:
+  with tarfile.open(archive, 'r:*') as bundle:
+    bundle.extractall(destination, filter='data')
+
+
+def _unpack_archive(archive: Path, destination: Path) -> None:
+  '''Extract a source archive into ``destination``.'''
+  try:
+    if zipfile.is_zipfile(archive):
+      _extract_zip(archive, destination)
+    else:
+      _extract_tar(archive, destination)
+  except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as error:
+    raise OriginError(f'cannot unpack {archive.name}: {error}') from error
+
+
+def _strip_single_root(directory: Path) -> Path:
+  '''Return the sole top-level directory, as fetchzip strips it.'''
+  entries = list(directory.iterdir())
+  if len(entries) == 1 and entries[0].is_dir() and not entries[0].is_symlink():
+    return entries[0]
+  return directory
 
 
 def ensure_origin(store: Store, origin: Origin) -> StorePath:
@@ -86,6 +138,11 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
         )
       if origin.executable:
         source.chmod(0o755)
+      if origin.recursive and origin.directory and not source.is_dir():
+        unpacked = temporary / 'unpacked'
+        unpacked.mkdir()
+        _unpack_archive(source, unpacked)
+        source = _strip_single_root(unpacked)
     elif origin.method == 'git-fetch':
       if origin.url is None:
         raise OriginError(f'{origin.name}: missing URL')
