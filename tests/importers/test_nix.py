@@ -15,8 +15,21 @@ from sods.importers.nix import (
   render_package,
 )
 
+REPO_ROOT = Path(__file__).parents[2]
 SHA_HEX = 'a' * 64
 REV = 'b' * 40
+
+
+def test_eval_package_nix_follows_wrapper_sources() -> None:
+  expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(
+    encoding='utf-8'
+  )
+  assert 'packageWithSource = value:' in expression
+  assert 'else if value ? unwrapped then packageWithSource value.unwrapped' in (
+    expression
+  )
+  assert 'src = effective.src or null;' in expression
+  assert 'if hasInput "cmake" then "cmake"' in expression
 
 
 def payload(**overrides: object) -> dict[str, object]:

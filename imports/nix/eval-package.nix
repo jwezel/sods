@@ -1,9 +1,16 @@
 pkg:
 let
-  nativeInputs = pkg.nativeBuildInputs or [ ];
+  # Wrapper derivations (for example ``telegram-desktop.override``) carry the
+  # metadata and outputs but leave ``src`` on their ``unwrapped`` build.
+  packageWithSource = value:
+    if (value.src or null) != null then value
+    else if value ? unwrapped then packageWithSource value.unwrapped
+    else value;
+  effective = packageWithSource pkg;
+  nativeInputs = effective.nativeBuildInputs or [ ];
   inputNames = map (x: x.pname or x.name or "") nativeInputs;
   hasInput = name: builtins.elem name inputNames;
-  src = pkg.src or null;
+  src = effective.src or null;
   meta = pkg.meta or { };
   srcUrl =
     if src == null then null
@@ -26,13 +33,13 @@ let
   homepage =
     if builtins.isList homepageValue then builtins.concatStringsSep " " homepageValue
     else homepageValue;
-  formatValue = pkg.format or "";
+  formatValue = effective.format or "";
   buildSystem =
-    if (pkg ? cargoDeps) || hasInput "cargo" || hasInput "rustc" then "cargo"
-    else if hasInput "cmake" then "cmake"
+    if hasInput "cmake" then "cmake"
+    else if (effective ? cargoDeps) || hasInput "cargo" || hasInput "rustc" then "cargo"
     else if hasInput "meson" || hasInput "ninja" then "meson"
     else if builtins.isString formatValue && formatValue == "pyproject" then "pyproject"
-    else if (pkg ? configureFlags) || hasInput "autoconf" || hasInput "automake" || hasInput "gnu-config" then "gnu"
+    else if (effective ? configureFlags) || hasInput "autoconf" || hasInput "automake" || hasInput "gnu-config" then "gnu"
     else "unknown";
 in
 {
