@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+repo_root="${SODS_REPO_ROOT:-/home/j/sods-import/sods}"
+image="${SODS_NIX_IMAGE:-nixos/nix:2.34.8@sha256:c03c1081ba8fb98528dee2a677dee6f42bdddb6b90e1c14c67aba8c1e31ed4bb}"
+volume="${SODS_NIX_VOLUME:-sods-nix-store}"
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "nix-docker: docker is not installed or not on PATH" >&2
+  exit 127
+fi
+
+exec docker run --rm \
+  --entrypoint /nix/var/nix/profiles/default/bin/nix \
+  -v "$volume:/nix" \
+  -v "$repo_root:$repo_root:ro" \
+  -e NIX_CONFIG='experimental-features = nix-command flakes' \
+  "$image" "$@"
