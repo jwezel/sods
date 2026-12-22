@@ -92,9 +92,9 @@ def test_run_import_writes_module_manifest_registry_and_clears_queue(
   tool, targets, metadata = _setup(tmp_path, ['demo'], {'demo': _payload()})
   assert _run(tool, tmp_path, targets, metadata, repo) == 0
   output = capsys.readouterr().out
-  assert 'imported demo -> src/sods/pkgs/imported/nix_demo.py' in output
+  assert 'imported demo -> src/sods_packages/imported/nix_demo.py' in output
   assert 'summary: 1 imported, 0 queued' in output
-  module = repo / 'src/sods/pkgs/imported/nix_demo.py'
+  module = repo / 'src/sods_packages/imported/nix_demo.py'
   assert module.is_file()
   assert 'nix_demo = package(' in module.read_text(encoding='utf-8')
   manifest = json.loads(
@@ -108,8 +108,9 @@ def test_run_import_writes_module_manifest_registry_and_clears_queue(
       'nixpkgs_rev': REV,
     }
   }
-  registry = (repo / 'src/sods/pkgs/imported/__init__.py').read_text(encoding='utf-8')
-  assert 'from sods.pkgs.imported.nix_demo import nix_demo' in registry
+  registry = (repo / 'src/sods_packages/__init__.py').read_text(encoding='utf-8')
+  assert 'from sods_packages.imported.nix_demo import nix_demo' in registry
+  assert 'PACKAGES: Map[str, Package] = Map([' in registry
   assert "('demo', nix_demo)" in registry
   assert not (repo / 'imports/queue/nix/demo.json').exists()
 
@@ -134,7 +135,7 @@ def test_conversion_failure_is_queued_with_metadata(
   assert queue['status'] == 'needs-triage'
   assert queue['error'] == 'bad: unsupported build system: meson'
   assert queue['metadata'] == bad
-  assert not (repo / 'src/sods/pkgs/imported/nix_bad.py').exists()
+  assert not (repo / 'src/sods_packages/imported/nix_bad.py').exists()
 
 
 def test_evaluation_failure_is_queued(
@@ -181,7 +182,7 @@ def test_success_removes_a_stale_queue_entry(
   tool, targets, metadata = _setup(tmp_path, ['demo'], {'demo': _payload()})
   assert _run(tool, tmp_path, targets, metadata, repo) == 0
   assert not queue.exists()
-  assert (repo / 'src/sods/pkgs/imported/nix_demo.py').is_file()
+  assert (repo / 'src/sods_packages/imported/nix_demo.py').is_file()
 
 
 def test_invalid_target_returns_error_status(
@@ -228,3 +229,42 @@ def test_main_passes_nix_bin_to_evaluator(
     == 0
   )
   assert captured == {'attr': 'demo', 'nix_bin': '/opt/nix-docker'}
+
+
+def test_output_repo_is_separate_from_code_repo(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  tool = _load_tool()
+  code_repo = tmp_path / 'code'
+  output_repo = tmp_path / 'output'
+  code_repo.mkdir()
+  output_repo.mkdir()
+  targets = tmp_path / 'targets.txt'
+  targets.write_text('demo\n', encoding='utf-8')
+  metadata = tmp_path / 'metadata'
+  metadata.mkdir()
+  (metadata / 'demo.json').write_text(json.dumps(_payload()), encoding='utf-8')
+  assert (
+    tool.main(  # type: ignore[attr-defined]
+      [
+        '--repo-root',
+        str(code_repo),
+        '--output-repo',
+        str(output_repo),
+        '--targets',
+        str(targets),
+        '--nixpkgs-rev',
+        REV,
+        '--metadata-dir',
+        str(metadata),
+      ]
+    )
+    == 0
+  )
+  assert (
+    'imported demo -> src/sods_packages/imported/nix_demo.py' in capsys.readouterr().out
+  )
+  assert (output_repo / 'src/sods_packages/imported/nix_demo.py').is_file()
+  assert (output_repo / 'imports/nix/imported.json').is_file()
+  assert not (code_repo / 'src/sods_packages').exists()
+  assert not (code_repo / 'imports/nix/imported.json').exists()
