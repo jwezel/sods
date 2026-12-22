@@ -46,14 +46,14 @@ class GitPublisher:
       raise RuntimeError(f'git pull failed: {detail}')
 
   def publish(self, message: str) -> bool:
-    paths = [
-      relative
-      for relative in ('imports', 'src/sods/pkgs/imported')
-      if (self.repo_root / relative).exists()
+    targets = [
+      path
+      for path in ('imports', 'src/sods_packages')
+      if (self.repo_root / path).exists()
     ]
-    if not paths:
+    if not targets:
       return False
-    added = self._git('add', *paths)
+    added = self._git('add', *targets)
     if added.returncode != 0:
       raise RuntimeError(
         f'git add failed: {added.stderr.strip() or added.stdout.strip()}'
@@ -125,6 +125,7 @@ def run_all(
   max_batches: int = 0,
   metadata_dir: Path | None = None,
   publisher: GitPublisher | None = None,
+  output_repo: Path | None = None,
   nix_bin: str = 'nix',
   sleep_seconds: float = 0.0,
   out: TextIO = sys.stdout,
@@ -134,7 +135,8 @@ def run_all(
     raise ValueError('batch_size must be at least 1')
   if max_batches < 0:
     raise ValueError('max_batches must not be negative')
-  pending = pending_attrs(repo_root, attrs, revision)
+  output_root = output_repo if output_repo is not None else repo_root
+  pending = pending_attrs(output_root, attrs, revision)
   print(
     f'nix-import-all: {len(attrs)} candidates, {len(pending)} pending',
     file=out,
@@ -149,6 +151,7 @@ def run_all(
       repo_root,
       batch,
       revision,
+      output_repo=output_root,
       metadata_dir=metadata_dir,
       existing_names=frozenset(PACKAGES.keys()),
       nix_bin=nix_bin,
@@ -180,6 +183,11 @@ def run_all(
 def main(argv: list[str] | None = None) -> int:
   parser = argparse.ArgumentParser(description=__doc__)
   parser.add_argument('--repo-root', default='.')
+  parser.add_argument(
+    '--output-repo',
+    default=None,
+    help='repository where generated modules/manifest/queue are written (default: --repo-root)',
+  )
   parser.add_argument('--nixpkgs-rev', default=None)
   parser.add_argument('--nixpkgs-rev-file', default='imports/nix/nixpkgs.rev')
   parser.add_argument('--batch-size', type=int, default=25)
@@ -201,6 +209,11 @@ def main(argv: list[str] | None = None) -> int:
   parser.add_argument('--branch', default='main')
   arguments = parser.parse_args(argv)
   repo_root = Path(arguments.repo_root).resolve()
+  output_root = (
+    Path(arguments.output_repo).resolve()
+    if arguments.output_repo is not None
+    else repo_root
+  )
   try:
     revision = nix_import._read_rev(
       repo_root, arguments.nixpkgs_rev, arguments.nixpkgs_rev_file
@@ -223,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     else None
   )
   publisher = (
-    GitPublisher(repo_root, remote=arguments.remote, branch=arguments.branch)
+    GitPublisher(output_root, remote=arguments.remote, branch=arguments.branch)
     if arguments.publish
     else None
   )
@@ -236,6 +249,7 @@ def main(argv: list[str] | None = None) -> int:
       max_batches=arguments.max_batches,
       metadata_dir=metadata_dir,
       publisher=publisher,
+      output_repo=output_root,
       nix_bin=arguments.nix_bin,
       sleep_seconds=arguments.sleep,
     )

@@ -149,6 +149,30 @@ def test_run_all_processes_batches_and_resumes(tmp_path: Path) -> None:
   assert (repo / 'imports/queue/nix/bad.json').is_file()
 
 
+def test_run_all_writes_to_output_repo(tmp_path: Path) -> None:
+  tool = _load_tool()
+  code_repo = tmp_path / 'code'
+  output_repo = tmp_path / 'output'
+  code_repo.mkdir()
+  output_repo.mkdir()
+  metadata = _metadata_dir(tmp_path, {'demo': _payload('demo')})
+  assert (
+    tool.run_all(  # type: ignore[attr-defined]
+      code_repo,
+      REV,
+      ['demo'],
+      batch_size=1,
+      output_repo=output_repo,
+      metadata_dir=metadata,
+      out=io.StringIO(),
+    )
+    == 0
+  )
+  assert (output_repo / 'src/sods_packages/imported/nix_demo.py').is_file()
+  assert (output_repo / 'imports/nix/imported.json').is_file()
+  assert not (code_repo / 'src/sods_packages').exists()
+
+
 def test_git_publisher_commits_and_pushes_to_a_bare_remote(
   tmp_path: Path,
 ) -> None:
@@ -172,6 +196,9 @@ def test_git_publisher_commits_and_pushes_to_a_bare_remote(
   files = repo / 'imports' / 'nix'
   files.mkdir(parents=True)
   (files / 'imported.json').write_text('{}\n', encoding='utf-8')
+  modules = repo / 'src' / 'sods_packages' / 'imported'
+  modules.mkdir(parents=True)
+  (modules / 'nix_demo.py').write_text('DEMO = 1\n', encoding='utf-8')
   publisher = tool.GitPublisher(repo)  # type: ignore[attr-defined]
   assert publisher.publish('test batch') is True
   log = subprocess.run(
@@ -181,4 +208,12 @@ def test_git_publisher_commits_and_pushes_to_a_bare_remote(
     check=True,
   )
   assert log.stdout.strip() == 'test batch'
+  tree = subprocess.run(
+    ['git', '--git-dir', str(remote), 'ls-tree', '-r', '--name-only', 'main'],
+    capture_output=True,
+    text=True,
+    check=True,
+  )
+  assert 'imports/nix/imported.json' in tree.stdout.splitlines()
+  assert 'src/sods_packages/imported/nix_demo.py' in tree.stdout.splitlines()
   assert publisher.publish('no changes') is False
