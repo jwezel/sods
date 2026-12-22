@@ -277,3 +277,64 @@ def evaluate_nix_package(
   if not isinstance(payload, dict):
     raise NixImportError(f'nix eval for {attr} did not return an object')
   return payload
+
+
+def list_nixpkgs_packages(
+  nixpkgs_rev: str,
+  *,
+  repo_root: Path,
+  system: str = 'x86_64-linux',
+  nix_bin: str = 'nix',
+  timeout: float = 600.0,
+) -> list[str]:
+  '''Enumerate top-level derivation attributes in the pinned Nixpkgs.'''
+  if not _REV_RE.fullmatch(nixpkgs_rev):
+    raise NixImportError(f'invalid nixpkgs revision: {nixpkgs_rev!r}')
+  if not re.fullmatch(r'[a-z0-9_-]+', system):
+    raise NixImportError(f'invalid Nix system: {system!r}')
+  expression = (
+    'let flake = builtins.getFlake '
+    f'"github:NixOS/nixpkgs/{nixpkgs_rev}"; '
+    f'pkgs = flake.legacyPackages.{system}; '
+    'names = builtins.attrNames pkgs; '
+    'keep = name: let result = builtins.tryEval ('
+    'let value = pkgs.${name}; in builtins.isAttrs value '
+    '&& (value.type or "") == "derivation"); '
+    'in result.success && result.value; '
+    'in builtins.filter keep names'
+  )
+  command = [
+    nix_bin,
+    'eval',
+    '--json',
+    '--impure',
+    '--extra-experimental-features',
+    'nix-command flakes',
+    '--expr',
+    expression,
+  ]
+  try:
+    completed = subprocess.run(
+      command, capture_output=True, check=True, timeout=timeout
+    )
+  except FileNotFoundError as error:
+    raise NixImportError(f'nix is not installed: {nix_bin}') from error
+  except subprocess.TimeoutExpired as error:
+    raise NixImportError('nix eval timed out listing packages') from error
+  except subprocess.CalledProcessError as error:
+    detail = error.stderr.decode('utf-8', 'replace').strip()
+    raise NixImportError(
+      f'nix eval failed listing packages: {detail or error.returncode}'
+    ) from error
+  try:
+    payload = json.loads(completed.stdout.decode('utf-8'))
+  except (UnicodeDecodeError, ValueError) as error:
+    raise NixImportError(f'invalid package list output: {error}') from error
+  if not isinstance(payload, list):
+    raise NixImportError('invalid package list output: expected a list')
+  names = [
+    item for item in payload if isinstance(item, str) and _TARGET_RE.fullmatch(item)
+  ]
+  if len(names) != len(payload):
+    raise NixImportError('invalid package list output: bad attribute names')
+  return sorted(set(names))

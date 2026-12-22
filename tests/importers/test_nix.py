@@ -10,6 +10,7 @@ from sods.importers.nix import (
   NixConversionError,
   NixImportError,
   evaluate_nix_package,
+  list_nixpkgs_packages,
   package_from_nix,
   render_package,
 )
@@ -225,3 +226,36 @@ def test_evaluate_nix_package_uses_custom_binary_and_repo_env(
   env = calls[0][1].get('env')
   assert isinstance(env, dict)
   assert env['SODS_REPO_ROOT'] == str(tmp_path.resolve())
+
+
+def test_list_nixpkgs_packages_returns_sorted_unique_attrs(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  calls: list[list[str]] = []
+
+  def fake_run(
+    command: list[str], **kwargs: object
+  ) -> subprocess.CompletedProcess[bytes]:
+    calls.append(command)
+    return subprocess.CompletedProcess(command, 0, b'["zlib", "hello", "hello"]', b'')
+
+  monkeypatch.setattr('sods.importers.nix.subprocess.run', fake_run)
+  assert list_nixpkgs_packages(REV, repo_root=tmp_path) == ['hello', 'zlib']
+  assert calls and calls[0][:3] == ['nix', 'eval', '--json']
+  expression = calls[0][-1]
+  assert 'legacyPackages.x86_64-linux' in expression
+  assert 'builtins.tryEval' in expression
+  assert REV in expression
+
+
+def test_list_nixpkgs_packages_rejects_invalid_output(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  def fake_run(
+    command: list[str], **kwargs: object
+  ) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.CompletedProcess(command, 0, b'{"not": "a list"}', b'')
+
+  monkeypatch.setattr('sods.importers.nix.subprocess.run', fake_run)
+  with pytest.raises(NixImportError, match='expected a list'):
+    list_nixpkgs_packages(REV, repo_root=tmp_path)
