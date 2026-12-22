@@ -1,5 +1,7 @@
 '''The package set.'''
 
+from importlib import metadata
+
 from sods.core.values import Map
 from sods.pkgs.buildsystems import (
   BuildSystem,
@@ -42,7 +44,6 @@ from sods.pkgs.packages.which import which
 from sods.pkgs.packages.xz import xz
 from sods.pkgs.packages.zlib import zlib
 from sods.pkgs.packages.zstd import zstd
-from sods.pkgs.imported import IMPORTED_PACKAGES
 from sods.pkgs.base4 import (
   bash_stage4,
   coreutils_stage4,
@@ -111,7 +112,49 @@ _CORE_PACKAGES: list[tuple[str, Package]] = [
   ('zstd', zstd),
 ]
 
-PACKAGES: Map[str, Package] = Map([*_CORE_PACKAGES, *IMPORTED_PACKAGES.items()])
+
+def discover_package_sets() -> tuple[Map[str, Package], ...]:
+  '''Load installed external package sets from ``sods.package_sets`` entry points.'''
+  sets: list[Map[str, Package]] = []
+  for entry in metadata.entry_points(group='sods.package_sets'):
+    try:
+      loaded = entry.load()
+    except Exception as error:
+      raise PackageError(
+        f'cannot load external package set {entry.name!r}: {error}'
+      ) from error
+    if not isinstance(loaded, Map):
+      raise PackageError(
+        f'invalid external package set {entry.name!r}: expected Map[str, Package]'
+      )
+    for name in loaded:
+      value = loaded[name]
+      if (
+        not isinstance(name, str)
+        or not isinstance(value, Package)
+        or value.name != name
+      ):
+        raise PackageError(
+          f'invalid external package set {entry.name!r}: entry {name!r} is not a matching Package'
+        )
+    sets.append(loaded)
+  return tuple(sets)
+
+
+def build_package_map() -> Map[str, Package]:
+  '''Build the package registry from core packages plus installed package sets.'''
+  entries = list(_CORE_PACKAGES)
+  names = {name for name, _ in entries}
+  for package_set in discover_package_sets():
+    for name in package_set:
+      if name in names:
+        raise PackageError(f'duplicate package name: {name}')
+      entries.append((name, package_set[name]))
+      names.add(name)
+  return Map(entries)
+
+
+PACKAGES: Map[str, Package] = build_package_map()
 
 STAGE4_REGISTRY: Map[str, Package] = Map(STAGE4_PACKAGES)
 
@@ -140,6 +183,7 @@ __all__ = [
   'Run',
   'Shell',
   'Step',
+  'build_package_map',
   'call_package',
   'bash',
   'bc',
@@ -150,6 +194,7 @@ __all__ = [
   'copy_build_system',
   'coreutils',
   'diffutils',
+  'discover_package_sets',
   'ed',
   'file',
   'findutils',
