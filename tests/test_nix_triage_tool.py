@@ -80,6 +80,34 @@ def test_build_prompt_substitutes_queue_and_paths(tmp_path: Path) -> None:
   assert str(tmp_path / 'venv') in text
 
 
+def test_build_prompt_summarizes_dependency_graph(tmp_path: Path) -> None:
+  tool = _load_tool()
+  queue_dir = tmp_path / 'sods-packages' / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  _entry(
+    queue_dir / 'demo.json',
+    'demo',
+    error='demo: dependency graph has 100 packages (limit 128)',
+    metadata={
+      'attr': 'demo',
+      'description': 'Demo package',
+      'dependencyGraph': {
+        'demo.drv': {'attr': 'demo', 'dependencies': []},
+        'dep.drv': {'attr': 'dep', 'dependencies': []},
+      },
+    },
+  )
+  entry = tool.select_next_entry(queue_dir)  # type: ignore[attr-defined]
+  assert entry is not None
+  text = tool.build_prompt(entry, tmp_path, '{{ATTR}}\n{{QUEUE_JSON}}')  # type: ignore[attr-defined]
+  assert 'demo: dependency graph has 100 packages (limit 128)' in text
+  assert '"attr": "demo"' in text
+  assert 'Demo package' in text
+  assert 'dep.drv' not in text
+  assert '"nodeCount": 2' in text
+  assert '"omitted": true' in text
+
+
 def test_successful_attempt_removes_queue_and_publishes(tmp_path: Path) -> None:
   tool = _load_tool()
   paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]

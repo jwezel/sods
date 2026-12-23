@@ -235,11 +235,35 @@ def record_failure(entry: QueueEntry, error: str, max_attempts: int) -> dict[str
   return data
 
 
+def _prompt_queue_entry(data: dict[str, Any]) -> dict[str, Any]:
+  '''Return the queue entry with its dependency graph reduced to a summary.
+
+  Queue entries for large packages embed multi-megabyte dependency graphs;
+  inlining them in the Hermes prompt exhausts the model context.  The full
+  graph remains available in the queue file for targeted inspection.
+  '''
+  metadata = data.get('metadata')
+  if not isinstance(metadata, dict):
+    return data
+  graph = metadata.get('dependencyGraph')
+  if not isinstance(graph, dict):
+    return data
+  return {
+    **data,
+    'metadata': {
+      **metadata,
+      'dependencyGraph': {'nodeCount': len(graph), 'omitted': True},
+    },
+  }
+
+
 def build_prompt(entry: QueueEntry, triage_root: Path, template: str) -> str:
   replacements = {
     '{{ATTR}}': entry.attr,
     '{{QUEUE_FILE}}': str(entry.path),
-    '{{QUEUE_JSON}}': json.dumps(entry.data, indent=2, sort_keys=True),
+    '{{QUEUE_JSON}}': json.dumps(
+      _prompt_queue_entry(entry.data), indent=2, sort_keys=True
+    ),
     '{{TRIAGE_ROOT}}': str(triage_root),
     '{{SODS_REPO}}': str(triage_root / 'sods'),
     '{{PACKAGES_REPO}}': str(triage_root / 'sods-packages'),

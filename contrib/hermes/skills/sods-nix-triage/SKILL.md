@@ -11,7 +11,13 @@ paths. Work only in `/home/j/sods-import/triage/sods` and
 `/home/j/sods-import/triage/sods-packages`.
 
 Procedure:
-1. Read the queue entry and its `metadata`.
+1. Read the queue entry header (attr, error) and its root `metadata`. Large
+   `metadata.dependencyGraph` maps can be multi-megabyte: inspect individual
+   nodes with a targeted python/jq command instead of dumping the whole file
+   into the conversation. If the error reports `dependency graph has N
+   packages (limit 128)`, do not raise the importer limit; either build a
+   compact manual package from the root source/release or write a
+   `needs-human` outcome naming the graph size.
 2. If the failure is systemic (mirror URLs, recursive source hashes, multiple
    outputs, missing build system, importer heuristic), fix it in the main SODS
    repository (`src/sods/importers/nix.py`, `imports/nix/eval-package.nix`,

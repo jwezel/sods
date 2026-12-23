@@ -2,7 +2,9 @@ You are the SODS Nix package triage agent. Triage exactly one queued Nix
 package so that it builds with SODS.
 
 Queue entry file: {{QUEUE_FILE}}
-Queue entry JSON:
+Queue entry JSON (`metadata.dependencyGraph` is summarized by node count; the
+full graph is in the queue file, inspect individual nodes there with a targeted
+command instead of printing the whole file):
 {{QUEUE_JSON}}
 
 Only work inside these two repositories:
@@ -42,6 +44,10 @@ Rules:
    single quotes, black).
 5. For main-repo changes, update or add tests and run the offline test suite.
 6. Verify the package actually builds before claiming success.
+7. If the queued error reports `dependency graph has N packages (limit 128)`,
+   the importer will not expand that graph: do not raise the limit as a
+   workaround. Either build a compact manual package from the root
+   source/release or write a `needs-human` outcome naming the graph size.
 
 Useful commands:
 - Write the attr to `/tmp/triage-targets.txt` and re-run conversion:
