@@ -6,7 +6,9 @@ import subprocess
 import tarfile
 import zipfile
 from collections.abc import Iterator
+from io import BytesIO
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -143,6 +145,28 @@ def test_origin_fetch_failure_is_an_origin_error(store: LocalStore) -> None:
   )
   with pytest.raises(OriginError, match='cannot fetch'):
     ensure_origin(store, value)
+
+
+def test_origin_fetch_sends_a_user_agent(
+  store: LocalStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  payload = b'payload\n'
+  requests: list[Any] = []
+
+  def fake_urlopen(request: Any, timeout: int) -> Any:
+    requests.append(request)
+    assert timeout == 120
+    return BytesIO(payload)
+
+  monkeypatch.setattr('sods.lang.plan.urllib.request.urlopen', fake_urlopen)
+  value = origin(
+    'user-agent-1.0',
+    sha256(payload),
+    url='https://example.test/source.tar.gz',
+  )
+  path = ensure_origin(store, value)
+  assert store.is_valid_path(path)
+  assert requests[0].get_header('User-agent') == 'sods/0.2'
 
 
 @pytest.mark.skipif(shutil.which('git') is None, reason='git is required')

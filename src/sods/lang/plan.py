@@ -36,6 +36,8 @@ from sods.store.errors import StoreError
 from sods.store.nar import dump_path, parse_nar, restore_node
 from sods.store.store import Store
 
+_USER_AGENT = 'sods/0.2'
+
 
 def _extract_zip(archive: Path, destination: Path) -> None:
   '''Extract a zip archive, preserving executable bits and symlinks.'''
@@ -131,7 +133,10 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
       # origin advertises one, then fall back to the direct mirrors.
       for endpoint in origin.nar_urls:
         try:
-          with urllib.request.urlopen(endpoint, timeout=120) as response:
+          request = urllib.request.Request(
+            endpoint, headers={'User-Agent': _USER_AGENT}
+          )
+          with urllib.request.urlopen(request, timeout=120) as response:
             payload = response.read()
           node = parse_nar(lzma.decompress(payload))
           restore_node(node, source)
@@ -143,7 +148,10 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
         for endpoint in endpoints:
           for attempt in range(3):
             try:
-              with urllib.request.urlopen(endpoint, timeout=120) as response:
+              request = urllib.request.Request(
+                endpoint, headers={'User-Agent': _USER_AGENT}
+              )
+              with urllib.request.urlopen(request, timeout=120) as response:
                 source.write_bytes(response.read())
               fetched = True
               break
