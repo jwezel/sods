@@ -361,6 +361,66 @@ def _default_hermes_runner(paths: TriagePaths, hermes_bin: str, timeout: int) ->
   return status
 
 
+def _default_import_retrier(paths: TriagePaths, attr: str) -> str | None:
+  '''Re-run the importer for one queued attr and return the package it imported.
+
+  Systemic importer fixes land in the main repository while existing queue
+  entries still describe the earlier failure.  Retrying the importer first
+  converts those stale entries without spending a triage session; a failed
+  retry returns ``None`` and the queue entry is left to the triage agent.
+  '''
+  python = paths.venv / 'bin' / 'python'
+  importer = paths.sods_repo / 'tools' / 'nix_import.py'
+  if not python.is_file() or not importer.is_file():
+    return None
+  targets_file = paths.root / 'retry-targets.txt'
+  try:
+    targets_file.parent.mkdir(parents=True, exist_ok=True)
+    targets_file.write_text(f'{attr}\n', encoding='utf-8')
+  except OSError:
+    return None
+  command = [
+    str(python),
+    str(importer),
+    '--repo-root',
+    str(paths.sods_repo),
+    '--output-repo',
+    str(paths.packages_repo),
+    '--targets',
+    str(targets_file),
+    '--nix-bin',
+    str(paths.sods_repo / 'tools' / 'nix-docker'),
+    '--nixpkgs-rev-file',
+    'imports/nix/nixpkgs.rev',
+  ]
+  try:
+    completed = subprocess.run(
+      command,
+      cwd=paths.sods_repo,
+      capture_output=True,
+      text=True,
+      check=False,
+      timeout=900,
+    )
+  except (OSError, subprocess.TimeoutExpired):
+    return None
+  if completed.returncode != 0:
+    return None
+  manifest_path = paths.packages_repo / 'imports' / 'nix' / 'imported.json'
+  try:
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  except (OSError, ValueError):
+    return None
+  if not isinstance(manifest, dict):
+    return None
+  for name, entry in manifest.items():
+    if not isinstance(name, str) or not isinstance(entry, dict):
+      continue
+    if entry.get('attr') == attr or attr in entry.get('aliases', ()):
+      return name
+  return None
+
+
 def _default_validator(paths: TriagePaths, package: str) -> bool:
   paths.log_dir.mkdir(parents=True, exist_ok=True)
   command = [
@@ -431,6 +491,7 @@ def run_one(
   hermes_runner: Callable[[TriagePaths, str, int], int] | None = None,
   validator: Callable[[str], bool] | None = None,
   test_validator: Callable[[], bool] | None = None,
+  import_retrier: Callable[[TriagePaths, str], str | None] | None = None,
   publisher_sods: GitPublisher | None = None,
   publisher_packages: GitPublisher | None = None,
 ) -> int:
@@ -458,6 +519,27 @@ def run_one(
     print('triage: no pending queue entry')
     return 0
   print(f'triage: target {entry.attr} ({entry.path})')
+  validate = validator or (lambda name: _default_validator(paths, name))
+  run_tests = test_validator or (lambda: _default_test_validator(paths))
+  original_queue = (
+    entry.path.read_text(encoding='utf-8') if entry.path.is_file() else None
+  )
+  retried = (import_retrier or _default_import_retrier)(paths, entry.attr)
+  if retried is not None:
+    if validate(retried) and run_tests():
+      if entry.path.is_file():
+        entry.path.unlink()
+      publisher_sods.publish(f'nix-triage: support {entry.attr}')
+      publisher_packages.publish(f'nix-triage: buildable {entry.attr} ({retried})')
+      print(f'triage: success {entry.attr} -> {retried} (importer retry)')
+      return 0
+    if original_queue is not None and not entry.path.is_file():
+      # The importer now converts the attr but the package does not build yet;
+      # keep the queue entry so triage and failure accounting still see it.
+      entry.path.write_text(original_queue, encoding='utf-8')
+  elif original_queue is not None and entry.path.is_file():
+    if entry.path.read_text(encoding='utf-8') != original_queue:
+      entry.path.write_text(original_queue, encoding='utf-8')
   paths.prompt_file.write_text(
     build_prompt(entry, paths.root, template), encoding='utf-8'
   )
@@ -473,8 +555,8 @@ def run_one(
     and outcome.get('status') == 'built'
     and isinstance(package, str)
     and bool(package)
-    and (validator or (lambda name: _default_validator(paths, name)))(package)
-    and (test_validator or (lambda: _default_test_validator(paths)))()
+    and validate(package)
+    and run_tests()
   )
   if build_ok:
     assert package is not None
