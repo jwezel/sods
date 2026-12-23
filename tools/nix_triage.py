@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -14,6 +15,31 @@ from typing import Any, Callable
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TRIAGE_ROOT = Path('/home/j/sods-import/triage')
 DEFAULT_TEMPLATE = REPO_ROOT / 'contrib' / 'hermes' / 'nix-triage-prompt.md'
+GENERATED_MANIFEST = 'imports/nix/imported.json'
+GENERATED_REGISTRY = 'src/sods_packages/__init__.py'
+
+
+def _merge_manifest(
+  base: dict[str, Any], ours: dict[str, Any], theirs: dict[str, Any]
+) -> dict[str, Any]:
+  '''Three-way merge of the generated package manifest by package name.'''
+  merged = dict(theirs)
+  for name, entry in ours.items():
+    if base.get(name) != entry:
+      merged[name] = entry
+  for name in base:
+    if name not in ours:
+      merged.pop(name, None)
+  return merged
+
+
+def _render_registry(manifest: dict[str, Any]) -> str:
+  tools_dir = str(Path(__file__).resolve().parent)
+  if tools_dir not in sys.path:
+    sys.path.insert(0, tools_dir)
+  import nix_import
+
+  return nix_import._render_registry(manifest)
 
 
 @dataclass
@@ -110,12 +136,64 @@ class GitPublisher:
       if pushed.returncode == 0:
         return True
       rebased = self._git('pull', '--rebase', '--autostash', self.remote, self.branch)
-      if rebased.returncode != 0:
+      if rebased.returncode != 0 and not self._resolve_index_conflicts():
         self._git('rebase', '--abort')
         raise RuntimeError(
           f'git push/rebase failed in {self.repo_root}: {pushed.stderr.strip()}'
         )
     raise RuntimeError(f'git push failed after retries in {self.repo_root}')
+
+  def _git_blob(self, revision: str, path: str) -> str | None:
+    shown = self._git('show', f'{revision}:{path}')
+    return shown.stdout if shown.returncode == 0 else None
+
+  def _resolve_index_conflicts(self) -> bool:
+    '''Resolve rebase conflicts in the generated package index files.
+
+    The import worker publishes batches to the same branch while triage runs,
+    so both sides insert entries into the generated manifest and registry.
+    Replay our manifest delta onto the upstream manifest and regenerate the
+    registry instead of discarding the triage result.
+    '''
+    unmerged = self._git('diff', '--name-only', '--diff-filter=U')
+    if unmerged.returncode != 0:
+      return False
+    conflicted = {line.strip() for line in unmerged.stdout.splitlines() if line.strip()}
+    allowed = {GENERATED_MANIFEST, GENERATED_REGISTRY}
+    if not conflicted or not conflicted <= allowed:
+      return False
+    shown = {
+      revision: self._git_blob(revision, GENERATED_MANIFEST)
+      for revision in ('HEAD', 'REBASE_HEAD', 'REBASE_HEAD^')
+    }
+    if any(text is None for text in shown.values()):
+      return False
+    try:
+      manifest = _merge_manifest(
+        json.loads(shown['REBASE_HEAD^'] or ''),
+        json.loads(shown['REBASE_HEAD'] or ''),
+        json.loads(shown['HEAD'] or ''),
+      )
+    except ValueError:
+      return False
+    (self.repo_root / GENERATED_MANIFEST).write_text(
+      json.dumps(manifest, indent=2, sort_keys=True) + '\n', encoding='utf-8'
+    )
+    (self.repo_root / GENERATED_REGISTRY).write_text(
+      _render_registry(manifest), encoding='utf-8'
+    )
+    staged = self._git('add', GENERATED_MANIFEST, GENERATED_REGISTRY)
+    if staged.returncode != 0:
+      return False
+    environment = dict(os.environ, GIT_EDITOR='true')
+    continued = subprocess.run(
+      ['git', '-C', str(self.repo_root), 'rebase', '--continue'],
+      capture_output=True,
+      text=True,
+      check=False,
+      env=environment,
+    )
+    return continued.returncode == 0
 
 
 def select_next_entry(queue_dir: Path, *, max_attempts: int = 3) -> QueueEntry | None:

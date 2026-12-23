@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -161,3 +163,102 @@ def test_failed_attempt_records_queue_attempt(tmp_path: Path) -> None:
   assert saved['attempts'] == 1
   assert saved['status'] == 'needs-triage'
   assert any(label == 'packages' for label, _ in pushed)
+
+
+def _git(repo: Path, *arguments: str) -> None:
+  completed = subprocess.run(
+    ['git', '-C', str(repo), *arguments],
+    capture_output=True,
+    text=True,
+    check=False,
+  )
+  assert completed.returncode == 0, completed.stderr
+
+
+def _write_index(repo: Path, tool: object, manifest: dict[str, Any]) -> None:
+  manifest_path = repo / tool.GENERATED_MANIFEST  # type: ignore[attr-defined]
+  registry_path = repo / tool.GENERATED_REGISTRY  # type: ignore[attr-defined]
+  manifest_path.parent.mkdir(parents=True, exist_ok=True)
+  registry_path.parent.mkdir(parents=True, exist_ok=True)
+  manifest_path.write_text(
+    json.dumps(manifest, indent=2, sort_keys=True) + '\n', encoding='utf-8'
+  )
+  registry_path.write_text(
+    tool._render_registry(manifest), encoding='utf-8'  # type: ignore[attr-defined]
+  )
+
+
+def test_publish_rebases_over_concurrent_worker_manifest_updates(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  tool = _load_tool()
+  for key, value in {
+    'GIT_AUTHOR_NAME': 'Triage Test',
+    'GIT_AUTHOR_EMAIL': 'triage@example.invalid',
+    'GIT_COMMITTER_NAME': 'Triage Test',
+    'GIT_COMMITTER_EMAIL': 'triage@example.invalid',
+  }.items():
+    monkeypatch.setenv(key, value)
+  remote = tmp_path / 'remote.git'
+  remote.mkdir()
+  _git(remote, 'init', '--bare', '--initial-branch=main')
+  worker = tmp_path / 'worker'
+  triage = tmp_path / 'triage'
+  _git(tmp_path, 'clone', str(remote), str(worker))
+  _git(tmp_path, 'clone', str(remote), str(triage))
+  base = {
+    'alpha': {'attr': 'alpha', 'module': 'nix_alpha', 'variable': 'nix_alpha'},
+    'omega': {'attr': 'omega', 'module': 'nix_omega', 'variable': 'nix_omega'},
+  }
+  _write_index(worker, tool, base)
+  _git(worker, 'add', '-A')
+  _git(worker, 'commit', '-m', 'initial')
+  _git(worker, 'push', 'origin', 'HEAD:main')
+  _git(triage, 'pull', 'origin', 'main')
+
+  worker_manifest = dict(base)
+  worker_manifest['middling'] = {
+    'attr': 'middling',
+    'module': 'nix_middling',
+    'variable': 'nix_middling',
+  }
+  _write_index(worker, tool, worker_manifest)
+  _git(worker, 'add', '-A')
+  _git(worker, 'commit', '-m', 'nix-import: batch')
+  _git(worker, 'push', 'origin', 'HEAD:main')
+
+  triage_manifest = dict(base)
+  triage_manifest['middle'] = {
+    'attr': 'middle',
+    'module': 'nix_middle',
+    'variable': 'nix_middle',
+  }
+  _write_index(triage, tool, triage_manifest)
+  (triage / 'src/sods_packages/imported').mkdir(parents=True, exist_ok=True)
+  (triage / 'src/sods_packages/imported/nix_middle.py').write_text(
+    'nix_middle = None\n', encoding='utf-8'
+  )
+  publisher = tool.GitPublisher(triage)  # type: ignore[attr-defined]
+  resolved: list[bool] = []
+  original = publisher._resolve_index_conflicts  # type: ignore[attr-defined]
+
+  def spy() -> bool:
+    resolved.append(True)
+    return original()
+
+  publisher._resolve_index_conflicts = spy  # type: ignore[method-assign]
+  assert publisher.publish('nix-triage: buildable middle') is True
+  assert resolved, 'expected a rebase conflict on the generated index files'
+  checked = subprocess.run(
+    ['git', '-C', str(worker), 'pull', 'origin', 'main'],
+    capture_output=True,
+    text=True,
+    check=False,
+  )
+  assert checked.returncode == 0, checked.stderr
+  published = json.loads(
+    (worker / tool.GENERATED_MANIFEST).read_text(encoding='utf-8')  # type: ignore[attr-defined]
+  )
+  assert set(published) == {'alpha', 'middle', 'middling', 'omega'}
+  registry = (worker / tool.GENERATED_REGISTRY).read_text(encoding='utf-8')  # type: ignore[attr-defined]
+  assert 'nix_middle' in registry and 'nix_middling' in registry
