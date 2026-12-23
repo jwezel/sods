@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TextIO
+from typing import Any, TextIO
 
 TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
@@ -21,6 +22,34 @@ import nix_import  # noqa: E402
 from sods.core.errors import SodsError
 from sods.importers.nix import list_nixpkgs_packages
 from sods.pkgs import PACKAGES
+
+GENERATED_MANIFEST = 'imports/nix/imported.json'
+GENERATED_REGISTRY = 'src/sods_packages/__init__.py'
+
+
+def _merge_manifest(
+  base: dict[str, Any], ours: dict[str, Any], theirs: dict[str, Any]
+) -> dict[str, Any]:
+  '''Three-way merge of the generated package manifest by package name.'''
+  merged = dict(theirs)
+  for name, entry in ours.items():
+    if base.get(name) != entry:
+      merged[name] = entry
+  for name in base:
+    if name not in ours:
+      merged.pop(name, None)
+  return merged
+
+
+def _valid_manifest(manifest: object) -> bool:
+  if not isinstance(manifest, dict):
+    return False
+  return all(
+    isinstance(entry, dict)
+    and isinstance(entry.get('module'), str)
+    and isinstance(entry.get('variable'), str)
+    for entry in manifest.values()
+  )
 
 
 @dataclass
@@ -52,10 +81,63 @@ class GitPublisher:
 
   def pull_rebase(self) -> None:
     completed = self._git('pull', '--rebase', '--autostash', self.remote, self.branch)
-    if completed.returncode != 0:
+    if completed.returncode != 0 and not self._resolve_index_conflicts():
       detail = completed.stderr.strip() or completed.stdout.strip()
       self._recover_conflict()
       raise RuntimeError(f'git pull failed: {detail}')
+
+  def _git_blob(self, revision: str, path: str) -> str | None:
+    shown = self._git('show', f'{revision}:{path}')
+    return shown.stdout if shown.returncode == 0 else None
+
+  def _resolve_index_conflicts(self) -> bool:
+    '''Resolve rebase conflicts in the generated package index files.
+
+    Triage publishes package conversions to the same branch while import
+    batches run, so both sides insert entries into the generated manifest and
+    registry. Replay our manifest delta onto the upstream manifest and
+    regenerate the registry instead of discarding the batch.
+    '''
+    unmerged = self._git('diff', '--name-only', '--diff-filter=U')
+    if unmerged.returncode != 0:
+      return False
+    conflicted = {line.strip() for line in unmerged.stdout.splitlines() if line.strip()}
+    allowed = {GENERATED_MANIFEST, GENERATED_REGISTRY}
+    if not conflicted or not conflicted <= allowed:
+      return False
+    shown = {
+      revision: self._git_blob(revision, GENERATED_MANIFEST)
+      for revision in ('HEAD', 'REBASE_HEAD', 'REBASE_HEAD^')
+    }
+    if any(text is None for text in shown.values()):
+      return False
+    try:
+      manifest = _merge_manifest(
+        json.loads(shown['REBASE_HEAD^'] or ''),
+        json.loads(shown['REBASE_HEAD'] or ''),
+        json.loads(shown['HEAD'] or ''),
+      )
+      if not _valid_manifest(manifest):
+        return False
+      registry = nix_import._render_registry(manifest)
+    except (KeyError, TypeError, ValueError):
+      return False
+    (self.repo_root / GENERATED_MANIFEST).write_text(
+      json.dumps(manifest, indent=2, sort_keys=True) + '\n', encoding='utf-8'
+    )
+    (self.repo_root / GENERATED_REGISTRY).write_text(registry, encoding='utf-8')
+    staged = self._git('add', GENERATED_MANIFEST, GENERATED_REGISTRY)
+    if staged.returncode != 0:
+      return False
+    environment = dict(os.environ, GIT_EDITOR='true')
+    continued = subprocess.run(
+      ['git', '-C', str(self.repo_root), 'rebase', '--continue'],
+      capture_output=True,
+      text=True,
+      check=False,
+      env=environment,
+    )
+    return continued.returncode == 0
 
   def publish(self, message: str) -> bool:
     targets = [

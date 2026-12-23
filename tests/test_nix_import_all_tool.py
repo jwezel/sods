@@ -5,11 +5,13 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -284,3 +286,95 @@ def test_git_publisher_recovers_from_conflicted_pull(tmp_path: Path) -> None:
     check=True,
   ).stdout.strip()
   assert head == upstream
+
+
+def test_git_publisher_rebases_over_concurrent_triage_manifest_updates(
+  tmp_path: Path,
+) -> None:
+  if shutil.which('git') is None:
+    pytest.skip('git is required')
+  tool = _load_tool()
+  for key, value in {
+    'GIT_AUTHOR_NAME': 'Import Test',
+    'GIT_AUTHOR_EMAIL': 'import@example.invalid',
+    'GIT_COMMITTER_NAME': 'Import Test',
+    'GIT_COMMITTER_EMAIL': 'import@example.invalid',
+  }.items():
+    os.environ.setdefault(key, value)
+  remote = tmp_path / 'remote.git'
+  worker = tmp_path / 'worker'
+  triage = tmp_path / 'triage'
+  subprocess.run(
+    ['git', 'init', '--bare', '--initial-branch=main', str(remote)], check=True
+  )
+  subprocess.run(['git', 'clone', str(remote), str(worker)], check=True)
+  subprocess.run(['git', 'clone', str(remote), str(triage)], check=True)
+  for target in (worker, triage):
+    subprocess.run(
+      ['git', '-C', str(target), 'config', 'user.email', 'test@example.test'],
+      check=True,
+    )
+    subprocess.run(
+      ['git', '-C', str(target), 'config', 'user.name', 'Test'], check=True
+    )
+
+  def write_index(repo: Path, manifest: dict[str, Any]) -> None:
+    manifest_path = repo / 'imports/nix/imported.json'
+    registry_path = repo / 'src/sods_packages/__init__.py'
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    registry_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(
+      json.dumps(manifest, indent=2, sort_keys=True) + '\n', encoding='utf-8'
+    )
+    registry_path.write_text(
+      tool.nix_import._render_registry(manifest), encoding='utf-8'
+    )
+
+  base = {
+    'alpha': {'attr': 'alpha', 'module': 'nix_alpha', 'variable': 'nix_alpha'},
+    'omega': {'attr': 'omega', 'module': 'nix_omega', 'variable': 'nix_omega'},
+  }
+  write_index(worker, base)
+  subprocess.run(['git', '-C', str(worker), 'add', '-A'], check=True)
+  subprocess.run(['git', '-C', str(worker), 'commit', '-m', 'initial'], check=True)
+  subprocess.run(['git', '-C', str(worker), 'push', 'origin', 'HEAD:main'], check=True)
+  subprocess.run(['git', '-C', str(triage), 'pull', 'origin', 'main'], check=True)
+
+  triage_manifest = dict(base)
+  triage_manifest['middle'] = {
+    'attr': 'middle',
+    'module': 'nix_middle',
+    'variable': 'nix_middle',
+  }
+  write_index(triage, triage_manifest)
+  (triage / 'src/sods_packages/imported').mkdir(parents=True, exist_ok=True)
+  (triage / 'src/sods_packages/imported/nix_middle.py').write_text(
+    'nix_middle = None\n', encoding='utf-8'
+  )
+  subprocess.run(['git', '-C', str(triage), 'add', '-A'], check=True)
+  subprocess.run(
+    ['git', '-C', str(triage), 'commit', '-m', 'nix-triage: buildable middle'],
+    check=True,
+  )
+  subprocess.run(['git', '-C', str(triage), 'push', 'origin', 'HEAD:main'], check=True)
+
+  worker_manifest = dict(base)
+  worker_manifest['middling'] = {
+    'attr': 'middling',
+    'module': 'nix_middling',
+    'variable': 'nix_middling',
+  }
+  write_index(worker, worker_manifest)
+  (worker / 'src/sods_packages/imported').mkdir(parents=True, exist_ok=True)
+  (worker / 'src/sods_packages/imported/nix_middling.py').write_text(
+    'nix_middling = None\n', encoding='utf-8'
+  )
+  publisher = tool.GitPublisher(worker)  # type: ignore[attr-defined]
+  assert publisher.publish('nix-import: batch') is True
+  subprocess.run(['git', '-C', str(triage), 'pull', 'origin', 'main'], check=True)
+  published = json.loads(
+    (triage / 'imports/nix/imported.json').read_text(encoding='utf-8')
+  )
+  assert set(published) == {'alpha', 'middle', 'middling', 'omega'}
+  registry = (triage / 'src/sods_packages/__init__.py').read_text(encoding='utf-8')
+  assert 'nix_middle' in registry and 'nix_middling' in registry
