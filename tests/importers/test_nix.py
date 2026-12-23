@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from sods.core.hashing import Hash
+from sods.core.hashing import Hash, HashAlgorithm
 from sods.importers.nix import (
   BuiltinDependency,
   NixConversionError,
@@ -168,7 +168,7 @@ def test_package_from_nix_accepts_nix_hash_renderings() -> None:
 
 
 def test_package_from_nix_accepts_sha512_hashes() -> None:
-  digest = Hash.from_hex('b' * 128, 'sha512')
+  digest = Hash.from_hex('b' * 128, HashAlgorithm.SHA512)
   original = payload()
   original['source'] = {
     'name': 'hello-2.12.3.tar.gz',

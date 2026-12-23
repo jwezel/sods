@@ -378,3 +378,89 @@ def test_git_publisher_rebases_over_concurrent_triage_manifest_updates(
   assert set(published) == {'alpha', 'middle', 'middling', 'omega'}
   registry = (triage / 'src/sods_packages/__init__.py').read_text(encoding='utf-8')
   assert 'nix_middle' in registry and 'nix_middling' in registry
+
+
+def test_git_publisher_detects_importer_code_changes(tmp_path: Path) -> None:
+  if shutil.which('git') is None:
+    pytest.skip('git is required')
+  tool = _load_tool()
+  remote = tmp_path / 'remote.git'
+  repo = tmp_path / 'repo'
+  subprocess.run(
+    ['git', 'init', '--bare', '--initial-branch=main', str(remote)], check=True
+  )
+  subprocess.run(['git', 'clone', str(remote), str(repo)], check=True)
+  subprocess.run(
+    ['git', '-C', str(repo), 'config', 'user.email', 'test@example.test'], check=True
+  )
+  subprocess.run(['git', '-C', str(repo), 'config', 'user.name', 'Test'], check=True)
+  (repo / 'src/sods').mkdir(parents=True)
+  (repo / 'src/sods/core.py').write_text('VALUE = 1\n', encoding='utf-8')
+  (repo / 'imports/nix').mkdir(parents=True)
+  (repo / 'imports/nix/imported.json').write_text('{}\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(repo), 'add', '-A'], check=True)
+  subprocess.run(['git', '-C', str(repo), 'commit', '-m', 'initial'], check=True)
+  subprocess.run(['git', '-C', str(repo), 'push', '-u', 'origin', 'main'], check=True)
+  publisher = tool.GitPublisher(repo)  # type: ignore[attr-defined]
+  initial = publisher.revision()
+  assert isinstance(initial, str) and len(initial) == 40
+  assert publisher.code_changed(initial, initial) is False
+  (repo / 'imports/nix/imported.json').write_text('{"demo": {}}\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(repo), 'add', '-A'], check=True)
+  subprocess.run(['git', '-C', str(repo), 'commit', '-m', 'generated'], check=True)
+  generated = publisher.revision()
+  assert publisher.code_changed(initial, generated) is False
+  (repo / 'src/sods/core.py').write_text('VALUE = 2\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(repo), 'add', '-A'], check=True)
+  subprocess.run(['git', '-C', str(repo), 'commit', '-m', 'conversion fix'], check=True)
+  assert publisher.code_changed(generated, publisher.revision()) is True
+
+
+def test_run_all_raises_code_changed_between_batches(tmp_path: Path) -> None:
+  tool = _load_tool()
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _metadata_dir(
+    tmp_path, {'alpha': _payload('alpha'), 'beta': _payload('beta')}
+  )
+
+  class Publisher:
+    def __init__(self) -> None:
+      self.head = '0' * 40
+      self.pulls = 0
+      self.published: list[str] = []
+
+    def pull_rebase(self) -> None:
+      self.pulls += 1
+      self.head = str(self.pulls) * 40
+
+    def revision(self) -> str:
+      return self.head
+
+    def code_changed(self, base: str, head: str) -> bool:
+      return base == '1' * 40 and head == '2' * 40
+
+    def publish(self, message: str) -> bool:
+      self.published.append(message)
+      return True
+
+  publisher = Publisher()
+  output = io.StringIO()
+  with pytest.raises(tool.CodeChanged):  # type: ignore[attr-defined]
+    tool.run_all(  # type: ignore[attr-defined]
+      repo,
+      REV,
+      ['alpha', 'beta'],
+      batch_size=1,
+      metadata_dir=metadata,
+      publisher=publisher,  # type: ignore[arg-type]
+      out=output,
+    )
+  assert (
+    'nix-import-all: batch 1: 1 imported, 0 queued (1 remaining)' in output.getvalue()
+  )
+  assert len(publisher.published) == 1
+  manifest = json.loads(
+    (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
+  )
+  assert set(manifest) == {'alpha'}

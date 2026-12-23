@@ -26,6 +26,22 @@ from sods.pkgs import PACKAGES
 GENERATED_MANIFEST = 'imports/nix/imported.json'
 GENERATED_REGISTRY = 'src/sods_packages/__init__.py'
 
+# The worker pulls the code repository before every batch, but Python keeps
+# already-imported modules in memory for the process lifetime.  Conversion
+# fixes published by triage only apply after the process is replaced, so the
+# batch loop restarts the importer when these paths move upstream.
+CODE_PATHS = (
+  'src/sods',
+  'tools',
+  'imports/nix/eval-package.nix',
+  'imports/nix/nixpkgs.rev',
+  'pyproject.toml',
+)
+
+
+class CodeChanged(Exception):
+  '''Raised when the importer code on disk changed while batches were running.'''
+
 
 def _merge_manifest(
   base: dict[str, Any], ours: dict[str, Any], theirs: dict[str, Any]
@@ -85,6 +101,23 @@ class GitPublisher:
       detail = completed.stderr.strip() or completed.stdout.strip()
       self._recover_conflict()
       raise RuntimeError(f'git pull failed: {detail}')
+
+  def revision(self) -> str | None:
+    '''Return the checked-out revision, or None when unavailable.'''
+    completed = self._git('rev-parse', 'HEAD')
+    text = completed.stdout.strip()
+    if completed.returncode != 0 or not text:
+      return None
+    return text
+
+  def code_changed(self, base: str, head: str) -> bool:
+    '''Return whether importer code differs between two revisions.'''
+    if base == head:
+      return False
+    completed = self._git('diff', '--name-only', base, head, '--', *CODE_PATHS)
+    if completed.returncode != 0:
+      return True
+    return bool(completed.stdout.strip())
 
   def _git_blob(self, revision: str, path: str) -> str | None:
     shown = self._git('show', f'{revision}:{path}')
@@ -242,9 +275,17 @@ def run_all(
     file=out,
   )
   batches = 0
+  baseline = publisher.revision() if publisher is not None else None
   while pending and (max_batches == 0 or batches < max_batches):
     if publisher is not None:
       publisher.pull_rebase()
+      current = publisher.revision()
+      if (
+        baseline is not None
+        and current is not None
+        and publisher.code_changed(baseline, current)
+      ):
+        raise CodeChanged(f'importer code changed {baseline[:9]}..{current[:9]}')
     batch = pending[:batch_size]
     pending = pending[batch_size:]
     results = nix_import.run_import(
@@ -268,6 +309,9 @@ def run_all(
       publisher.publish(
         f'nix-import: batch {batches} ({imported} imported, {queued} queued)'
       )
+      current = publisher.revision()
+      if current is not None:
+        baseline = current
     if pending and sleep_seconds:
       time.sleep(sleep_seconds)
   if pending:
@@ -341,18 +385,25 @@ def main(argv: list[str] | None = None) -> int:
     else None
   )
   try:
-    return run_all(
-      repo_root,
-      revision,
-      attrs,
-      batch_size=arguments.batch_size,
-      max_batches=arguments.max_batches,
-      metadata_dir=metadata_dir,
-      publisher=publisher,
-      output_repo=output_root,
-      nix_bin=arguments.nix_bin,
-      sleep_seconds=arguments.sleep,
-    )
+    while True:
+      try:
+        return run_all(
+          repo_root,
+          revision,
+          attrs,
+          batch_size=arguments.batch_size,
+          max_batches=arguments.max_batches,
+          metadata_dir=metadata_dir,
+          publisher=publisher,
+          output_repo=output_root,
+          nix_bin=arguments.nix_bin,
+          sleep_seconds=arguments.sleep,
+        )
+      except CodeChanged as change:
+        print(f'nix-import-all: {change}; restarting', file=sys.stderr)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os.execv(sys.executable, [sys.executable, *sys.argv])
   except (OSError, RuntimeError, SodsError, ValueError) as error:
     print(f'nix-import-all: {error}', file=sys.stderr)
     return 1
