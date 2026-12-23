@@ -102,6 +102,7 @@ let
       homepage = homepage;
       license = license;
       buildSystem = buildSystem;
+      doCheck = effective.doCheck or true;
       outputs = package.outputs or [ "out" ];
       source =
         if src == null then null

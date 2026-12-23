@@ -36,6 +36,7 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'else if value ? originalSrc then value // { src = value.originalSrc; }' in (
     expression
   )
+  assert 'doCheck = effective.doCheck or true;' in expression
   assert 'src = effective.src or null;' in expression
   assert 'submodules = src.fetchSubmodules or false;' in expression
   assert 'if hasInput "cmake" then "cmake"' in expression
@@ -95,6 +96,20 @@ def test_package_from_nix_preserves_multiple_outputs() -> None:
   value = package_from_nix(payload(outputs=['out', 'doc']))
   assert value.outputs == ('out', 'doc')
   assert "  outputs=('out', 'doc')," in render_package(value)
+
+
+def test_package_from_nix_skips_check_when_nix_disables_it() -> None:
+  value = package_from_nix(payload(doCheck=False))
+  assert value.phases == value.build_system.phases.skip('check')
+  assert (
+    "  phases=gnu_build_system.phases.skip('check')," in render_package(value)
+  )
+
+
+def test_package_from_nix_runs_check_by_default() -> None:
+  value = package_from_nix(payload())
+  assert value.phases is None
+  assert 'phases=' not in render_package(value)
 
 
 def test_render_package_includes_dependency_inputs() -> None:
