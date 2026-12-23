@@ -155,6 +155,23 @@ def _expand_mirror_url(name: str, url: str) -> tuple[str, ...]:
   return tuple(f'{prefix}{path}' for prefix in prefixes)
 
 
+def _sourceforge_svn_snapshot_url(url: str, rev: str) -> str | None:
+  '''Return the SourceForge code-snapshot archive for an SVN source URL.'''
+  parsed = urlparse(url)
+  if parsed.scheme != 'svn' or parsed.netloc != 'svn.code.sf.net' or not rev:
+    return None
+  parts = [part for part in parsed.path.split('/') if part]
+  if len(parts) < 4 or parts[0] != 'p':
+    return None
+  project, repo = parts[1], parts[2]
+  branch = '-'.join(parts[3:])
+  snapshot = f'{project}-{repo}-r{rev}-{branch}.zip'
+  return (
+    f'https://sourceforge.net/code-snapshots/svn/{project[0]}/'
+    f'{project[:2]}/{project}/{repo}/{snapshot}'
+  )
+
+
 def _resolve_urls(name: str, url: str, urls: tuple[str, ...]) -> tuple[str, ...]:
   '''Return the primary URL followed by any fallbacks, expanding mirrors.'''
   primary_url = url
@@ -198,6 +215,13 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
     expanded_urls = resolved
   else:
     expanded_urls = urls
+  rev = _text(raw.get('rev'))
+  snapshot = _sourceforge_svn_snapshot_url(url, rev)
+  if snapshot is not None:
+    url = snapshot
+    expanded_urls = tuple(
+      _sourceforge_svn_snapshot_url(item, rev) or item for item in expanded_urls
+    )
   url, *fallbacks = _resolve_urls(name, url, expanded_urls)
   mirrors = tuple(fallbacks)
   hash_text = _text(raw.get('sha256'))
@@ -207,7 +231,6 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
     digest = Hash.parse(hash_text)
   except (SodsError, ValueError) as error:
     raise NixConversionError(f'{name}: invalid source hash: {hash_text!r}') from error
-  rev = _text(raw.get('rev'))
   mode = _text(raw.get('outputHashMode')) or 'flat'
   submodules = raw.get('submodules') is True
   is_git = bool(rev) and (submodules or not _is_archive_url(url))

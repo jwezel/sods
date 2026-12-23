@@ -259,6 +259,33 @@ def test_package_from_nix_supports_recursive_url_sources() -> None:
   assert 'directory=True,' in text
 
 
+def test_package_from_nix_uses_sourceforge_snapshots_for_svn_sources() -> None:
+  original = payload(
+    attr='acme',
+    name='acme-0.97-unstable-2021-11-05',
+    pname='acme',
+    version='0.97-unstable-2021-11-05',
+  )
+  original['source'] = {
+    'name': 'code-0-r323',
+    'url': 'svn://svn.code.sf.net/p/acme-crossass/code-0/trunk',
+    'urls': ['svn://svn.code.sf.net/p/acme-crossass/code-0/trunk'],
+    'sha256': SHA_HEX,
+    'outputHashMode': 'recursive',
+    'rev': '323',
+  }
+  value = package_from_nix(original)
+  assert value.source is not None
+  assert value.source.method == 'url-fetch'
+  assert value.source.url == (
+    'https://sourceforge.net/code-snapshots/svn/a/ac/acme-crossass/'
+    'code-0/acme-crossass-code-0-r323-trunk.zip'
+  )
+  assert value.source.commit is None
+  assert value.source.recursive is True
+  assert value.source.directory is True
+
+
 def test_package_from_nix_expands_sourceforge_mirror_urls() -> None:
   original = payload()
   original['source'] = {
