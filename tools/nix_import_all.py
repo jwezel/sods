@@ -39,10 +39,22 @@ class GitPublisher:
       check=False,
     )
 
+  def _conflicts(self) -> bool:
+    return bool(self._git('diff', '--name-only', '--diff-filter=U').stdout.strip())
+
+  def _recover_conflict(self) -> None:
+    if not self._conflicts():
+      return
+    self._git('rebase', '--abort')
+    self._git('merge', '--abort')
+    self._git('reset', '--hard', f'{self.remote}/{self.branch}')
+    self._git('clean', '-fd')
+
   def pull_rebase(self) -> None:
     completed = self._git('pull', '--rebase', '--autostash', self.remote, self.branch)
     if completed.returncode != 0:
       detail = completed.stderr.strip() or completed.stdout.strip()
+      self._recover_conflict()
       raise RuntimeError(f'git pull failed: {detail}')
 
   def publish(self, message: str) -> bool:
@@ -71,6 +83,9 @@ class GitPublisher:
         f'git commit failed: {committed.stderr.strip() or committed.stdout.strip()}'
       )
     pushed = self._git('push', self.remote, f'HEAD:{self.branch}')
+    if pushed.returncode != 0:
+      self.pull_rebase()
+      pushed = self._git('push', self.remote, f'HEAD:{self.branch}')
     if pushed.returncode != 0:
       raise RuntimeError(
         f'git push failed: {pushed.stderr.strip() or pushed.stdout.strip()}'

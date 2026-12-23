@@ -217,3 +217,69 @@ def test_git_publisher_commits_and_pushes_to_a_bare_remote(
   assert 'imports/nix/imported.json' in tree.stdout.splitlines()
   assert 'src/sods_packages/imported/nix_demo.py' in tree.stdout.splitlines()
   assert publisher.publish('no changes') is False
+
+
+def test_git_publisher_recovers_from_conflicted_pull(tmp_path: Path) -> None:
+  if shutil.which('git') is None:
+    pytest.skip('git is required')
+  tool = _load_tool()
+  remote = tmp_path / 'remote.git'
+  repo = tmp_path / 'repo'
+  other = tmp_path / 'other'
+  subprocess.run(
+    ['git', 'init', '--bare', '--initial-branch=main', str(remote)], check=True
+  )
+  subprocess.run(['git', 'clone', str(remote), str(repo)], check=True)
+  for target in (repo,):
+    subprocess.run(
+      ['git', '-C', str(target), 'config', 'user.email', 'test@example.test'],
+      check=True,
+    )
+    subprocess.run(
+      ['git', '-C', str(target), 'config', 'user.name', 'Test'], check=True
+    )
+  manifest = repo / 'imports' / 'nix' / 'imported.json'
+  manifest.parent.mkdir(parents=True)
+  manifest.write_text('{\n  "a": 1\n}\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(repo), 'add', 'imports'], check=True)
+  subprocess.run(['git', '-C', str(repo), 'commit', '-m', 'initial'], check=True)
+  subprocess.run(['git', '-C', str(repo), 'push', '-u', 'origin', 'main'], check=True)
+  subprocess.run(['git', 'clone', str(remote), str(other)], check=True)
+  for target in (other,):
+    subprocess.run(
+      ['git', '-C', str(target), 'config', 'user.email', 'test@example.test'],
+      check=True,
+    )
+    subprocess.run(
+      ['git', '-C', str(target), 'config', 'user.name', 'Test'], check=True
+    )
+  (other / 'imports/nix/imported.json').write_text('{\n  "a": 2\n}\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(other), 'add', 'imports'], check=True)
+  subprocess.run(['git', '-C', str(other), 'commit', '-m', 'upstream'], check=True)
+  subprocess.run(['git', '-C', str(other), 'push', 'origin', 'main'], check=True)
+  manifest.write_text('{\n  "a": 3\n}\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(repo), 'add', 'imports'], check=True)
+  subprocess.run(['git', '-C', str(repo), 'commit', '-m', 'local'], check=True)
+  publisher = tool.GitPublisher(repo)  # type: ignore[attr-defined]
+  with pytest.raises(RuntimeError, match='git pull failed'):
+    publisher.pull_rebase()
+  status = subprocess.run(
+    ['git', '-C', str(repo), 'status', '--porcelain'],
+    capture_output=True,
+    text=True,
+    check=True,
+  )
+  assert status.stdout == ''
+  head = subprocess.run(
+    ['git', '-C', str(repo), 'rev-parse', 'HEAD'],
+    capture_output=True,
+    text=True,
+    check=True,
+  ).stdout.strip()
+  upstream = subprocess.run(
+    ['git', '-C', str(other), 'rev-parse', 'HEAD'],
+    capture_output=True,
+    text=True,
+    check=True,
+  ).stdout.strip()
+  assert head == upstream
