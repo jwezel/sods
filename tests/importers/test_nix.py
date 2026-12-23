@@ -186,6 +186,29 @@ def test_package_from_nix_supports_git_sources() -> None:
   assert f"commit='{REV}'" in text
 
 
+def test_package_from_nix_fetches_git_transport_sources_over_https() -> None:
+  original = payload(
+    attr='rtmpdump',
+    name='rtmpdump-abc123',
+    pname='rtmpdump',
+    version='abc123',
+  )
+  original['source'] = {
+    'name': 'source',
+    'url': 'git://git.ffmpeg.org/rtmpdump',
+    'urls': ['git://git.ffmpeg.org/rtmpdump', 'git://mirror.example/rtmpdump'],
+    'sha256': SHA_HEX,
+    'outputHashMode': 'recursive',
+    'rev': REV,
+  }
+  value = package_from_nix(original)
+  assert value.source is not None
+  assert value.source.method == 'git-fetch'
+  assert value.source.url == 'https://git.ffmpeg.org/rtmpdump'
+  assert value.source.urls == ('https://mirror.example/rtmpdump',)
+  assert value.source.commit == REV
+
+
 def test_package_from_nix_supports_git_submodules() -> None:
   original = payload(
     attr='git-demo',

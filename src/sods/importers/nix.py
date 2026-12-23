@@ -172,6 +172,18 @@ def _sourceforge_svn_snapshot_url(url: str, rev: str) -> str | None:
   )
 
 
+def _fetch_url(url: str) -> str:
+  '''Return an HTTP(S) URL for ``url``.
+
+  Nixpkgs still records some git sources with the unauthenticated ``git://``
+  transport; SODS fetches git origins over HTTPS, which serves the same
+  repositories on the hosts Nixpkgs uses.
+  '''
+  if url.startswith('git://'):
+    return f'https://{url[len("git://") :]}'
+  return url
+
+
 def _resolve_urls(name: str, url: str, urls: tuple[str, ...]) -> tuple[str, ...]:
   '''Return the primary URL followed by any fallbacks, expanding mirrors.'''
   primary_url = url
@@ -180,6 +192,7 @@ def _resolve_urls(name: str, url: str, urls: tuple[str, ...]) -> tuple[str, ...]
     expanded = _expand_mirror_url(name, url)
     url = expanded[0]
     resolved.extend(expanded[1:])
+  url = _fetch_url(url)
   if not url.startswith(('http://', 'https://')):
     raise NixConversionError(f'{name}: unsupported source URL: {url or "missing"}')
   for item in urls:
@@ -188,7 +201,7 @@ def _resolve_urls(name: str, url: str, urls: tuple[str, ...]) -> tuple[str, ...]
     if item.startswith('mirror://'):
       resolved.extend(_expand_mirror_url(name, item))
     else:
-      resolved.append(item)
+      resolved.append(_fetch_url(item))
   mirrors = tuple(dict.fromkeys(item for item in resolved if item != url))
   return (url, *mirrors)
 
