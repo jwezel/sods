@@ -360,6 +360,13 @@ def _plan_graph_import(
           )
       else:
         assert value is not None
+        # A descendant may have planned this package name while recursing
+        # (for example a bootstrap variant of the same package). Reuse that
+        # completed module so generated imports stay acyclic.
+        if value.name in planned_names:
+          module = planned_names[value.name]
+          planned_by_key[key] = module
+          return module
         attr_label = f'dependency:{key}'
       rendered = render_package(value, dependency_modules=tuple(dependency_modules))
       planned.append(_PlannedModule(value.name, attr_label, module, rendered))
