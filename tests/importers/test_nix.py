@@ -45,6 +45,11 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'else if hasInput "meson" || hasInput "ninja" then "meson"' in expression
   assert 'hasInput "python3"' in expression
   assert 'hasInput "setuptools"' in expression
+  assert 'buildSystemInputs =' in expression
+  assert 'buildSystemNames = map (x: x.pname or x.name or "") buildSystemInputs;' in (
+    expression
+  )
+  assert '|| buildSystemNames != [ ]' in expression
   assert 'resolvedUrls = resolvedUrls;' in expression
   assert 'mirrors.nix' in expression
   assert 'dependencyGraph = builtins.listToAttrs' in expression

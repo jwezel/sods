@@ -46,6 +46,14 @@ let
       nativeInputs = effective.nativeBuildInputs or [ ];
       inputNames = map (x: x.pname or x.name or "") nativeInputs;
       hasInput = name: builtins.elem name inputNames;
+      # Modern Nixpkgs Python builders pass build backends through the
+      # ``build-system`` attribute instead of listing them in
+      # nativeBuildInputs.
+      buildSystemInputs =
+        if builtins.isList (effective.build-system or null)
+        then effective.build-system
+        else [ ];
+      buildSystemNames = map (x: x.pname or x.name or "") buildSystemInputs;
       src = effective.src or null;
       meta = package.meta or { };
       srcUrl =
@@ -94,6 +102,7 @@ let
           || hasInput "hatchling"
           || hasInput "poetry-core"
           || hasInput "uv-build"
+          || buildSystemNames != [ ]
         ) then
           (if builtins.isString formatValue && formatValue == "pyproject" then "pyproject" else "setuptools")
         else if builtins.isString formatValue && formatValue == "pyproject" then "pyproject"
