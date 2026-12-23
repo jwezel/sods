@@ -11,6 +11,7 @@ from sods.pkgs.buildsystems import (
   MESON_CONFIGURE_SCRIPT,
   MESON_ENVIRONMENT_SCRIPT,
   PYTHON_BUILD_SCRIPT,
+  UNPACK_SCRIPT,
   cmake_build_system,
   gnu_build_system,
   meson_build_system,
@@ -36,6 +37,12 @@ def test_bootstrap_phase_runs_autoreconf_before_configure() -> None:
   assert names.index('bootstrap') + 1 == names.index('configure')
   assert 'autoreconf -vif' in BOOTSTRAP_SCRIPT.value
   assert '[ -f configure.ac ]' in BOOTSTRAP_SCRIPT.value
+
+
+def test_unpack_phase_handles_zip_archives() -> None:
+  script = UNPACK_SCRIPT.value
+  assert '*.zip)' in script
+  assert 'unzip -q "$src"' in script
 
 
 def test_gnu_phases_configure_with_input_paths() -> None:

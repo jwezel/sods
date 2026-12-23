@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Protocol
 from uuid import uuid4
 
-from sods.core.hashing import Hash, sha256
+from sods.core.hashing import Hash, HashAlgorithm, sha256
 from sods.core.storepath import (
   DEFAULT_STORE_DIR,
   StorePath,
@@ -257,12 +257,13 @@ class LocalStore:
     *,
     recursive: bool = True,
     references: Iterable[StorePath] | None = None,
+    content_hash: Hash | None = None,
   ) -> StorePath:
     '''Copy ``source`` into the store, returning its path.
 
-    With ``recursive=True`` the path is a recursive-SHA256 fixed output
-    (Nix's ``source`` type).  With ``recursive=False`` the source must be a
-    regular file and the path is a flat fixed output.  If ``references`` is
+    With ``recursive=True`` the path is a recursive fixed output (Nix's
+    ``source`` type for SHA-256).  With ``recursive=False`` the source must be
+    a regular file and the path is a flat fixed output.  If ``references`` is
     omitted, the source is scanned for known store paths.
     '''
     source = Path(source)
@@ -277,8 +278,14 @@ class LocalStore:
         name,
         source.read_bytes(),
         executable=bool(source.stat().st_mode & stat.S_IXUSR),
+        content_hash=content_hash,
       )
-    return self.add_nar_to_store(name, dump_path(source), references=references)
+    return self.add_nar_to_store(
+      name,
+      dump_path(source),
+      references=references,
+      content_hash=content_hash,
+    )
 
   def add_nar_to_store(
     self,
@@ -286,9 +293,10 @@ class LocalStore:
     nar: bytes,
     *,
     references: Iterable[StorePath] | None = None,
+    content_hash: Hash | None = None,
   ) -> StorePath:
     '''Add a recursive NAR, scanning for references when none are declared.'''
-    nar_digest = sha256(nar)
+    nar_digest = content_hash if content_hash is not None else sha256(nar)
     node = parse_nar(nar)
     temporary_root = Path(self.store_dir) / f'.sods-nar-{uuid4().hex}'
     temporary_root.mkdir(parents=True, mode=0o700)
@@ -300,9 +308,18 @@ class LocalStore:
         if references is None
         else frozenset(references)
       )
-      path = source_path(
-        name, nar_digest, resolved_references, store_dir=self.store_dir
-      )
+      if nar_digest.algorithm is HashAlgorithm.SHA256:
+        path = source_path(
+          name, nar_digest, resolved_references, store_dir=self.store_dir
+        )
+      else:
+        if resolved_references:
+          raise StoreError(
+            'recursive fixed outputs with non-SHA256 hashes cannot carry references'
+          )
+        path = fixed_output_path(
+          name, nar_digest, recursive=True, store_dir=self.store_dir
+        )
       if path in resolved_references:
         raise StoreError('a store path cannot reference itself')
       self._validate_references(resolved_references)
@@ -324,11 +341,19 @@ class LocalStore:
         remove_path(temporary_root)
 
   def add_data_to_store(
-    self, name: str, data: bytes, *, executable: bool = False
+    self,
+    name: str,
+    data: bytes,
+    *,
+    executable: bool = False,
+    content_hash: Hash | None = None,
   ) -> StorePath:
     '''Add a flat fixed-output regular file.'''
     path = fixed_output_path(
-      name, sha256(data), recursive=False, store_dir=self.store_dir
+      name,
+      content_hash if content_hash is not None else sha256(data),
+      recursive=False,
+      store_dir=self.store_dir,
     )
     if self.is_valid_path(path):
       return path

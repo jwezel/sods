@@ -12,7 +12,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from sods.core.errors import SodsError
-from sods.core.hashing import Hash
+from sods.core.hashing import Hash, HashAlgorithm
 from sods.pkgs.buildsystems import (
   BuildSystem,
   cargo_build_system,
@@ -244,8 +244,9 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
   hash_text = _text(raw.get('sha256'))
   if not hash_text:
     raise NixConversionError(f'{name}: missing source hash')
+  algorithm = _text(raw.get('outputHashAlgo')) or None
   try:
-    digest = Hash.parse(hash_text)
+    digest = Hash.parse(hash_text, algorithm=algorithm)
   except (SodsError, ValueError) as error:
     raise NixConversionError(f'{name}: invalid source hash: {hash_text!r}') from error
   mode = _text(raw.get('outputHashMode')) or 'flat'
@@ -401,6 +402,9 @@ def render_package(
     else:
       lines.append(f'from sods_packages.imported.{dependency} import {dependency}')
       input_variables.append(dependency)
+  rendered_hash = source.sha256.base32()
+  if source.sha256.algorithm is not HashAlgorithm.SHA256:
+    rendered_hash = source.sha256.sri()
   lines += [
     '',
     f'{variable} = package(',
@@ -408,7 +412,7 @@ def render_package(
     f'  version={value.version!r},',
     '  source=origin(',
     f'    name={source.name!r},',
-    f'    sha256={source.sha256.base32()!r},',
+    f'    sha256={rendered_hash!r},',
     f'    url={source.url!r},',
   ]
   if source.urls:

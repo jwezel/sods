@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import lzma
 import shutil
 import subprocess
@@ -12,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from sods.core.hashing import sha256
+from sods.core.hashing import Hash, HashAlgorithm, sha256
 from sods.lang.plan import ensure_origin
 from sods.pkgs.errors import OriginError
 from sods.pkgs.origin import origin
@@ -39,6 +40,24 @@ def test_origin_hash_mismatch_is_an_origin_error(
   )
   with pytest.raises(OriginError, match='hash mismatch'):
     ensure_origin(store, value)
+
+
+def test_origin_supports_sha512_flat_hashes(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  payload = b'sha512 payload\n'
+  source = tmp_path / 'payload'
+  source.write_bytes(payload)
+  digest = Hash(HashAlgorithm.SHA512, hashlib.sha512(payload).digest())
+  value = origin(
+    'sha512-demo-1.0',
+    digest,
+    method='local',
+    path=source,
+  )
+  path = ensure_origin(store, value)
+  assert path == value.store_path(store.store_dir)
+  assert store.is_valid_path(path)
 
 
 def test_missing_local_source_is_an_origin_error(

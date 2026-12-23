@@ -64,10 +64,18 @@ def test_algorithm_is_normalized_from_a_string() -> None:
   assert write_canonical(hashed).startswith(b'(hash "sha256" ')
 
 
-@pytest.mark.parametrize('text', ['md5:00', 'sha512:' + '0' * 128])
+@pytest.mark.parametrize('text', ['md5:00'])
 def test_parse_rejects_unknown_algorithms(text: str) -> None:
   with pytest.raises(SodsError):
     Hash.parse(text)
+
+
+def test_parse_accepts_sha512_with_an_algorithm_hint() -> None:
+  expected = Hash(HashAlgorithm.SHA512, bytes(range(64)))
+  sri = expected.sri()
+  assert Hash.parse(sri) == expected
+  assert Hash.parse(sri.split('-', 1)[1], algorithm='sha512') == expected
+  assert Hash.parse(expected.hexdigest, algorithm='sha512') == expected
 
 
 def test_compress_folds_to_twenty_bytes() -> None:

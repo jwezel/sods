@@ -16,9 +16,13 @@ class HashAlgorithm(StrEnum):
   '''Hash algorithms supported by the store.'''
 
   SHA256 = 'sha256'
+  SHA512 = 'sha512'
 
 
-_DIGEST_LENGTHS: dict[HashAlgorithm, int] = {HashAlgorithm.SHA256: 32}
+_DIGEST_LENGTHS: dict[HashAlgorithm, int] = {
+  HashAlgorithm.SHA256: 32,
+  HashAlgorithm.SHA512: 64,
+}
 
 
 def _coerce_algorithm(algorithm: HashAlgorithm | str) -> HashAlgorithm:
@@ -105,28 +109,41 @@ class Hash:
     return cls.from_base64(encoded, algorithm)
 
   @classmethod
-  def parse(cls, text: str) -> Hash:
+  def parse(
+    cls, text: str, algorithm: HashAlgorithm | str | None = None
+  ) -> Hash:
     '''Parse hex, base64, base32, or SRI, with or without an algorithm prefix.'''
-    known_algorithms = {algorithm.value for algorithm in HashAlgorithm}
+    known_algorithms = {item.value for item in HashAlgorithm}
     if '-' in text and text.split('-', 1)[0] in known_algorithms:
       return cls.from_sri(text)
-    algorithm = HashAlgorithm.SHA256
+    selected = (
+      _coerce_algorithm(algorithm) if algorithm is not None else HashAlgorithm.SHA256
+    )
     if ':' in text:
       algorithm_name, _, text = text.partition(':')
-      algorithm = _coerce_algorithm(algorithm_name)
-    if len(text) == 64 and all(
+      selected = _coerce_algorithm(algorithm_name)
+    hex_length = _DIGEST_LENGTHS[selected] * 2
+    if len(text) == hex_length and all(
       character in '0123456789abcdef' for character in text.lower()
     ):
-      return cls.from_hex(text, algorithm)
+      return cls.from_hex(text, selected)
     try:
-      return cls.from_base32(text, algorithm)
+      return cls.from_base32(text, selected)
     except Base32Error:
-      return cls.from_base64(text, algorithm)
+      return cls.from_base64(text, selected)
+
+
+def hash_data(
+  data: bytes, algorithm: HashAlgorithm | str = HashAlgorithm.SHA256
+) -> Hash:
+  '''Hash bytes with ``algorithm``.'''
+  normalized = _coerce_algorithm(algorithm)
+  return Hash(normalized, hashlib.new(normalized.value, data).digest())
 
 
 def sha256(data: bytes) -> Hash:
   '''Hash bytes with SHA-256.'''
-  return Hash(HashAlgorithm.SHA256, hashlib.sha256(data).digest())
+  return hash_data(data, HashAlgorithm.SHA256)
 
 
 def compress(hash_: Hash, size: int = 20) -> bytes:

@@ -12,6 +12,18 @@ UNPACK_SCRIPT = Text('''if [ "${SODS_SOURCE_KIND:-tarball}" = directory ]; then
 else
   case "$src" in
     *.tar.lz) lzip -dc "$src" | tar xf - --strip-components=1 ;;
+    *.zip)
+      archive=$(mktemp -d)
+      unzip -q "$src" -d "$archive"
+      set -- "$archive"/*
+      if [ "$#" -eq 1 ] && [ -d "$1" ]; then
+        cp -a "$1/." .
+      else
+        cp -a "$archive/." .
+      fi
+      chmod -R u+w .
+      rm -rf "$archive"
+      ;;
     *) tar xf "$src" --strip-components=1 ;;
   esac
 fi''')

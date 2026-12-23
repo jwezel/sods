@@ -169,6 +169,24 @@ def test_package_from_nix_accepts_nix_hash_renderings() -> None:
     assert value.source.sha256 == expected
 
 
+def test_package_from_nix_accepts_sha512_hashes() -> None:
+  digest = Hash.from_hex('b' * 128, 'sha512')
+  original = payload()
+  original['source'] = {
+    'name': 'hello-2.12.3.tar.gz',
+    'url': 'https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz',
+    'urls': [],
+    'sha256': digest.sri().split('-', 1)[1],
+    'outputHashAlgo': 'sha512',
+    'outputHashMode': 'flat',
+    'rev': '',
+  }
+  value = package_from_nix(original)
+  assert value.source is not None
+  assert value.source.sha256 == digest
+  assert f"sha256={digest.sri()!r}" in render_package(value)
+
+
 def test_package_from_nix_supports_git_sources() -> None:
   original = payload(
     attr='git-demo',

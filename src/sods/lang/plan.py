@@ -20,7 +20,7 @@ import zipfile
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
-from sods.core.hashing import Hash, sha256
+from sods.core.hashing import Hash, hash_data, sha256
 from sods.core.storepath import StorePath
 from sods.core.text import Text
 from sods.core.values import Map
@@ -210,11 +210,12 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
       raise OriginError(f'{origin.name}: unsupported method {origin.method}')
 
     try:
-      actual = (
-        sha256(dump_path(source))
+      payload = (
+        dump_path(source)
         if origin.recursive
-        else sha256(Path(source).read_bytes())
+        else Path(source).read_bytes()
       )
+      actual = hash_data(payload, origin.sha256.algorithm)
     except (OSError, ValueError) as error:
       raise OriginError(f'{origin.name}: cannot read source: {error}') from error
     if actual != origin.sha256:
@@ -228,6 +229,7 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
         Path(source),
         recursive=origin.recursive,
         references=frozenset() if origin.recursive else None,
+        content_hash=actual,
       )
     except (StoreError, OSError, ValueError) as error:
       raise OriginError(f'{origin.name}: cannot add source: {error}') from error

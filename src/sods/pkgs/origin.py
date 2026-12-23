@@ -87,8 +87,8 @@ def origin(
   executable: bool = False,
   submodules: bool = False,
 ) -> Origin:
-  '''Build an origin from a base32 hash or a ``Hash`` value.'''
-  hashed = Hash.from_base32(sha256) if isinstance(sha256, str) else sha256
+  '''Build an origin from a hash rendering or a ``Hash`` value.'''
+  hashed = Hash.parse(sha256) if isinstance(sha256, str) else sha256
   return Origin(
     name=name,
     sha256=hashed,
