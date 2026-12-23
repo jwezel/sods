@@ -478,6 +478,7 @@ def test_evaluate_nix_package_invokes_nix_with_a_quoted_attr_path(
   assert 'hello' in calls[0][-1]
   assert 'allowUnfree = true' in calls[0][-1]
   assert 'allowBroken = true' in calls[0][-1]
+  assert 'allowInsecurePredicate = _: true' in calls[0][-1]
   assert 'problems.matchers = lib.mkForce [ ]' in calls[0][-1]
   assert 'attrByPath attrPath null pkgs' in calls[0][-1]
   assert 'extract { pkgs = pkgs; pkg = pkg; }' in calls[0][-1]

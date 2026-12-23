@@ -450,6 +450,7 @@ def evaluate_nix_package(
     f'"github:NixOS/nixpkgs/{nixpkgs_rev}") '
     '{ config = { lib, ... }: { '
     'allowUnfree = true; allowBroken = true; '
+    'allowInsecurePredicate = _: true; '
     'problems.matchers = lib.mkForce [ ]; }; }; '
     f'extract = import {json.dumps(str(expression_path))}; '
     f'attrPath = pkgs.lib.splitString "." {json.dumps(attr)}; '
