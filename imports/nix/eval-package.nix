@@ -65,7 +65,7 @@ let
       formatValue = effective.format or "";
       buildSystem =
         if hasInput "cmake" then "cmake"
-        else if (effective ? cargoDeps) || hasInput "cargo" || hasInput "rustc" then "cargo"
+        else if (effective ? cargoDeps) then "cargo"
         else if hasInput "meson" || hasInput "ninja" then "meson"
         else if hasInput "python3" && (
           hasInput "setuptools"

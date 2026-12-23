@@ -32,6 +32,7 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'src = effective.src or null;' in expression
   assert 'submodules = src.fetchSubmodules or false;' in expression
   assert 'if hasInput "cmake" then "cmake"' in expression
+  assert 'else if (effective ? cargoDeps) then "cargo"' in expression
   assert 'else if hasInput "meson" || hasInput "ninja" then "meson"' in expression
   assert 'hasInput "python3"' in expression
   assert 'hasInput "setuptools"' in expression
