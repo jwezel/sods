@@ -156,6 +156,29 @@ def test_evaluation_failure_is_queued(
   assert queue['metadata'] is None
 
 
+def test_unavailable_platform_package_is_queued_outside_triage(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  darwin = _payload('darwin')
+  darwin['availableOnHost'] = False
+  darwin['platforms'] = ['aarch64-darwin']
+  tool, targets, metadata = _setup(tmp_path, ['darwin'], {'darwin': darwin})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert (
+    'queued darwin -> imports/queue/nix/darwin.json: darwin: not available on the '
+    'import host platform (Nixpkgs platforms: aarch64-darwin)' in output
+  )
+  queue = json.loads(
+    (repo / 'imports/queue/nix/darwin.json').read_text(encoding='utf-8')
+  )
+  assert queue['status'] == 'unsupported-platform'
+  assert queue['metadata'] == darwin
+  assert not (repo / 'src/sods_packages/imported/nix_darwin.py').exists()
+
+
 def test_core_name_collision_is_queued(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

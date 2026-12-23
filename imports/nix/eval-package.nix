@@ -77,6 +77,13 @@ let
         if builtins.isList homepageValue then builtins.concatStringsSep " " homepageValue
         else homepageValue;
       formatValue = effective.format or "";
+      # Nixpkgs refuses to evaluate packages that are unavailable on the
+      # requested host platform, marked insecure, or unfree.  The importer
+      # evaluates with relaxed policy (``handleEvalIssue``,
+      # ``allowUnsupportedSystem``) so it can read the metadata and skip
+      # packages that cannot build on the import host at all.
+      platforms = builtins.filter builtins.isString (meta.platforms or [ ]);
+      availableOnHost = pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform package;
       buildSystem =
         if hasInput "cmake" then "cmake"
         else if (effective ? cargoDeps) then "cargo"
@@ -102,6 +109,8 @@ let
       homepage = homepage;
       license = license;
       buildSystem = buildSystem;
+      platforms = platforms;
+      availableOnHost = availableOnHost;
       doCheck = effective.doCheck or true;
       outputs = package.outputs or [ "out" ];
       source =

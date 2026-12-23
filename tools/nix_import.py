@@ -17,6 +17,7 @@ from sods.importers.nix import (
   BuiltinDependency,
   NixConversionError,
   NixImportError,
+  NixUnavailableError,
   evaluate_nix_package,
   nix_module_name,
   package_from_nix,
@@ -220,12 +221,14 @@ def _write_queue(
   revision: str,
   error: str,
   metadata: dict[str, Any] | None,
+  *,
+  status: str = 'needs-triage',
 ) -> Path:
   path = _queue_path(output_repo, attr)
   payload = {
     'attr': attr,
     'nixpkgs_rev': revision,
-    'status': 'needs-triage',
+    'status': status,
     'error': error,
     'metadata': metadata,
   }
@@ -538,6 +541,20 @@ def run_import(
       if queue_file.is_file():
         queue_file.unlink()
       results.append(ImportResult(attr=attr, package=value.name, module=module))
+    except NixUnavailableError as error:
+      # The package cannot build on the import host (for example a
+      # Darwin-only Nixpkgs package).  Record the outcome so the attr is not
+      # retried, but keep it out of the triage queue.
+      message = str(error)
+      queue_file = _write_queue(
+        output_root,
+        attr,
+        revision,
+        message,
+        metadata,
+        status='unsupported-platform',
+      )
+      results.append(ImportResult(attr=attr, queue_file=queue_file, error=message))
     except (OSError, ValueError, SodsError) as error:
       message = str(error)
       queue_file = _write_queue(output_root, attr, revision, message, metadata)

@@ -10,6 +10,7 @@ from sods.importers.nix import (
   BuiltinDependency,
   NixConversionError,
   NixImportError,
+  NixUnavailableError,
   evaluate_nix_package,
   list_nixpkgs_packages,
   package_from_nix,
@@ -51,6 +52,14 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'fetchable = value:' in expression
   assert '((src ? url) || (src.urls or [ ]) != [ ])' in expression
   assert '((src.outputHash or "") != "")' in expression
+  assert 'platforms = builtins.filter builtins.isString (meta.platforms or [ ]);' in (
+    expression
+  )
+  assert (
+    'availableOnHost = pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform package;'
+    in expression
+  )
+  assert 'availableOnHost = availableOnHost;' in expression
 
 
 def payload(**overrides: object) -> dict[str, object]:
@@ -457,6 +466,14 @@ def test_package_from_nix_rejects_unsupported_metadata(
     package_from_nix(payload(**overrides))
 
 
+def test_package_from_nix_reports_host_platform_unavailability() -> None:
+  with pytest.raises(
+    NixUnavailableError, match='not available on the import host'
+  ) as ctx:
+    package_from_nix(payload(availableOnHost=False, platforms=['aarch64-darwin']))
+  assert 'Nixpkgs platforms: aarch64-darwin' in str(ctx.value)
+
+
 def test_evaluate_nix_package_invokes_nix_with_a_quoted_attr_path(
   tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -479,6 +496,8 @@ def test_evaluate_nix_package_invokes_nix_with_a_quoted_attr_path(
   assert 'allowUnfree = true' in calls[0][-1]
   assert 'allowBroken = true' in calls[0][-1]
   assert 'allowInsecurePredicate = _: true' in calls[0][-1]
+  assert 'allowUnsupportedSystem = true' in calls[0][-1]
+  assert 'handleEvalIssue = reason: msg: true' in calls[0][-1]
   assert 'problems.matchers = lib.mkForce [ ]' in calls[0][-1]
   assert 'attrByPath attrPath null pkgs' in calls[0][-1]
   assert 'extract { pkgs = pkgs; pkg = pkg; }' in calls[0][-1]

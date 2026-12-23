@@ -35,6 +35,10 @@ class NixConversionError(PackageError):
   '''Nix metadata cannot be converted into a SODS package.'''
 
 
+class NixUnavailableError(NixConversionError):
+  '''The Nix package is not available on the import host platform.'''
+
+
 _BUILD_SYSTEMS: dict[str, tuple[str, BuildSystem]] = {
   'gnu': ('gnu_build_system', gnu_build_system),
   'cmake': ('cmake_build_system', cmake_build_system),
@@ -298,6 +302,17 @@ def package_from_nix(
   if not package_name:
     raise NixConversionError('missing package name')
   version = _package_version(payload, package_name)
+  if payload.get('availableOnHost') is False:
+    supported = payload.get('platforms')
+    platforms = (
+      ', '.join(item for item in supported if isinstance(item, str))
+      if isinstance(supported, list)
+      else ''
+    )
+    suffix = f' (Nixpkgs platforms: {platforms})' if platforms else ''
+    raise NixUnavailableError(
+      f'{package_name}: not available on the import host platform{suffix}'
+    )
   raw_outputs = payload.get('outputs')
   outputs: tuple[str, ...] = ('out',)
   if isinstance(raw_outputs, list):
@@ -451,6 +466,8 @@ def evaluate_nix_package(
     '{ config = { lib, ... }: { '
     'allowUnfree = true; allowBroken = true; '
     'allowInsecurePredicate = _: true; '
+    'allowUnfree = true; allowBroken = true; allowUnsupportedSystem = true; '
+    'handleEvalIssue = reason: msg: true; '
     'problems.matchers = lib.mkForce [ ]; }; }; '
     f'extract = import {json.dumps(str(expression_path))}; '
     f'attrPath = pkgs.lib.splitString "." {json.dumps(attr)}; '
