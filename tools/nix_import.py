@@ -160,6 +160,17 @@ def _render_registry(manifest: dict[str, dict[str, Any]]) -> str:
   return '\n'.join(lines)
 
 
+def _add_alias(
+  manifest: dict[str, dict[str, Any]], existing_name: str, attr: str
+) -> None:
+  entry = manifest[existing_name]
+  aliases = list(entry.get('aliases', ()))
+  if attr not in aliases:
+    aliases.append(attr)
+    aliases.sort()
+    entry['aliases'] = aliases
+
+
 def _load_metadata(
   attr: str,
   revision: str,
@@ -400,19 +411,55 @@ def run_import(
           None,
         )
         if existing_name is not None:
-          entry = manifest[existing_name]
-          aliases = list(entry.get('aliases', ()))
-          if attr not in aliases:
-            aliases.append(attr)
-            aliases.sort()
-            entry['aliases'] = aliases
+          _add_alias(manifest, existing_name, attr)
           queue_file = _queue_path(output_root, attr)
           if queue_file.is_file():
             queue_file.unlink()
           results.append(
-            ImportResult(attr=attr, package=existing_name, module=entry['module'])
+            ImportResult(
+              attr=attr,
+              package=existing_name,
+              module=manifest[existing_name]['module'],
+            )
           )
           continue
+      alias_entry = next(
+        (
+          name
+          for name, entry in manifest.items()
+          if attr in entry.get('aliases', ())
+        ),
+        None,
+      )
+      if alias_entry is not None:
+        queue_file = _queue_path(output_root, attr)
+        if queue_file.is_file():
+          queue_file.unlink()
+        results.append(
+          ImportResult(
+            attr=attr, package=alias_entry, module=manifest[alias_entry]['module']
+          )
+        )
+        continue
+      value = package_from_nix(metadata)
+      previous = manifest.get(value.name)
+      if (
+        previous is not None
+        and previous['attr'] != attr
+        and attr != value.name
+        and metadata.get('attr') == value.name
+      ):
+        # Nixpkgs exposes the same derivation under legacy alias attributes.
+        # The metadata payload carries the canonical package name (pname), so
+        # reuse that package instead of planning a duplicate dependency graph.
+        _add_alias(manifest, value.name, attr)
+        queue_file = _queue_path(output_root, attr)
+        if queue_file.is_file():
+          queue_file.unlink()
+        results.append(
+          ImportResult(attr=attr, package=value.name, module=previous['module'])
+        )
+        continue
       if (
         isinstance(metadata.get('dependencyGraph'), dict)
         and metadata.get('buildSystem') not in HOST_TOOLCHAIN_BUILD_SYSTEMS

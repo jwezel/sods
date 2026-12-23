@@ -584,6 +584,48 @@ def test_renamed_alias_reuses_the_existing_package(
   assert manifest['demo']['aliases'] == ['_86Box']
 
 
+def test_package_alias_reuses_existing_package_before_graph_planning(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+  repo = tmp_path / 'repo'
+  manifest_path = repo / 'imports' / 'nix' / 'imported.json'
+  manifest_path.parent.mkdir(parents=True)
+  manifest_path.write_text(
+    json.dumps(
+      {
+        'demo': {
+          'attr': 'SDL',
+          'module': 'nix_demo',
+          'variable': 'nix_demo',
+          'nixpkgs_rev': REV,
+        }
+      }
+    ),
+    encoding='utf-8',
+  )
+  module_path = repo / 'src' / 'sods_packages' / 'imported' / 'nix_demo.py'
+  module_path.parent.mkdir(parents=True)
+  module_path.write_text('# hand-written\n', encoding='utf-8')
+  queue_path = repo / 'imports' / 'queue' / 'nix' / 'Demo_compat.json'
+  queue_path.parent.mkdir(parents=True)
+  queue_path.write_text('{}\n', encoding='utf-8')
+  metadata = _graph_metadata()
+  tool, targets, metadata_dir = _setup(
+    tmp_path, ['Demo_compat'], {'Demo_compat': metadata}
+  )
+  monkeypatch.setattr(tool, 'MAX_DEPENDENCY_PACKAGES', 1)  # type: ignore[attr-defined]
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  output = capsys.readouterr().out
+  assert 'imported Demo_compat -> src/sods_packages/imported/nix_demo.py' in output
+  assert 'summary: 1 imported, 0 queued' in output
+  assert not queue_path.exists()
+  assert module_path.read_text(encoding='utf-8') == '# hand-written\n'
+  manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  assert set(manifest) == {'demo'}
+  assert manifest['demo']['attr'] == 'SDL'
+  assert manifest['demo']['aliases'] == ['Demo_compat']
+
+
 def test_dependency_graph_limit_is_queued(
   tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
