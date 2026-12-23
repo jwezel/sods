@@ -110,9 +110,7 @@ def test_package_from_nix_preserves_multiple_outputs() -> None:
 def test_package_from_nix_skips_check_when_nix_disables_it() -> None:
   value = package_from_nix(payload(doCheck=False))
   assert value.phases == value.build_system.phases.skip('check')
-  assert (
-    "  phases=gnu_build_system.phases.skip('check')," in render_package(value)
-  )
+  assert "  phases=gnu_build_system.phases.skip('check')," in render_package(value)
 
 
 def test_package_from_nix_runs_check_by_default() -> None:
@@ -511,8 +509,9 @@ def test_evaluate_nix_package_invokes_nix_with_a_quoted_attr_path(
   assert calls and calls[0][:3] == ['nix', 'eval', '--json']
   assert REV in calls[0][-1]
   assert 'hello' in calls[0][-1]
-  assert 'allowUnfree = true' in calls[0][-1]
-  assert 'allowBroken = true' in calls[0][-1]
+  assert calls[0][-1].count('allowUnfree = true') == 1
+  assert calls[0][-1].count('allowBroken = true') == 1
+  assert calls[0][-1].count('allowUnsupportedSystem = true') == 1
   assert 'allowInsecurePredicate = _: true' in calls[0][-1]
   assert 'allowUnsupportedSystem = true' in calls[0][-1]
   assert 'handleEvalIssue = reason: msg: true' in calls[0][-1]
