@@ -10,6 +10,7 @@ from sods.pkgs.buildsystems import (
   copy_build_system,
   gnu_build_system,
   haskell_build_system,
+  meson_build_system,
   pyproject_build_system,
   trivial_build_system,
 )
@@ -207,6 +208,7 @@ __all__ = [
   'lzip',
   'm4',
   'make',
+  'meson_build_system',
   'hello',
   'origin',
   'package',

@@ -105,7 +105,7 @@ def test_run_all_processes_batches_and_resumes(tmp_path: Path) -> None:
   repo.mkdir()
   metadata = _metadata_dir(
     tmp_path,
-    {'demo': _payload('demo'), 'bad': _payload('bad', build_system='meson')},
+    {'demo': _payload('demo'), 'bad': _payload('bad', build_system='waf')},
   )
   output = io.StringIO()
   assert (

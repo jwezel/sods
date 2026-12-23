@@ -17,6 +17,7 @@ from sods.pkgs.buildsystems import (
   cargo_build_system,
   cmake_build_system,
   gnu_build_system,
+  meson_build_system,
   pyproject_build_system,
 )
 from sods.pkgs.errors import PackageError
@@ -36,6 +37,7 @@ _BUILD_SYSTEMS: dict[str, tuple[str, BuildSystem]] = {
   'gnu': ('gnu_build_system', gnu_build_system),
   'cmake': ('cmake_build_system', cmake_build_system),
   'cargo': ('cargo_build_system', cargo_build_system),
+  'meson': ('meson_build_system', meson_build_system),
   'pyproject': ('pyproject_build_system', pyproject_build_system),
 }
 

@@ -281,6 +281,46 @@ cmake_build_system = BuildSystem(
   ),
 )
 
+# Let pkg-config and the dynamic loader find libraries supplied by SODS
+# inputs.  Meson discovers dependencies through pkg-config rather than the
+# compiler's default search paths.
+MESON_ENVIRONMENT_SCRIPT = Text('''for entry in ${SODS_INPUTS:-}; do
+  prefix=${entry#*=}
+  for directory in lib/pkgconfig lib/x86_64-linux-gnu/pkgconfig share/pkgconfig; do
+    if [ -d "$prefix/$directory" ]; then
+      PKG_CONFIG_PATH=${PKG_CONFIG_PATH:+$PKG_CONFIG_PATH:}$prefix/$directory
+    fi
+  done
+  for directory in lib lib64; do
+    if [ -d "$prefix/$directory" ]; then
+      LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$prefix/$directory
+    fi
+  done
+done
+export PKG_CONFIG_PATH
+export LD_LIBRARY_PATH''')
+
+MESON_CONFIGURE_SCRIPT = Text('''set --
+while IFS= read -r flag; do
+  if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+done <<EOF
+$SODS_CONFIGURE_FLAGS
+EOF
+meson setup build --prefix="$out" --buildtype=release --libdir=lib "$@"''')
+
+meson_build_system = BuildSystem(
+  'meson-build-system',
+  Phases.of(
+    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+    Phase(
+      'configure',
+      (Shell(MESON_ENVIRONMENT_SCRIPT), Shell(MESON_CONFIGURE_SCRIPT)),
+    ),
+    Phase('build', (Shell(Text('meson compile -C build')),)),
+    Phase('install', (Shell(Text('meson install -C build')),)),
+  ),
+)
+
 cargo_build_system = BuildSystem(
   'cargo-build-system',
   Phases.of(
@@ -323,6 +363,7 @@ __all__ = [
   'copy_build_system',
   'gnu_build_system',
   'haskell_build_system',
+  'meson_build_system',
   'pyproject_build_system',
   'trivial_build_system',
 ]

@@ -5,7 +5,10 @@ from __future__ import annotations
 from sods.pkgs.buildsystems import (
   BOOTSTRAP_SCRIPT,
   COMPRESS_DOCUMENTATION_SCRIPT,
+  MESON_CONFIGURE_SCRIPT,
+  MESON_ENVIRONMENT_SCRIPT,
   gnu_build_system,
+  meson_build_system,
 )
 from sods.pkgs.packages.sqlite import sqlite
 from sods.pkgs.packages.zlib import zlib
@@ -38,6 +41,19 @@ def test_documentation_phase_compresses_man_and_info() -> None:
   assert 'gzip --best --no-name' in script
   assert 'share/man' in script
   assert 'share/info/dir' in script
+
+
+def test_meson_phases_configure_compile_and_install() -> None:
+  names = meson_build_system.phases.names()
+  assert names == ('unpack', 'configure', 'build', 'install')
+  assert 'meson setup build --prefix="$out"' in MESON_CONFIGURE_SCRIPT.value
+  assert 'PKG_CONFIG_PATH' in MESON_ENVIRONMENT_SCRIPT.value
+  steps = meson_build_system.phases.get('configure').steps
+  assert isinstance(steps[0], Shell)
+  assert steps[0].script is MESON_ENVIRONMENT_SCRIPT
+  build = meson_build_system.phases.get('build').steps[0]
+  assert isinstance(build, Shell)
+  assert 'meson compile -C build' in build.script.value
 
 
 def test_zlib_and_sqlite_split_their_static_libraries() -> None:

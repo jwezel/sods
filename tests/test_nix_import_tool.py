@@ -120,12 +120,12 @@ def test_conversion_failure_is_queued_with_metadata(
 ) -> None:
   repo = tmp_path / 'repo'
   repo.mkdir()
-  bad = _payload('bad', build_system='meson')
+  bad = _payload('bad', build_system='waf')
   tool, targets, metadata = _setup(tmp_path, ['bad'], {'bad': bad})
   assert _run(tool, tmp_path, targets, metadata, repo) == 0
   output = capsys.readouterr().out
   assert (
-    'queued bad -> imports/queue/nix/bad.json: bad: unsupported build system: meson'
+    'queued bad -> imports/queue/nix/bad.json: bad: unsupported build system: waf'
     in output
   )
   queue_file = repo / 'imports/queue/nix/bad.json'
@@ -133,7 +133,7 @@ def test_conversion_failure_is_queued_with_metadata(
   assert queue['attr'] == 'bad'
   assert queue['nixpkgs_rev'] == REV
   assert queue['status'] == 'needs-triage'
-  assert queue['error'] == 'bad: unsupported build system: meson'
+  assert queue['error'] == 'bad: unsupported build system: waf'
   assert queue['metadata'] == bad
   assert not (repo / 'src/sods_packages/imported/nix_bad.py').exists()
 
@@ -352,14 +352,14 @@ def test_dependency_failure_queues_root_without_writing_modules(
   assert isinstance(graph, dict)
   dependency = graph['depdemo.drv']
   assert isinstance(dependency, dict)
-  dependency['buildSystem'] = 'meson'
+  dependency['buildSystem'] = 'waf'
   tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
   assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
   assert 'queued demo -> imports/queue/nix/demo.json' in capsys.readouterr().out
   assert not (repo / 'src/sods_packages/imported/nix_demo.py').exists()
   assert not (repo / 'src/sods_packages/imported/nix_depdemo.py').exists()
   queue = json.loads((repo / 'imports/queue/nix/demo.json').read_text(encoding='utf-8'))
-  assert 'unsupported build system: meson' in queue['error']
+  assert 'unsupported build system: waf' in queue['error']
 
 
 def test_dependency_cycle_is_queued(

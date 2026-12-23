@@ -31,6 +31,7 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'src = effective.src or null;' in expression
   assert 'submodules = src.fetchSubmodules or false;' in expression
   assert 'if hasInput "cmake" then "cmake"' in expression
+  assert 'else if hasInput "meson" || hasInput "ninja" then "meson"' in expression
   assert 'dependencyGraph = builtins.listToAttrs' in expression
   assert 'builtins.genericClosure' in expression
 
@@ -238,6 +239,7 @@ def test_package_from_nix_expands_gnu_mirror_urls() -> None:
     ('gnu', 'gnu_build_system'),
     ('cmake', 'cmake_build_system'),
     ('cargo', 'cargo_build_system'),
+    ('meson', 'meson_build_system'),
     ('pyproject', 'pyproject_build_system'),
   ],
 )
@@ -256,7 +258,7 @@ def test_render_package_imports_the_detected_build_system(
 @pytest.mark.parametrize(
   ('overrides', 'message'),
   [
-    ({'buildSystem': 'meson'}, 'unsupported build system: meson'),
+    ({'buildSystem': 'waf'}, 'unsupported build system: waf'),
     ({'buildSystem': ''}, 'unsupported build system: missing'),
     ({'source': None}, 'missing source metadata'),
     (
