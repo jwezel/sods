@@ -114,6 +114,30 @@ def test_render_package_imports_builtin_dependencies_from_sods_pkgs() -> None:
   assert '  inputs=(\n    bash,\n  ),' in text
 
 
+def test_package_from_nix_accepts_nix_hash_renderings() -> None:
+  expected = Hash.from_hex(SHA_HEX)
+  sri = expected.sri()
+  renderings = [
+    sri.rstrip('='),
+    sri.split('-', 1)[1],
+  ]
+  for hash_text in renderings:
+    value = package_from_nix(
+      payload(
+        source={
+          'name': 'hello-2.12.3.tar.gz',
+          'url': 'https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz',
+          'urls': [],
+          'sha256': hash_text,
+          'outputHashMode': 'flat',
+          'rev': '',
+        }
+      )
+    )
+    assert value.source is not None
+    assert value.source.sha256 == expected
+
+
 def test_package_from_nix_supports_git_sources() -> None:
   original = payload(
     attr='git-demo',

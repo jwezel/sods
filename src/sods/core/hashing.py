@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from sods.core import base32
-from sods.core.errors import SodsError
+from sods.core.errors import Base32Error, SodsError
 
 
 class HashAlgorithm(StrEnum):
@@ -84,20 +84,29 @@ class Hash:
     return cls(normalized, base32.decode_exact(text, length))
 
   @classmethod
+  def from_base64(
+    cls, text: str, algorithm: HashAlgorithm = HashAlgorithm.SHA256
+  ) -> Hash:
+    '''Parse standard base64, padded or unpadded, as Nix accepts hashes.'''
+    padded = text + '=' * (-len(text) % 4)
+    try:
+      digest = base64.b64decode(padded, validate=True)
+    except (ValueError, binascii.Error) as error:
+      raise SodsError(f'invalid base64 in hash: {text!r}') from error
+    return cls(_coerce_algorithm(algorithm), digest)
+
+  @classmethod
   def from_sri(cls, text: str) -> Hash:
+    '''Parse an SRI hash; Nix emits the base64 digest without padding.'''
     algorithm_name, separator, encoded = text.partition('-')
     if not separator:
       raise SodsError(f'not an SRI hash: {text!r}')
     algorithm = _coerce_algorithm(algorithm_name)
-    try:
-      digest = base64.b64decode(encoded, validate=True)
-    except (ValueError, binascii.Error) as error:
-      raise SodsError(f'invalid base64 in SRI hash: {text!r}') from error
-    return cls(algorithm, digest)
+    return cls.from_base64(encoded, algorithm)
 
   @classmethod
   def parse(cls, text: str) -> Hash:
-    '''Parse hex, base32, or SRI, with or without an algorithm prefix.'''
+    '''Parse hex, base64, base32, or SRI, with or without an algorithm prefix.'''
     known_algorithms = {algorithm.value for algorithm in HashAlgorithm}
     if '-' in text and text.split('-', 1)[0] in known_algorithms:
       return cls.from_sri(text)
@@ -109,7 +118,10 @@ class Hash:
       character in '0123456789abcdef' for character in text.lower()
     ):
       return cls.from_hex(text, algorithm)
-    return cls.from_base32(text, algorithm)
+    try:
+      return cls.from_base32(text, algorithm)
+    except Base32Error:
+      return cls.from_base64(text, algorithm)
 
 
 def sha256(data: bytes) -> Hash:

@@ -38,6 +38,13 @@ def test_parse_accepts_all_three_renderings() -> None:
   assert Hash.parse(hashed.base32()) == hashed
 
 
+def test_parse_accepts_unpadded_sri_and_plain_base64() -> None:
+  hashed = sha256(b'')
+  assert Hash.parse(EMPTY_SHA256_SRI.rstrip('=')) == hashed
+  assert Hash.from_sri(EMPTY_SHA256_SRI.rstrip('=')) == hashed
+  assert Hash.parse('47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=') == hashed
+
+
 def test_sri_rejects_malformed_input() -> None:
   with pytest.raises(SodsError):
     Hash.from_sri('not-a-hash')
