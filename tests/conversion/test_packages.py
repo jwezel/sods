@@ -203,6 +203,14 @@ def test_readline_matches_the_guix_arguments() -> None:
 def test_bc_matches_the_guix_arguments() -> None:
   assert [package.name for package in bc.native_inputs] == ['ed']
   assert [flag.value for flag in bc.configure_flags] == ['--without-readline']
+  assert bc.effective_phases.get('check').steps == ()
+  build = bc.effective_phases.get('build').steps[0]
+  assert isinstance(build, Shell)
+  assert 'make -C bc' in build.script.value
+
+
+def test_bison_skips_the_long_autotest_suite() -> None:
+  assert bison.effective_phases.get('check').steps == ()
 
 
 def test_ncurses_matches_the_guix_arguments() -> None:

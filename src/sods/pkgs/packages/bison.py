@@ -19,6 +19,9 @@ bison = package(
   ),
   impure_host_toolchain=True,
   build_system=gnu_build_system,
+  # Bison's autotest suite takes many minutes and is not needed to provide the
+  # parser generator for imported packages.
+  phases=gnu_build_system.phases.skip('check'),
   # Bison 3.8.2's gnulib assumes the older glibc interfaces; these are the
   # same compatibility defines used by the kernel bison build.
   env=Map.of(
