@@ -285,6 +285,104 @@ mkdir -p "$site" "$out/bin"
 if "$python" -c 'import pip' >/dev/null 2>&1; then
   "$python" -m pip install --no-deps --no-build-isolation --prefix="$out" .
 else
+  if [ ! -f setup.py ] && [ -f pyproject.toml ]; then
+    "$python" - <<'PY'
+import fnmatch
+import os
+import pathlib
+import tomllib
+
+root = pathlib.Path('.')
+data = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))
+project = data.get('project', {})
+if not isinstance(project, dict):
+  project = {}
+store_name = os.environ.get('SODS_PACKAGE', '')
+name = project.get('name')
+if not isinstance(name, str) or not name:
+  name = store_name.rsplit('-', 1)[0] if store_name else 'package'
+version = project.get('version')
+dynamic = project.get('dynamic', [])
+if not isinstance(dynamic, list):
+  dynamic = []
+if not isinstance(version, str) or not version or 'version' in dynamic:
+  version = None
+if version is None and store_name:
+  prefix = f'{name}-'
+  if store_name.startswith(prefix):
+    version = store_name[len(prefix):]
+  elif '-' in store_name:
+    version = store_name.rsplit('-', 1)[-1]
+if not version:
+  version = '0'
+
+tool_scm = data.get('tool', {}).get('setuptools_scm', {})
+if isinstance(tool_scm, dict):
+  write_to = tool_scm.get('write_to')
+  if isinstance(write_to, str) and write_to:
+    target = root / write_to
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(f'version = {version!r}\\n', encoding='utf-8')
+
+tool_setuptools = data.get('tool', {}).get('setuptools', {})
+if not isinstance(tool_setuptools, dict):
+  tool_setuptools = {}
+packages_config = tool_setuptools.get('packages', {})
+if not isinstance(packages_config, dict):
+  packages_config = {}
+find = packages_config.get('find', {})
+if not isinstance(find, dict):
+  find = {}
+where = find.get('where', ['.'])
+if isinstance(where, str):
+  where = [where]
+includes = find.get('include') or []
+excludes = find.get('exclude') or []
+packages = []
+for base in where:
+  if not isinstance(base, str):
+    continue
+  base_path = root / base
+  if not base_path.is_dir():
+    continue
+  for path in sorted(base_path.rglob('__init__.py')):
+    rel = path.parent.relative_to(base_path)
+    if not rel.parts:
+      continue
+    package = '.'.join(rel.parts)
+    if includes and not any(fnmatch.fnmatch(package, pattern) for pattern in includes):
+      continue
+    if any(fnmatch.fnmatch(package, pattern) for pattern in excludes):
+      continue
+    packages.append(package)
+py_modules = tool_setuptools.get('py-modules') or tool_setuptools.get('py_modules') or []
+if not isinstance(py_modules, list):
+  py_modules = []
+entry_points = {}
+scripts = project.get('scripts', {})
+if isinstance(scripts, dict) and scripts:
+  entry_points['console_scripts'] = [f'{key} = {value}' for key, value in scripts.items()]
+gui_scripts = project.get('gui-scripts', {})
+if isinstance(gui_scripts, dict) and gui_scripts:
+  entry_points['gui_scripts'] = [f'{key} = {value}' for key, value in gui_scripts.items()]
+description = project.get('description', '')
+if not isinstance(description, str):
+  description = ''
+(root / 'setup.py').write_text(
+  'from setuptools import setup\\n\\n'
+  'setup(\\n'
+  f'    name={name!r},\\n'
+  f'    version={version!r},\\n'
+  f'    packages={packages!r},\\n'
+  f'    py_modules={py_modules!r},\\n'
+  f'    entry_points={entry_points!r},\\n'
+  f'    description={description!r},\\n'
+  ')\\n',
+  encoding='utf-8',
+)
+(root / 'pyproject.toml').rename(root / 'pyproject.toml.sods-backup')
+PY
+  fi
   "$python" setup.py install --prefix="$out" --install-lib="$site" \\
     --install-scripts="$out/bin" --single-version-externally-managed \\
     --record=/dev/null

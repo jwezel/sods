@@ -435,7 +435,9 @@ def evaluate_nix_package(
   expression = (
     'let pkgs = import (builtins.getFlake '
     f'"github:NixOS/nixpkgs/{nixpkgs_rev}") '
-    '{ config = { allowUnfree = true; }; }; '
+    '{ config = { lib, ... }: { '
+    'allowUnfree = true; allowBroken = true; '
+    'problems.matchers = lib.mkForce [ ]; }; }; '
     f'extract = import {json.dumps(str(expression_path))}; '
     f'attrPath = pkgs.lib.splitString "." {json.dumps(attr)}; '
     'pkg = pkgs.lib.attrByPath attrPath null pkgs; '

@@ -53,6 +53,9 @@ def test_setuptools_phases_install_without_pip_and_build_dist() -> None:
   assert 'setup.py install' in PYTHON_BUILD_SCRIPT.value
   assert 'setup.py sdist --dist-dir="$dist"' in PYTHON_BUILD_SCRIPT.value
   assert '${dist:-}' in PYTHON_BUILD_SCRIPT.value
+  assert 'pyproject.toml' in PYTHON_BUILD_SCRIPT.value
+  assert 'setuptools_scm' in PYTHON_BUILD_SCRIPT.value
+  assert 'entry_points' in PYTHON_BUILD_SCRIPT.value
 
 
 def test_documentation_phase_compresses_man_and_info() -> None:
