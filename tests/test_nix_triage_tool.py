@@ -377,3 +377,61 @@ def test_publish_rebases_over_concurrent_worker_manifest_updates(
   assert set(published) == {'alpha', 'middle', 'middling', 'omega'}
   registry = (worker / tool.GENERATED_REGISTRY).read_text(encoding='utf-8')  # type: ignore[attr-defined]
   assert 'nix_middle' in registry and 'nix_middling' in registry
+
+
+def test_sync_aborts_rebase_left_by_crashed_publish(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  tool = _load_tool()
+  for key, value in {
+    'GIT_AUTHOR_NAME': 'Triage Test',
+    'GIT_AUTHOR_EMAIL': 'triage@example.invalid',
+    'GIT_COMMITTER_NAME': 'Triage Test',
+    'GIT_COMMITTER_EMAIL': 'triage@example.invalid',
+  }.items():
+    monkeypatch.setenv(key, value)
+  remote = tmp_path / 'remote.git'
+  remote.mkdir()
+  _git(remote, 'init', '--bare', '--initial-branch=main')
+  worker = tmp_path / 'worker'
+  triage = tmp_path / 'triage'
+  _git(tmp_path, 'clone', str(remote), str(worker))
+  _git(tmp_path, 'clone', str(remote), str(triage))
+  (worker / 'notes.txt').write_text('base\n', encoding='utf-8')
+  _git(worker, 'add', '-A')
+  _git(worker, 'commit', '-m', 'base')
+  _git(worker, 'push', 'origin', 'HEAD:main')
+  _git(triage, 'pull', 'origin', 'main')
+  (worker / 'notes.txt').write_text('upstream\n', encoding='utf-8')
+  _git(worker, 'add', '-A')
+  _git(worker, 'commit', '-m', 'upstream change')
+  _git(worker, 'push', 'origin', 'HEAD:main')
+  (triage / 'notes.txt').write_text('local\n', encoding='utf-8')
+  _git(triage, 'add', '-A')
+  _git(triage, 'commit', '-m', 'local change')
+  conflicted = subprocess.run(
+    ['git', '-C', str(triage), 'pull', '--rebase', 'origin', 'main'],
+    capture_output=True,
+    text=True,
+    check=False,
+  )
+  assert conflicted.returncode != 0
+  assert (triage / '.git' / 'rebase-merge').exists()
+
+  tool.GitPublisher(triage).sync()  # type: ignore[attr-defined]
+
+  assert not (triage / '.git' / 'rebase-merge').exists()
+  head = subprocess.run(
+    ['git', '-C', str(triage), 'rev-parse', 'HEAD'],
+    capture_output=True,
+    text=True,
+    check=True,
+  ).stdout.strip()
+  upstream = subprocess.run(
+    ['git', '-C', str(worker), 'rev-parse', 'HEAD'],
+    capture_output=True,
+    text=True,
+    check=True,
+  ).stdout.strip()
+  assert head == upstream
+  assert (triage / 'notes.txt').read_text(encoding='utf-8') == 'upstream\n'

@@ -111,7 +111,19 @@ class GitPublisher:
       check=False,
     )
 
+  def _rebase_in_progress(self) -> bool:
+    git_dir = self._git('rev-parse', '--absolute-git-dir')
+    if git_dir.returncode != 0:
+      return False
+    root = Path(git_dir.stdout.strip())
+    return any((root / name).exists() for name in ('rebase-merge', 'rebase-apply'))
+
   def sync(self) -> None:
+    # A publish that crashed during conflict resolution leaves the checkout in
+    # a rebase; a hard reset keeps that state and the next pull --rebase fails
+    # with "rebase in progress" before it merges anything.
+    if self._rebase_in_progress():
+      self._git('rebase', '--abort')
     fetched = self._git('fetch', self.remote, self.branch)
     if fetched.returncode != 0:
       raise RuntimeError(
