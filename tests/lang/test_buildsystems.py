@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from sods.pkgs.buildsystems import (
   BOOTSTRAP_SCRIPT,
+  CMAKE_CONFIGURE_SCRIPT,
+  CMAKE_ENVIRONMENT_SCRIPT,
   COMPRESS_DOCUMENTATION_SCRIPT,
   MESON_CONFIGURE_SCRIPT,
   MESON_ENVIRONMENT_SCRIPT,
+  cmake_build_system,
   gnu_build_system,
   meson_build_system,
 )
@@ -41,6 +44,22 @@ def test_documentation_phase_compresses_man_and_info() -> None:
   assert 'gzip --best --no-name' in script
   assert 'share/man' in script
   assert 'share/info/dir' in script
+
+
+def test_cmake_phases_configure_with_input_paths_and_flags() -> None:
+  names = cmake_build_system.phases.names()
+  assert names == ('unpack', 'configure', 'build', 'install')
+  assert 'CMAKE_PREFIX_PATH' in CMAKE_ENVIRONMENT_SCRIPT.value
+  assert 'PKG_CONFIG_PATH' in CMAKE_ENVIRONMENT_SCRIPT.value
+  assert 'CPATH' in CMAKE_ENVIRONMENT_SCRIPT.value
+  assert '$SODS_CONFIGURE_FLAGS' in CMAKE_CONFIGURE_SCRIPT.value
+  assert 'cmake -S . -B build' in CMAKE_CONFIGURE_SCRIPT.value
+  steps = cmake_build_system.phases.get('configure').steps
+  assert isinstance(steps[0], Shell)
+  assert steps[0].script is CMAKE_ENVIRONMENT_SCRIPT
+  build = cmake_build_system.phases.get('build').steps[0]
+  assert isinstance(build, Shell)
+  assert 'cmake --build build' in build.script.value
 
 
 def test_meson_phases_configure_compile_and_install() -> None:

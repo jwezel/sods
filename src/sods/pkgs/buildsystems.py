@@ -260,21 +260,47 @@ pyproject_build_system = BuildSystem(
   ),
 )
 
+# Let CMake, pkg-config, the compiler, and the dynamic loader find libraries
+# supplied by SODS inputs.
+CMAKE_ENVIRONMENT_SCRIPT = Text('''for entry in ${SODS_INPUTS:-}; do
+  prefix=${entry#*=}
+  for directory in lib/pkgconfig lib/x86_64-linux-gnu/pkgconfig share/pkgconfig; do
+    if [ -d "$prefix/$directory" ]; then
+      PKG_CONFIG_PATH=${PKG_CONFIG_PATH:+$PKG_CONFIG_PATH:}$prefix/$directory
+    fi
+  done
+  for directory in lib lib64; do
+    if [ -d "$prefix/$directory" ]; then
+      LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$prefix/$directory
+      LIBRARY_PATH=${LIBRARY_PATH:+$LIBRARY_PATH:}$prefix/$directory
+    fi
+  done
+  if [ -d "$prefix/include" ]; then
+    CPATH=${CPATH:+$CPATH:}$prefix/include
+  fi
+  CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH:+$CMAKE_PREFIX_PATH:}$prefix
+done
+export CMAKE_PREFIX_PATH
+export CPATH
+export LIBRARY_PATH
+export PKG_CONFIG_PATH
+export LD_LIBRARY_PATH''')
+
+CMAKE_CONFIGURE_SCRIPT = Text('''set --
+while IFS= read -r flag; do
+  if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+done <<EOF
+$SODS_CONFIGURE_FLAGS
+EOF
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX="$out" -DCMAKE_BUILD_TYPE=Release "$@"''')
+
 cmake_build_system = BuildSystem(
   'cmake-build-system',
   Phases.of(
     Phase('unpack', (Shell(UNPACK_SCRIPT),)),
     Phase(
       'configure',
-      (
-        Shell(
-          Text(
-            'cmake -S . -B build '
-            '-DCMAKE_INSTALL_PREFIX="$out" '
-            '-DCMAKE_BUILD_TYPE=Release'
-          )
-        ),
-      ),
+      (Shell(CMAKE_ENVIRONMENT_SCRIPT), Shell(CMAKE_CONFIGURE_SCRIPT)),
     ),
     Phase('build', (Shell(Text('cmake --build build')),)),
     Phase('install', (Shell(Text('cmake --install build')),)),
