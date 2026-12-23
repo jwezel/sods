@@ -41,6 +41,14 @@ let
         if hasInput "cmake" then "cmake"
         else if (effective ? cargoDeps) || hasInput "cargo" || hasInput "rustc" then "cargo"
         else if hasInput "meson" || hasInput "ninja" then "meson"
+        else if hasInput "python3" && (
+          hasInput "setuptools"
+          || hasInput "flit-core"
+          || hasInput "hatchling"
+          || hasInput "poetry-core"
+          || hasInput "uv-build"
+        ) then
+          (if builtins.isString formatValue && formatValue == "pyproject" then "pyproject" else "setuptools")
         else if builtins.isString formatValue && formatValue == "pyproject" then "pyproject"
         else if (effective ? configureFlags) || hasInput "autoconf" || hasInput "automake" || hasInput "gnu-config" then "gnu"
         else "unknown";

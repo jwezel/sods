@@ -10,9 +10,11 @@ from sods.pkgs.buildsystems import (
   GNU_ENVIRONMENT_SCRIPT,
   MESON_CONFIGURE_SCRIPT,
   MESON_ENVIRONMENT_SCRIPT,
+  PYTHON_BUILD_SCRIPT,
   cmake_build_system,
   gnu_build_system,
   meson_build_system,
+  setuptools_build_system,
 )
 from sods.pkgs.packages.sqlite import sqlite
 from sods.pkgs.packages.zlib import zlib
@@ -43,6 +45,14 @@ def test_gnu_phases_configure_with_input_paths() -> None:
   steps = gnu_build_system.phases.get('configure').steps
   assert isinstance(steps[0], Shell)
   assert steps[0].script is GNU_ENVIRONMENT_SCRIPT
+
+
+def test_setuptools_phases_install_without_pip_and_build_dist() -> None:
+  assert setuptools_build_system.phases.names() == ('unpack', 'build')
+  assert 'import pip' in PYTHON_BUILD_SCRIPT.value
+  assert 'setup.py install' in PYTHON_BUILD_SCRIPT.value
+  assert 'setup.py sdist --dist-dir="$dist"' in PYTHON_BUILD_SCRIPT.value
+  assert '${dist:-}' in PYTHON_BUILD_SCRIPT.value
 
 
 def test_documentation_phase_compresses_man_and_info() -> None:

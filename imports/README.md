@@ -37,7 +37,10 @@ Dependencies that do not convert yet (unsupported build system, name
 collision, cycle, or a graph larger than 128 packages) queue the root package
 without writing partial dependency modules. Dependencies without source
 (hooks and bootstrap helpers) still use the host toolchain bridge; replacing
-that bridge with pure SODS bootstrap packages is a separate migration.
+that bridge with pure SODS bootstrap packages is a separate migration. Python
+packages built through the host Python toolchain bridge likewise keep their
+interpreter and Python library graph out of `inputs`; their `dist` output is
+populated from a source distribution when `setup.py` is present.
 
 To triage a queue entry, an agent or developer should either extend
 `src/sods/importers/nix.py`/`imports/nix/eval-package.nix` so the package

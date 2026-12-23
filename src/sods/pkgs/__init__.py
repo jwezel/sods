@@ -12,6 +12,7 @@ from sods.pkgs.buildsystems import (
   haskell_build_system,
   meson_build_system,
   pyproject_build_system,
+  setuptools_build_system,
   trivial_build_system,
 )
 from sods.pkgs.errors import PackageError
@@ -218,6 +219,7 @@ __all__ = [
   'patch',
   'pyproject_build_system',
   'readline',
+  'setuptools_build_system',
   'python_attrs',
   'sed',
   'sqlite',

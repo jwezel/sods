@@ -19,6 +19,7 @@ from sods.pkgs.buildsystems import (
   gnu_build_system,
   meson_build_system,
   pyproject_build_system,
+  setuptools_build_system,
 )
 from sods.pkgs.errors import PackageError
 from sods.pkgs.origin import Origin, origin
@@ -39,6 +40,7 @@ _BUILD_SYSTEMS: dict[str, tuple[str, BuildSystem]] = {
   'cargo': ('cargo_build_system', cargo_build_system),
   'meson': ('meson_build_system', meson_build_system),
   'pyproject': ('pyproject_build_system', pyproject_build_system),
+  'setuptools': ('setuptools_build_system', setuptools_build_system),
 }
 
 # Mirrors for ``mirror://site/path`` URLs, matching Nixpkgs' fetchurl

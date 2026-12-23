@@ -271,22 +271,37 @@ trivial_build_system = BuildSystem(
   ),
 )
 
-pyproject_build_system = BuildSystem(
-  'pyproject-build-system',
-  Phases.of(
-    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
-    Phase(
-      'build',
-      (
-        Shell(
-          Text(
-            'python3 -m pip install --no-deps --no-build-isolation ' '--prefix="$out" .'
-          )
-        ),
-      ),
-    ),
-  ),
+# Install Python projects through pip when it is available, otherwise fall back
+# to setuptools' legacy setup.py installer on the host toolchain bridge.  Some
+# packages also declare a ``dist`` output for source distributions built by
+# Nix's Python hooks.
+PYTHON_BUILD_SCRIPT = Text('''python=$(command -v python3 || command -v python)
+if [ -z "$python" ]; then
+  echo "python-build-system: no python interpreter found" >&2
+  exit 1
+fi
+site="$out/lib/python$("$python" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')/site-packages"
+mkdir -p "$site" "$out/bin"
+if "$python" -c 'import pip' >/dev/null 2>&1; then
+  "$python" -m pip install --no-deps --no-build-isolation --prefix="$out" .
+else
+  "$python" setup.py install --prefix="$out" --install-lib="$site" \\
+    --install-scripts="$out/bin" --single-version-externally-managed \\
+    --record=/dev/null
+fi
+if [ -n "${dist:-}" ] && [ -f setup.py ]; then
+  mkdir -p "$dist"
+  "$python" setup.py sdist --dist-dir="$dist"
+fi''')
+
+_PYTHON_PHASES = Phases.of(
+  Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+  Phase('build', (Shell(PYTHON_BUILD_SCRIPT),)),
 )
+
+pyproject_build_system = BuildSystem('pyproject-build-system', _PYTHON_PHASES)
+
+setuptools_build_system = BuildSystem('setuptools-build-system', _PYTHON_PHASES)
 
 # Let CMake, pkg-config, the compiler, and the dynamic loader find libraries
 # supplied by SODS inputs.
@@ -419,5 +434,6 @@ __all__ = [
   'haskell_build_system',
   'meson_build_system',
   'pyproject_build_system',
+  'setuptools_build_system',
   'trivial_build_system',
 ]

@@ -26,6 +26,11 @@ from sods.pkgs import PACKAGES
 TARGET_RE = re.compile(r'^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*$')
 REV_RE = re.compile(r'^[0-9a-f]{40}$')
 
+# Python build systems install through the host Python toolchain bridge; their
+# Nix dependency graphs contain the interpreter and test-only Python packages,
+# which are not separate SODS inputs.
+HOST_PYTHON_BUILD_SYSTEMS = frozenset({'pyproject', 'setuptools'})
+
 
 @dataclass
 class ImportResult:
@@ -321,7 +326,9 @@ def run_import(
       metadata = _load_metadata(
         attr, revision, repo_root, metadata_dir, nix_bin=nix_bin
       )
-      if isinstance(metadata.get('dependencyGraph'), dict):
+      if isinstance(metadata.get('dependencyGraph'), dict) and metadata.get(
+        'buildSystem'
+      ) not in HOST_PYTHON_BUILD_SYSTEMS:
         planned, root_module = _plan_graph_import(
           attr, metadata, manifest, existing_names
         )

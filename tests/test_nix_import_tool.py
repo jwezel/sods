@@ -342,6 +342,24 @@ def test_dependency_graph_is_imported_before_root(
   assert "('depdemo', nix_depdemo)" in registry
 
 
+def test_python_dependency_graph_uses_host_toolchain(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  metadata['buildSystem'] = 'setuptools'
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  root_module = (repo / 'src/sods_packages/imported/nix_demo.py').read_text(
+    encoding='utf-8'
+  )
+  assert 'setuptools_build_system' in root_module
+  assert 'inputs=' not in root_module
+  assert not (repo / 'src/sods_packages/imported/nix_depdemo.py').exists()
+
+
 def test_dependency_failure_queues_root_without_writing_modules(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
