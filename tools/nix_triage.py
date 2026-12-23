@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -17,6 +18,12 @@ DEFAULT_TRIAGE_ROOT = Path('/home/j/sods-import/triage')
 DEFAULT_TEMPLATE = REPO_ROOT / 'contrib' / 'hermes' / 'nix-triage-prompt.md'
 GENERATED_MANIFEST = 'imports/nix/imported.json'
 GENERATED_REGISTRY = 'src/sods_packages/__init__.py'
+# Hermes aborts a chat session immediately when context compression is paused
+# after a failed compression attempt.  That is a transient runtime condition,
+# not a package failure, so the runner retries before an attempt is counted.
+TRANSIENT_HERMES_MARKERS = ('context compression is temporarily paused',)
+HERMES_TRANSIENT_RETRIES = 3
+HERMES_RETRY_DELAY_SECONDS = 15.0
 
 
 def _merge_manifest(
@@ -276,6 +283,20 @@ def build_prompt(entry: QueueEntry, triage_root: Path, template: str) -> str:
   return text
 
 
+def _hermes_output_since(path: Path, offset: int) -> str:
+  try:
+    with path.open('rb') as handle:
+      handle.seek(offset)
+      return handle.read().decode('utf-8', 'replace')
+  except OSError:
+    return ''
+
+
+def _is_transient_hermes_abort(output: str) -> bool:
+  lowered = output.lower()
+  return any(marker in lowered for marker in TRANSIENT_HERMES_MARKERS)
+
+
 def _default_hermes_runner(paths: TriagePaths, hermes_bin: str, timeout: int) -> int:
   paths.hermes_log.parent.mkdir(parents=True, exist_ok=True)
   command = [
@@ -295,21 +316,31 @@ def _default_hermes_runner(paths: TriagePaths, hermes_bin: str, timeout: int) ->
     '--run-budget',
     str(max(60, timeout - 60)),
   ]
-  try:
-    with paths.hermes_log.open('a', encoding='utf-8') as log:
-      completed = subprocess.run(
-        command,
-        stdout=log,
-        stderr=subprocess.STDOUT,
-        check=False,
-        timeout=timeout,
-      )
-    return completed.returncode
-  except subprocess.TimeoutExpired:
-    return 124
-  except OSError as error:
-    paths.hermes_log.write_text(f'hermes launch error: {error}\n', encoding='utf-8')
-    return 127
+  status = 1
+  for attempt in range(HERMES_TRANSIENT_RETRIES):
+    offset = paths.hermes_log.stat().st_size if paths.hermes_log.exists() else 0
+    try:
+      with paths.hermes_log.open('a', encoding='utf-8') as log:
+        completed = subprocess.run(
+          command,
+          stdout=log,
+          stderr=subprocess.STDOUT,
+          check=False,
+          timeout=timeout,
+        )
+      status = completed.returncode
+    except subprocess.TimeoutExpired:
+      return 124
+    except OSError as error:
+      paths.hermes_log.write_text(f'hermes launch error: {error}\n', encoding='utf-8')
+      return 127
+    if status == 0:
+      return 0
+    if not _is_transient_hermes_abort(_hermes_output_since(paths.hermes_log, offset)):
+      return status
+    if attempt + 1 < HERMES_TRANSIENT_RETRIES:
+      time.sleep(HERMES_RETRY_DELAY_SECONDS)
+  return status
 
 
 def _default_validator(paths: TriagePaths, package: str) -> bool:

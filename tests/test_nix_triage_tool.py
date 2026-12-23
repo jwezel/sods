@@ -194,6 +194,80 @@ def test_failed_attempt_records_queue_attempt(tmp_path: Path) -> None:
   assert any(label == 'packages' for label, _ in pushed)
 
 
+def test_default_hermes_runner_retries_transient_compression_pause(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  paths.hermes_log.parent.mkdir(parents=True, exist_ok=True)
+  calls: list[list[str]] = []
+  sleeps: list[float] = []
+
+  def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    calls.append(list(command))
+    if len(calls) == 1:
+      kwargs['stdout'].write(
+        'Context compression is temporarily paused after a recent failed '
+        'attempt. Please retry in a moment — compression will resume '
+        'automatically.\n'
+      )
+      kwargs['stdout'].flush()
+      return subprocess.CompletedProcess(command, 1)
+    return subprocess.CompletedProcess(command, 0)
+
+  monkeypatch.setattr(tool.subprocess, 'run', fake_run)  # type: ignore[attr-defined]
+  monkeypatch.setattr(tool.time, 'sleep', sleeps.append)  # type: ignore[attr-defined]
+  assert tool._default_hermes_runner(paths, 'hermes', 60) == 0  # type: ignore[attr-defined]
+  assert len(calls) == 2
+  assert sleeps == [tool.HERMES_RETRY_DELAY_SECONDS]  # type: ignore[attr-defined]
+
+
+def test_default_hermes_runner_gives_up_after_transient_retries(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  paths.hermes_log.parent.mkdir(parents=True, exist_ok=True)
+  calls: list[list[str]] = []
+  sleeps: list[float] = []
+
+  def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    calls.append(list(command))
+    kwargs['stdout'].write('Context compression is temporarily paused.\n')
+    kwargs['stdout'].flush()
+    return subprocess.CompletedProcess(command, 1)
+
+  monkeypatch.setattr(tool.subprocess, 'run', fake_run)  # type: ignore[attr-defined]
+  monkeypatch.setattr(tool.time, 'sleep', sleeps.append)  # type: ignore[attr-defined]
+  assert tool._default_hermes_runner(paths, 'hermes', 60) == 1  # type: ignore[attr-defined]
+  assert len(calls) == tool.HERMES_TRANSIENT_RETRIES  # type: ignore[attr-defined]
+  assert sleeps == [tool.HERMES_RETRY_DELAY_SECONDS] * (  # type: ignore[attr-defined]
+    tool.HERMES_TRANSIENT_RETRIES - 1  # type: ignore[attr-defined]
+  )
+
+
+def test_default_hermes_runner_does_not_retry_other_failures(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  paths.hermes_log.parent.mkdir(parents=True, exist_ok=True)
+  calls: list[list[str]] = []
+  sleeps: list[float] = []
+
+  def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    calls.append(list(command))
+    kwargs['stdout'].write('hermes: model request failed\n')
+    kwargs['stdout'].flush()
+    return subprocess.CompletedProcess(command, 1)
+
+  monkeypatch.setattr(tool.subprocess, 'run', fake_run)  # type: ignore[attr-defined]
+  monkeypatch.setattr(tool.time, 'sleep', sleeps.append)  # type: ignore[attr-defined]
+  assert tool._default_hermes_runner(paths, 'hermes', 60) == 1  # type: ignore[attr-defined]
+  assert len(calls) == 1
+  assert sleeps == []
+
+
 def _git(repo: Path, *arguments: str) -> None:
   completed = subprocess.run(
     ['git', '-C', str(repo), *arguments],
