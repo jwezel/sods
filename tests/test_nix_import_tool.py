@@ -611,6 +611,33 @@ def test_python_dependency_graph_uses_host_toolchain(
   assert not (repo / 'src/sods_packages/imported/nix_depdemo.py').exists()
 
 
+def test_fetchurl_dependency_graph_uses_host_fetch(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  metadata['buildSystem'] = 'fetchurl'
+  metadata['source'] = {
+    'name': 'demo-1.0.tar.gz',
+    'url': 'https://example.test/demo-1.0.tar.gz',
+    'urls': [],
+    'sha256': SHA,
+    'outputHashMode': 'flat',
+    'rev': '',
+  }
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  root_module = (repo / 'src/sods_packages/imported/nix_demo.py').read_text(
+    encoding='utf-8'
+  )
+  assert 'fixed_origin=origin(' in root_module
+  assert 'inputs=' not in root_module
+  assert 'build_system=' not in root_module
+  assert not (repo / 'src/sods_packages/imported/nix_depdemo.py').exists()
+
+
 def test_cargo_dependency_graph_uses_host_toolchain(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

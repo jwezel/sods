@@ -39,7 +39,10 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   )
   assert 'doCheck = effective.doCheck or true;' in expression
   assert 'src = effective.src or null;' in expression
-  assert 'submodules = src.fetchSubmodules or false;' in expression
+  assert 'isFixedOutputFetch = value:' in expression
+  assert 'isFetchOnly = src == null && isFixedOutputFetch effective;' in expression
+  assert 'submodules = fetchSource.fetchSubmodules or false;' in expression
+  assert 'if isFetchOnly then "fetchurl"' in expression
   assert 'if hasInput "cmake" then "cmake"' in expression
   assert 'else if (effective ? cargoDeps) then "cargo"' in expression
   assert 'else if hasInput "meson" || hasInput "ninja" then "meson"' in expression
@@ -104,6 +107,58 @@ def test_package_from_nix_builds_a_url_fetch_package() -> None:
   assert value.synopsis == 'GNU Hello'
   assert value.home_page == 'https://www.gnu.org/software/hello/'
   assert value.license == 'GPL-3.0-or-later'
+
+
+def test_package_from_nix_imports_fixed_output_fetchurl_packages() -> None:
+  original = payload(
+    attr='all-cabal-hashes',
+    name='all-cabal-hashes-16fcaf0',
+    pname='all-cabal-hashes',
+    version='16fcaf0',
+    buildSystem='fetchurl',
+    source={
+      'name': 'all-cabal-hashes-16fcaf0',
+      'url': (
+        'https://github.com/commercialhaskell/all-cabal-hashes/archive/'
+        '16fcaf02df20067273e11bf29e352900483d788c.tar.gz'
+      ),
+      'urls': [],
+      'sha256': SHA_HEX,
+      'outputHashAlgo': 'sha256',
+      'outputHashMode': 'flat',
+      'rev': '',
+    },
+  )
+  value = package_from_nix(original)
+  assert value.source is None
+  assert value.fixed_origin is not None
+  assert value.fixed_origin.sha256 == Hash.from_hex(SHA_HEX)
+  assert value.fixed_origin.url.endswith('.tar.gz')
+  text = render_package(value)
+  assert 'nix_all_cabal_hashes = package(' in text
+  assert '  fixed_origin=origin(' in text
+  assert 'build_system=' not in text
+  assert 'impure_host_toolchain=' not in text
+
+
+def test_package_from_nix_accepts_raw_fetchurl_metadata() -> None:
+  original = payload(
+    attr='all-cabal-hashes',
+    name='all-cabal-hashes-16fcaf0',
+    pname='all-cabal-hashes',
+    version='16fcaf0',
+    buildSystem='fetchurl',
+    source=None,
+    url='https://example.test/all-cabal-hashes.tar.gz',
+    urls=['https://example.test/all-cabal-hashes.tar.gz'],
+    outputHash=SHA_HEX,
+    outputHashAlgo='sha256',
+    outputHashMode='flat',
+  )
+  value = package_from_nix(original)
+  assert value.fixed_origin is not None
+  assert value.fixed_origin.url == 'https://example.test/all-cabal-hashes.tar.gz'
+  assert value.fixed_origin.sha256 == Hash.from_hex(SHA_HEX)
 
 
 def test_package_from_nix_preserves_multiple_outputs() -> None:

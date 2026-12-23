@@ -40,6 +40,17 @@ let
     else if value ? originalSrc then value // { src = value.originalSrc; }
     else value;
 
+  # A fixed-output ``fetchurl`` derivation (for example all-cabal-hashes) is
+  # itself the package: its URL and hash live on the derivation instead of a
+  # ``src`` attribute.
+  isFixedOutputFetch = value:
+    ((value.outputHash or "") != "")
+    && (
+      (value ? url && value.url != null)
+      || (value.urls or [ ]) != [ ]
+      || (value ? resolvedUrl)
+    );
+
   metadataFor = package:
     let
       effective = packageWithSource package;
@@ -56,20 +67,22 @@ let
       buildSystemNames = map (x: x.pname or x.name or "") buildSystemInputs;
       src = effective.src or null;
       meta = package.meta or { };
+      isFetchOnly = src == null && isFixedOutputFetch effective;
+      fetchSource = if src != null then src else if isFetchOnly then effective else null;
       srcUrl =
-        if src == null then null
-        else if src ? url then src.url
-        else if (src.urls or [ ]) != [ ] then builtins.head src.urls
+        if fetchSource == null then null
+        else if fetchSource ? url then fetchSource.url
+        else if (fetchSource.urls or [ ]) != [ ] then builtins.head fetchSource.urls
         else null;
       srcUrls =
-        if src == null then [ ]
-        else (src.urls or (if srcUrl == null then [ ] else [ srcUrl ]));
+        if fetchSource == null then [ ]
+        else (fetchSource.urls or (if srcUrl == null then [ ] else [ srcUrl ]));
       resolvedUrls =
-        if src == null then [ ]
+        if fetchSource == null then [ ]
         else
           let
             resolved = builtins.concatLists (map resolveMirrorUrl srcUrls);
-            withResolvedUrl = if src ? resolvedUrl then resolved ++ [ src.resolvedUrl ] else resolved;
+            withResolvedUrl = if fetchSource ? resolvedUrl then resolved ++ [ fetchSource.resolvedUrl ] else resolved;
           in builtins.filter isHttpUrl withResolvedUrl;
       licenseValue = meta.license or "";
       license =
@@ -93,7 +106,8 @@ let
       platforms = builtins.filter builtins.isString (meta.platforms or [ ]);
       availableOnHost = pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform package;
       buildSystem =
-        if hasInput "cmake" then "cmake"
+        if isFetchOnly then "fetchurl"
+        else if hasInput "cmake" then "cmake"
         else if (effective ? cargoDeps) then "cargo"
         else if hasInput "meson" || hasInput "ninja" then "meson"
         else if hasInput "python3" && (
@@ -123,17 +137,17 @@ let
       doCheck = effective.doCheck or true;
       outputs = package.outputs or [ "out" ];
       source =
-        if src == null then null
+        if fetchSource == null then null
         else {
-          name = src.name or "";
+          name = fetchSource.name or "";
           url = srcUrl;
           urls = srcUrls;
           resolvedUrls = resolvedUrls;
-          sha256 = src.outputHash or "";
-          outputHashAlgo = src.outputHashAlgo or "";
-          outputHashMode = src.outputHashMode or "flat";
-          rev = src.rev or "";
-          submodules = src.fetchSubmodules or false;
+          sha256 = fetchSource.outputHash or "";
+          outputHashAlgo = fetchSource.outputHashAlgo or "";
+          outputHashMode = fetchSource.outputHashMode or "flat";
+          rev = fetchSource.rev or "";
+          submodules = fetchSource.fetchSubmodules or false;
         };
     };
 

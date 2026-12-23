@@ -41,6 +41,10 @@ REV_RE = re.compile(r'^[0-9a-f]{40}$')
 # are not separate SODS inputs.
 HOST_TOOLCHAIN_BUILD_SYSTEMS = frozenset({'pyproject', 'setuptools', 'cargo'})
 
+# Fixed-output ``fetchurl`` packages are fetched by the host; their Nix graph
+# only contains download tooling such as curl, which is not a SODS build input.
+FETCH_ONLY_BUILD_SYSTEMS = frozenset({'fetchurl'})
+
 # Build tools already provided by the impure host toolchain.  Converting their
 # Nix derivations into SODS packages would pull in a full bootstrap toolchain
 # (cmake -> libarchive -> glibc-locales, ...) instead of the package's actual
@@ -486,6 +490,7 @@ def run_import(
       if (
         isinstance(metadata.get('dependencyGraph'), dict)
         and metadata.get('buildSystem') not in HOST_TOOLCHAIN_BUILD_SYSTEMS
+        and metadata.get('buildSystem') not in FETCH_ONLY_BUILD_SYSTEMS
       ):
         planned, root_module = _plan_graph_import(
           attr, metadata, manifest, existing_names
