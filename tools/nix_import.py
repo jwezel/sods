@@ -34,6 +34,23 @@ REV_RE = re.compile(r'^[0-9a-f]{40}$')
 # are not separate SODS inputs.
 HOST_TOOLCHAIN_BUILD_SYSTEMS = frozenset({'pyproject', 'setuptools', 'cargo'})
 
+# Build tools already provided by the impure host toolchain.  Converting their
+# Nix derivations into SODS packages would pull in a full bootstrap toolchain
+# (cmake -> libarchive -> glibc-locales, ...) instead of the package's actual
+# dependencies.
+HOST_TOOLCHAIN_TOOLS = frozenset(
+  {
+    'cmake',
+    'cmake-minimal',
+    'gnumake',
+    'make',
+    'meson',
+    'ninja',
+    'pkg-config',
+    'pkgconf',
+  }
+)
+
 
 @dataclass
 class ImportResult:
@@ -227,6 +244,15 @@ class _PlannedModule:
   rendered: str
 
 
+def _is_host_toolchain_tool(node: dict[str, Any]) -> bool:
+  '''Return whether a graph node is a host toolchain build tool.'''
+  attr = node.get('attr')
+  if isinstance(attr, str) and attr in HOST_TOOLCHAIN_TOOLS:
+    return True
+  name = node.get('pname')
+  return isinstance(name, str) and name in HOST_TOOLCHAIN_TOOLS
+
+
 def _is_bridge_dependency(node: dict[str, Any]) -> bool:
   '''Return whether a dependency graph node has no fetchable source.
 
@@ -261,9 +287,14 @@ def _resolve_root_package(
   previous = manifest.get(value.name)
   if previous is not None and previous['attr'] != attr:
     if candidate == value.name:
-      raise ValueError(
-        f'package name already imported from {previous["attr"]}: {value.name}'
-      )
+      # Canonical attributes (for example ``abseil-cpp``) supersede an older
+      # import of the same package from a versioned or variant attribute
+      # (for example ``abseil-cpp_202103``).
+      if attr != value.name:
+        raise ValueError(
+          f'package name already imported from {previous["attr"]}: {value.name}'
+        )
+      return value, nix_module_name(value.name)
     if candidate in existing_names and candidate not in manifest:
       raise ValueError(f'package name already exists: {candidate}')
     previous = manifest.get(candidate)
@@ -310,6 +341,9 @@ def _plan_graph_import(
     if not isinstance(node, dict):
       raise NixConversionError(f'{attr}: missing dependency node {key}')
     if key != root_key and _is_bridge_dependency(node):
+      planned_by_key[key] = None
+      return None
+    if key != root_key and _is_host_toolchain_tool(node):
       planned_by_key[key] = None
       return None
     raw_dependencies = node.get('dependencies', [])
@@ -488,25 +522,9 @@ def run_import(
           queue_file.unlink()
         results.append(ImportResult(attr=attr, package=root.name, module=root_module))
         continue
-      value = package_from_nix(metadata)
-      candidate = _attr_package_name(attr)
-      if value.name in existing_names and value.name not in manifest:
-        raise ValueError(f'package name already exists: {value.name}')
-      previous = manifest.get(value.name)
-      if previous is not None and previous['attr'] != attr:
-        if candidate == value.name:
-          raise ValueError(
-            f'package name already imported from {previous["attr"]}: {value.name}'
-          )
-        if candidate in existing_names and candidate not in manifest:
-          raise ValueError(f'package name already exists: {candidate}')
-        previous = manifest.get(candidate)
-        if previous is not None and previous['attr'] != attr:
-          raise ValueError(
-            f'package name already imported from {previous["attr"]}: {candidate}'
-          )
-        value = package_from_nix(metadata, name=candidate)
-      module = nix_module_name(value.name)
+      value, module = _resolve_root_package(
+        attr, metadata, manifest, existing_names
+      )
       rendered = render_package(value)
       module_path = _module_path(output_root, module)
       _write_if_changed(module_path, rendered)

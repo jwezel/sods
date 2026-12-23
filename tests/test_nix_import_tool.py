@@ -198,6 +198,43 @@ def test_same_pname_is_imported_under_the_attribute_name(
   assert not (repo / 'imports/queue/nix/demo_beta.json').exists()
 
 
+def test_canonical_attribute_replaces_versioned_import(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  manifest_path = repo / 'imports' / 'nix' / 'imported.json'
+  manifest_path.parent.mkdir(parents=True)
+  manifest_path.write_text(
+    json.dumps(
+      {
+        'demo': {
+          'attr': 'demo_202103',
+          'module': 'nix_demo',
+          'variable': 'nix_demo',
+          'nixpkgs_rev': REV,
+        }
+      }
+    ),
+    encoding='utf-8',
+  )
+  module_path = repo / 'src' / 'sods_packages' / 'imported' / 'nix_demo.py'
+  module_path.parent.mkdir(parents=True)
+  module_path.write_text('# old version\n', encoding='utf-8')
+  queue_path = repo / 'imports' / 'queue' / 'nix' / 'demo.json'
+  queue_path.parent.mkdir(parents=True)
+  queue_path.write_text('{}\n', encoding='utf-8')
+  tool, targets, metadata = _setup(tmp_path, ['demo'], {'demo': _payload('demo')})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert 'imported demo -> src/sods_packages/imported/nix_demo.py' in output
+  assert 'summary: 1 imported, 0 queued' in output
+  assert not queue_path.exists()
+  assert 'version=\'1.0\'' in module_path.read_text(encoding='utf-8')
+  manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  assert manifest['demo']['attr'] == 'demo'
+  assert manifest['demo']['module'] == 'nix_demo'
+
+
 def test_success_removes_a_stale_queue_entry(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -384,6 +421,36 @@ def test_dependency_without_fetchable_source_uses_host_toolchain(
     (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
   )
   assert 'nuke-refs' not in manifest
+
+
+def test_host_toolchain_dependency_is_skipped(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  cmake = dict(_payload('cmake'))
+  cmake['drvPath'] = 'cmake.drv'
+  cmake['dependencies'] = []
+  graph['cmake.drv'] = cmake
+  root = graph['root.drv']
+  assert isinstance(root, dict)
+  root['dependencies'] = ['depdemo.drv', 'cmake.drv']
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  root_module = (repo / 'src/sods_packages/imported/nix_demo.py').read_text(
+    encoding='utf-8'
+  )
+  assert '  inputs=(\n    nix_depdemo,\n  ),' in root_module
+  assert 'nix_cmake' not in root_module
+  assert not (repo / 'src/sods_packages/imported/nix_cmake.py').exists()
+  manifest = json.loads(
+    (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
+  )
+  assert 'cmake' not in manifest
 
 
 def test_duplicate_dependency_names_reuse_first_planned_module(
