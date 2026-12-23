@@ -466,7 +466,7 @@ def evaluate_nix_package(
     '{ config = { lib, ... }: { '
     'allowUnfree = true; allowBroken = true; '
     'allowInsecurePredicate = _: true; '
-    'allowUnfree = true; allowBroken = true; allowUnsupportedSystem = true; '
+    'allowUnsupportedSystem = true; '
     'handleEvalIssue = reason: msg: true; '
     'problems.matchers = lib.mkForce [ ]; }; }; '
     f'extract = import {json.dumps(str(expression_path))}; '
