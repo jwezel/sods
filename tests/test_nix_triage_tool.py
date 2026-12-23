@@ -268,6 +268,18 @@ def test_default_hermes_runner_does_not_retry_other_failures(
   assert sleeps == []
 
 
+def test_render_registry_does_not_import_sods(monkeypatch: pytest.MonkeyPatch) -> None:
+  tool = _load_tool()
+  monkeypatch.setitem(sys.modules, 'nix_import', None)
+  monkeypatch.setitem(sys.modules, 'sods_packages', None)
+  manifest = {
+    'alpha': {'attr': 'alpha', 'module': 'nix_alpha', 'variable': 'nix_alpha'},
+  }
+  text = tool._render_registry(manifest)  # type: ignore[attr-defined]
+  assert 'from sods_packages.imported.nix_alpha import nix_alpha' in text
+  assert "('alpha', nix_alpha)," in text
+
+
 def _git(repo: Path, *arguments: str) -> None:
   completed = subprocess.run(
     ['git', '-C', str(repo), *arguments],

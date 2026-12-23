@@ -41,12 +41,18 @@ def _merge_manifest(
 
 
 def _render_registry(manifest: dict[str, Any]) -> str:
+  '''Render the generated package registry without importing SODS.
+
+  Rebase conflict resolution runs while the checked-out generated registry
+  still contains conflict markers; importing ``nix_import`` would load the
+  SODS package tree and execute that broken file during package-set discovery.
+  '''
   tools_dir = str(Path(__file__).resolve().parent)
   if tools_dir not in sys.path:
     sys.path.insert(0, tools_dir)
-  import nix_import
+  import nix_registry
 
-  return nix_import._render_registry(manifest)
+  return nix_registry.render_registry(manifest)
 
 
 @dataclass
