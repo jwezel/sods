@@ -7,6 +7,7 @@ from sods.pkgs.buildsystems import (
   CMAKE_CONFIGURE_SCRIPT,
   CMAKE_ENVIRONMENT_SCRIPT,
   COMPRESS_DOCUMENTATION_SCRIPT,
+  GNU_ENVIRONMENT_SCRIPT,
   MESON_CONFIGURE_SCRIPT,
   MESON_ENVIRONMENT_SCRIPT,
   cmake_build_system,
@@ -33,6 +34,15 @@ def test_bootstrap_phase_runs_autoreconf_before_configure() -> None:
   assert names.index('bootstrap') + 1 == names.index('configure')
   assert 'autoreconf -vif' in BOOTSTRAP_SCRIPT.value
   assert '[ -f configure.ac ]' in BOOTSTRAP_SCRIPT.value
+
+
+def test_gnu_phases_configure_with_input_paths() -> None:
+  assert 'PKG_CONFIG_PATH' in GNU_ENVIRONMENT_SCRIPT.value
+  assert 'CPATH' in GNU_ENVIRONMENT_SCRIPT.value
+  assert 'LIBRARY_PATH' in GNU_ENVIRONMENT_SCRIPT.value
+  steps = gnu_build_system.phases.get('configure').steps
+  assert isinstance(steps[0], Shell)
+  assert steps[0].script is GNU_ENVIRONMENT_SCRIPT
 
 
 def test_documentation_phase_compresses_man_and_info() -> None:

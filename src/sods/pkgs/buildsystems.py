@@ -196,11 +196,39 @@ class BuildSystem:
     return overrides if overrides is not None else self.phases
 
 
+# Let pkg-config, the compiler, and the dynamic loader find libraries supplied
+# by SODS inputs during autotools builds.
+GNU_ENVIRONMENT_SCRIPT = Text('''for entry in ${SODS_INPUTS:-}; do
+  prefix=${entry#*=}
+  for directory in lib/pkgconfig lib/x86_64-linux-gnu/pkgconfig share/pkgconfig; do
+    if [ -d "$prefix/$directory" ]; then
+      PKG_CONFIG_PATH=${PKG_CONFIG_PATH:+$PKG_CONFIG_PATH:}$prefix/$directory
+    fi
+  done
+  for directory in lib lib64; do
+    if [ -d "$prefix/$directory" ]; then
+      LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$prefix/$directory
+      LIBRARY_PATH=${LIBRARY_PATH:+$LIBRARY_PATH:}$prefix/$directory
+    fi
+  done
+  if [ -d "$prefix/include" ]; then
+    CPATH=${CPATH:+$CPATH:}$prefix/include
+  fi
+done
+export CPATH
+export LD_LIBRARY_PATH
+export LIBRARY_PATH
+export PKG_CONFIG_PATH''')
+
+
 def _gnu_phases() -> Phases:
   return Phases.of(
     Phase('unpack', (Shell(UNPACK_SCRIPT),)),
     Phase('bootstrap', (Shell(BOOTSTRAP_SCRIPT),)),
-    Phase('configure', (Shell(CONFIGURE_SCRIPT),)),
+    Phase(
+      'configure',
+      (Shell(GNU_ENVIRONMENT_SCRIPT), Shell(CONFIGURE_SCRIPT)),
+    ),
     Phase('build', (Shell(BUILD_SCRIPT),)),
     Phase('check', (Shell(Text('make check')),)),
     Phase('install', (Shell(INSTALL_SCRIPT),)),
