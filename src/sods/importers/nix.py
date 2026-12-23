@@ -388,7 +388,7 @@ def evaluate_nix_package(
     f'attrPath = pkgs.lib.splitString "." {json.dumps(attr)}; '
     'pkg = pkgs.lib.attrByPath attrPath null pkgs; '
     f'in if pkg == null then throw "nix package not found: {attr}" '
-    'else extract { pkgs = pkgs; pkg = pkg }'
+    'else extract { pkgs = pkgs; pkg = pkg; }'
   )
   command = [
     nix_bin,
