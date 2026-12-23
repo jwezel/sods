@@ -363,7 +363,8 @@ def evaluate_nix_package(
   expression_path = (repo_root / 'imports' / 'nix' / 'eval-package.nix').resolve()
   expression = (
     'let pkgs = import (builtins.getFlake '
-    f'"github:NixOS/nixpkgs/{nixpkgs_rev}") {{}}; '
+    f'"github:NixOS/nixpkgs/{nixpkgs_rev}") '
+    '{ config = { allowUnfree = true; }; }; '
     f'extract = import {json.dumps(str(expression_path))}; '
     f'attrPath = pkgs.lib.splitString "." {json.dumps(attr)}; '
     'pkg = pkgs.lib.attrByPath attrPath null pkgs; '
