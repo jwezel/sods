@@ -8,6 +8,7 @@ import re
 import subprocess
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from sods.core.errors import SodsError
 from sods.core.hashing import Hash
@@ -71,7 +72,33 @@ _MIRROR_PREFIXES: dict[str, tuple[str, ...]] = {
 _TARGET_RE = re.compile(r'^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*$')
 _REV_RE = re.compile(r'^[0-9a-f]{40}$')
 
+_ARCHIVE_SUFFIXES = (
+  '.7z',
+  '.tar',
+  '.tar.bz2',
+  '.tar.gz',
+  '.tar.lz',
+  '.tar.xz',
+  '.tar.zst',
+  '.tbz2',
+  '.tgz',
+  '.txz',
+  '.zip',
+)
+
 MAX_DEPENDENCY_PACKAGES = 128
+
+
+def _is_archive_url(url: str) -> bool:
+  '''Return whether ``url`` points at a source archive rather than a git repo.
+
+  ``fetchFromGitHub`` and ``fetchzip`` expose a ``rev`` attribute on tarball
+  sources, so a revision alone does not mean the source must be cloned.
+  '''
+  path = urlparse(url).path.lower()
+  if '/archive/' in path or '/releases/download/' in path:
+    return True
+  return path.endswith(_ARCHIVE_SUFFIXES)
 
 
 def _text(value: object) -> str:
@@ -163,7 +190,8 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
   rev = _text(raw.get('rev'))
   mode = _text(raw.get('outputHashMode')) or 'flat'
   submodules = raw.get('submodules') is True
-  if rev:
+  is_git = bool(rev) and (submodules or not _is_archive_url(url))
+  if is_git:
     if mode != 'recursive':
       raise NixConversionError(f'{name}: git source must use recursive hash mode')
     try:

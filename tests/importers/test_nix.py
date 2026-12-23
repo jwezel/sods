@@ -145,6 +145,35 @@ def test_package_from_nix_supports_git_submodules() -> None:
   assert 'submodules=True,' in render_package(value)
 
 
+def test_package_from_nix_treats_tag_tarballs_as_url_sources() -> None:
+  original = payload(
+    attr='tagged-tarball',
+    name='tagged-tarball-1.5.7-R1',
+    pname='tagged-tarball',
+    version='1.5.7-R1',
+  )
+  original['source'] = {
+    'name': 'source',
+    'url': (
+      'https://github.com/example/tagged-tarball/archive/refs/tags/'
+      'v1.5.7-R1.tar.gz'
+    ),
+    'urls': [],
+    'sha256': SHA_HEX,
+    'outputHashMode': 'recursive',
+    'rev': 'refs/tags/v1.5.7-R1',
+  }
+  value = package_from_nix(original)
+  assert value.source is not None
+  assert value.source.method == 'url-fetch'
+  assert value.source.commit is None
+  assert value.source.recursive is True
+  assert value.source.directory is True
+  text = render_package(value)
+  assert "method='git-fetch'" not in text
+  assert 'commit=' not in text
+
+
 def test_package_from_nix_supports_recursive_url_sources() -> None:
   original = payload()
   original['source'] = {
