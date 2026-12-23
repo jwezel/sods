@@ -638,3 +638,55 @@ def test_dependency_graph_limit_is_queued(
   output = capsys.readouterr().out
   assert 'queued demo -> imports/queue/nix/demo.json' in output
   assert 'dependency graph has 2 packages' in output
+
+
+
+def test_existing_dependency_skips_its_large_subgraph(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+  repo = tmp_path / 'repo'
+  manifest_path = repo / 'imports' / 'nix' / 'imported.json'
+  manifest_path.parent.mkdir(parents=True)
+  manifest_path.write_text(
+    json.dumps(
+      {
+        'depdemo': {
+          'attr': 'depdemo',
+          'module': 'nix_depdemo',
+          'variable': 'nix_depdemo',
+          'nixpkgs_rev': REV,
+        }
+      }
+    ),
+    encoding='utf-8',
+  )
+  module_path = repo / 'src' / 'sods_packages' / 'imported' / 'nix_depdemo.py'
+  module_path.parent.mkdir(parents=True)
+  module_path.write_text('# hand-written\n', encoding='utf-8')
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency = graph['depdemo.drv']
+  assert isinstance(dependency, dict)
+  extra_one = dict(_payload('extra-one'))
+  extra_one['drvPath'] = 'extra-one.drv'
+  extra_one['dependencies'] = ['extra-two.drv']
+  extra_two = dict(_payload('extra-two'))
+  extra_two['drvPath'] = 'extra-two.drv'
+  extra_two['dependencies'] = []
+  dependency['dependencies'] = ['extra-one.drv']
+  graph['extra-one.drv'] = extra_one
+  graph['extra-two.drv'] = extra_two
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  monkeypatch.setattr(tool, 'MAX_DEPENDENCY_PACKAGES', 1)  # type: ignore[attr-defined]
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  output = capsys.readouterr().out
+  assert 'imported demo -> src/sods_packages/imported/nix_demo.py' in output
+  assert 'summary: 1 imported, 0 queued' in output
+  root_module = (repo / 'src' / 'sods_packages' / 'imported' / 'nix_demo.py').read_text(
+    encoding='utf-8'
+  )
+  assert 'from sods_packages.imported.nix_depdemo import nix_depdemo' in root_module
+  assert module_path.read_text(encoding='utf-8') == '# hand-written\n'
+  manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  assert set(manifest) == {'depdemo', 'demo'}

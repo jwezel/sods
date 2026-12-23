@@ -296,11 +296,6 @@ def _plan_graph_import(
     raise NixConversionError(f'{attr}: invalid dependency graph')
   if root_key not in graph:
     raise NixConversionError(f'{attr}: dependency graph is missing root {root_key}')
-  if len(graph) > MAX_DEPENDENCY_PACKAGES:
-    raise NixConversionError(
-      f'{attr}: dependency graph has {len(graph)} packages '
-      f'(limit {MAX_DEPENDENCY_PACKAGES})'
-    )
   planned: list[_PlannedModule] = []
   planned_by_key: dict[str, str | BuiltinDependency | None] = {}
   planned_names: dict[str, str | BuiltinDependency] = {}
@@ -368,6 +363,11 @@ def _plan_graph_import(
         attr_label = f'dependency:{key}'
       rendered = render_package(value, dependency_modules=tuple(dependency_modules))
       planned.append(_PlannedModule(value.name, attr_label, module, rendered))
+      if len(planned) > MAX_DEPENDENCY_PACKAGES:
+        raise NixConversionError(
+          f'{attr}: dependency graph has {len(graph)} packages '
+          f'(limit {MAX_DEPENDENCY_PACKAGES})'
+        )
       planned_names[value.name] = module
       planned_by_key[key] = module
       return module
