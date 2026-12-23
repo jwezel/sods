@@ -37,10 +37,19 @@ Dependencies that do not convert yet (unsupported build system, name
 collision, cycle, or a graph larger than 128 packages) queue the root package
 without writing partial dependency modules. Dependencies without source
 (hooks and bootstrap helpers) still use the host toolchain bridge; replacing
-that bridge with pure SODS bootstrap packages is a separate migration. Python
-packages built through the host Python toolchain bridge likewise keep their
-interpreter and Python library graph out of `inputs`; their `dist` output is
-populated from a source distribution when `setup.py` is present.
+that bridge with pure SODS bootstrap packages is a separate migration.
+
+Renamed Nixpkgs attribute aliases (`warnAlias`) are detected from the
+`evaluation warning: '<old>' has been renamed to '<new>'` emitted by Nix. When
+the canonical attribute is already in the manifest, the importer records the
+alias in the manifest entry's `aliases` list instead of importing the same
+package again, and removes any stale queue entry for the alias. The batch
+importer treats manifest aliases as processed alongside their canonical
+attribute.
+
+Python packages built through the host Python toolchain bridge likewise keep
+their interpreter and Python library graph out of `inputs`; their `dist`
+output is populated from a source distribution when `setup.py` is present.
 
 To triage a queue entry, an agent or developer should either extend
 `src/sods/importers/nix.py`/`imports/nix/eval-package.nix` so the package

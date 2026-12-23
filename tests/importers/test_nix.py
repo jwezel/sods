@@ -394,6 +394,42 @@ def test_evaluate_nix_package_uses_custom_binary_and_repo_env(
   assert env['SODS_REPO_ROOT'] == str(tmp_path.resolve())
 
 
+def test_evaluate_nix_package_records_renamed_alias_warnings(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  def fake_run(
+    command: list[str], **kwargs: object
+  ) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.CompletedProcess(
+      command,
+      0,
+      b'{"attr": "86box"}',
+      b"evaluation warning: '_86Box' has been renamed to '_86box'\n",
+    )
+
+  monkeypatch.setattr('sods.importers.nix.subprocess.run', fake_run)
+  result = evaluate_nix_package('_86Box', REV, repo_root=tmp_path)
+  assert result['aliasOf'] == '_86box'
+
+
+def test_evaluate_nix_package_ignores_unrelated_rename_warnings(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  def fake_run(
+    command: list[str], **kwargs: object
+  ) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.CompletedProcess(
+      command,
+      0,
+      b'{"attr": "hello"}',
+      b"evaluation warning: 'old' has been renamed to 'new'\n",
+    )
+
+  monkeypatch.setattr('sods.importers.nix.subprocess.run', fake_run)
+  result = evaluate_nix_package('hello', REV, repo_root=tmp_path)
+  assert 'aliasOf' not in result
+
+
 def test_list_nixpkgs_packages_returns_sorted_unique_attrs(
   tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

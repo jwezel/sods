@@ -75,6 +75,9 @@ _MIRROR_PREFIXES: dict[str, tuple[str, ...]] = {
 
 _TARGET_RE = re.compile(r'^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*$')
 _REV_RE = re.compile(r'^[0-9a-f]{40}$')
+_RENAME_WARNING_RE = re.compile(
+  r"'([^']+)' has been renamed to(?:/replaced by)? '([^']+)'"
+)
 
 _ARCHIVE_SUFFIXES = (
   '.7z',
@@ -411,6 +414,11 @@ def evaluate_nix_package(
     raise NixImportError(f'invalid nix eval output for {attr}: {error}') from error
   if not isinstance(payload, dict):
     raise NixImportError(f'nix eval for {attr} did not return an object')
+  warning = completed.stderr.decode('utf-8', 'replace')
+  for old, new in _RENAME_WARNING_RE.findall(warning):
+    if old == attr:
+      payload['aliasOf'] = new
+      break
   return payload
 
 

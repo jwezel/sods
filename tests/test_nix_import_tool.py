@@ -399,6 +399,46 @@ def test_dependency_cycle_is_queued(
   assert not (repo / 'src/sods_packages/imported/nix_demo.py').exists()
 
 
+def test_renamed_alias_reuses_the_existing_package(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  manifest_path = repo / 'imports' / 'nix' / 'imported.json'
+  manifest_path.parent.mkdir(parents=True)
+  manifest_path.write_text(
+    json.dumps(
+      {
+        'demo': {
+          'attr': 'demo',
+          'module': 'nix_demo',
+          'variable': 'nix_demo',
+          'nixpkgs_rev': REV,
+        }
+      }
+    ),
+    encoding='utf-8',
+  )
+  module_path = repo / 'src' / 'sods_packages' / 'imported' / 'nix_demo.py'
+  module_path.parent.mkdir(parents=True)
+  module_path.write_text('# hand-written\n', encoding='utf-8')
+  queue_path = repo / 'imports' / 'queue' / 'nix' / '86Box.json'
+  queue_path.parent.mkdir(parents=True)
+  queue_path.write_text('{}\n', encoding='utf-8')
+  alias = _payload('demo')
+  alias['aliasOf'] = 'demo'
+  tool, targets, metadata = _setup(tmp_path, ['_86Box'], {'86Box': alias})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert 'imported _86Box -> src/sods_packages/imported/nix_demo.py' in output
+  assert 'summary: 1 imported, 0 queued' in output
+  assert not queue_path.exists()
+  assert module_path.read_text(encoding='utf-8') == '# hand-written\n'
+  manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  assert set(manifest) == {'demo'}
+  assert manifest['demo']['attr'] == 'demo'
+  assert manifest['demo']['aliases'] == ['_86Box']
+
+
 def test_dependency_graph_limit_is_queued(
   tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

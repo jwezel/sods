@@ -109,6 +109,9 @@ def _done_attrs(repo_root: Path, revision: str) -> set[str]:
           and isinstance(entry.get('attr'), str)
         ):
           done.add(entry['attr'])
+          aliases = entry.get('aliases')
+          if isinstance(aliases, list):
+            done.update(item for item in aliases if isinstance(item, str))
   queue_dir = repo_root / 'imports' / 'queue' / 'nix'
   if queue_dir.is_dir():
     for path in sorted(queue_dir.glob('*.json')):

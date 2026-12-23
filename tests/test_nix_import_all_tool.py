@@ -76,6 +76,7 @@ def test_pending_attrs_skips_imported_and_current_revision_queue_entries(
           'module': 'nix_demo',
           'variable': 'nix_demo',
           'nixpkgs_rev': REV,
+          'aliases': ['_86Box'],
         }
       }
     ),
@@ -95,7 +96,7 @@ def test_pending_attrs_skips_imported_and_current_revision_queue_entries(
   )
   (queue / 'corrupt.json').write_text('{not json', encoding='utf-8')
   assert tool.pending_attrs(  # type: ignore[attr-defined]
-    repo, ['demo', 'bad', 'old', 'corrupt', 'new'], REV
+    repo, ['demo', '_86Box', 'bad', 'old', 'corrupt', 'new'], REV
   ) == ['old', 'corrupt', 'new']
 
 
