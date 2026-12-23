@@ -62,6 +62,7 @@ def test_setuptools_phases_install_without_pip_and_build_dist() -> None:
   assert '${dist:-}' in PYTHON_BUILD_SCRIPT.value
   assert 'pyproject.toml' in PYTHON_BUILD_SCRIPT.value
   assert 'setuptools_scm' in PYTHON_BUILD_SCRIPT.value
+  assert 'SODS_VERSION' in PYTHON_BUILD_SCRIPT.value
   assert 'entry_points' in PYTHON_BUILD_SCRIPT.value
 
 

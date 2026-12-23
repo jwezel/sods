@@ -102,7 +102,8 @@ def test_build_exports_package_name_and_output_paths(
             Text(
               'mkdir -p "$out"\n'
               'printf "%s\\n" "$SODS_OUTPUTS" > "$out/outputs"\n'
-              'printf "%s\\n" "$SODS_PACKAGE" > "$out/package"'
+              'printf "%s\\n" "$SODS_PACKAGE" > "$out/package"\n'
+              'printf "%s\\n" "$SODS_VERSION" > "$out/version"'
             )
           ),
         ),
@@ -117,6 +118,7 @@ def test_build_exports_package_name_and_output_paths(
   result = engine.build(derivation)
   out = Path(result.outputs['out'].path)
   assert (out / 'package').read_text().strip() == 'outputs-demo-1.0'
+  assert (out / 'version').read_text().strip() == '1.0'
   expected = {
     result.outputs['out'].path,
     result.outputs['extra'].path,

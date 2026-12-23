@@ -319,6 +319,8 @@ if not isinstance(dynamic, list):
   dynamic = []
 if not isinstance(version, str) or not version or 'version' in dynamic:
   version = None
+if version is None:
+  version = os.environ.get('SODS_VERSION')
 if version is None and store_name:
   prefix = f'{name}-'
   if store_name.startswith(prefix):
