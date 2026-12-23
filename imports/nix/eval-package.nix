@@ -19,11 +19,25 @@ let
       map (prefix: prefix + path) prefixes;
   isHttpUrl = url: builtins.match "https?://.*" url != null;
 
+  # A source is directly fetchable when it exposes a URL or hash.  Wrapper
+  # derivations (for example resholve's ``unresholved`` build) point ``src`` at
+  # an intermediate derivation whose own ``src`` is the fetchable origin.
+  hasFetchableSource = value:
+    (value.src or null) != null
+    && (
+      ((value.src ? url) && value.src.url != null)
+      || (value.src.urls or [ ]) != [ ]
+      || (value.src ? resolvedUrl)
+      || ((value.src.outputHash or "") != "")
+    );
+
   # Wrapper derivations (for example ``telegram-desktop.override``) carry the
-  # metadata and outputs but leave ``src`` on their ``unwrapped`` build.
+  # metadata and outputs but leave ``src`` on their inner build.
   packageWithSource = value:
-    if (value.src or null) != null then value
+    if hasFetchableSource value then value
     else if value ? unwrapped then packageWithSource value.unwrapped
+    else if value ? unresholved then packageWithSource value.unresholved
+    else if value ? originalSrc then value // { src = value.originalSrc; }
     else value;
 
   metadataFor = package:

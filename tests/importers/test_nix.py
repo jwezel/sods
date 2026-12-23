@@ -25,8 +25,15 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(
     encoding='utf-8'
   )
+  assert 'hasFetchableSource = value:' in expression
   assert 'packageWithSource = value:' in expression
   assert 'else if value ? unwrapped then packageWithSource value.unwrapped' in (
+    expression
+  )
+  assert 'else if value ? unresholved then packageWithSource value.unresholved' in (
+    expression
+  )
+  assert 'else if value ? originalSrc then value // { src = value.originalSrc; }' in (
     expression
   )
   assert 'src = effective.src or null;' in expression
