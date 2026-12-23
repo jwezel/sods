@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -291,10 +292,17 @@ def package_from_nix(
     raise NixConversionError(f'{package_name}: {error}') from error
 
 
+@dataclass(frozen=True)
+class BuiltinDependency:
+  '''A dependency provided by the built-in SODS package set.'''
+
+  variable: str
+
+
 def render_package(
   value: Package,
   *,
-  dependency_modules: tuple[str, ...] = (),
+  dependency_modules: tuple[str | BuiltinDependency, ...] = (),
 ) -> str:
   '''Render a converted package as a Python module.'''
   source = value.source
@@ -321,8 +329,15 @@ def render_package(
     'from sods.pkgs.origin import origin',
     'from sods.pkgs.package import package',
   ]
+  input_variables: list[str] = []
   for dependency in dependency_modules:
-    lines.append(f'from sods_packages.imported.{dependency} import {dependency}')
+    if isinstance(dependency, BuiltinDependency):
+      if dependency.variable not in input_variables:
+        lines.append(f'from sods.pkgs import {dependency.variable}')
+      input_variables.append(dependency.variable)
+    else:
+      lines.append(f'from sods_packages.imported.{dependency} import {dependency}')
+      input_variables.append(dependency)
   lines += [
     '',
     f'{variable} = package(',
@@ -351,9 +366,9 @@ def render_package(
   ]
   if value.outputs != ('out',):
     lines.append(f'  outputs={value.outputs!r},')
-  if dependency_modules:
+  if input_variables:
     lines.extend(
-      ['  inputs=(', *(f'    {module},' for module in dependency_modules), '  ),']
+      ['  inputs=(', *(f'    {module},' for module in input_variables), '  ),']
     )
   lines += [
     '  impure_host_toolchain=True,',

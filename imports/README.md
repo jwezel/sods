@@ -53,9 +53,12 @@ package again, and removes any stale queue entry for the alias. The batch
 importer treats manifest aliases as processed alongside their canonical
 attribute.
 
-Python packages built through the host Python toolchain bridge likewise keep
-their interpreter and Python library graph out of `inputs`; their `dist`
-output is populated from a source distribution when `setup.py` is present.
+Python and Cargo packages built through the host toolchain bridge likewise keep
+their interpreter, compiler, and test-only dependency graphs out of `inputs`;
+Python `dist` outputs are populated from a source distribution when `setup.py`
+is present. Dependency names that match a built-in SODS package (for example
+`bash` or `zlib`) are reused from `sods.pkgs` instead of importing a duplicate
+package.
 
 To triage a queue entry, an agent or developer should either extend
 `src/sods/importers/nix.py`/`imports/nix/eval-package.nix` so the package

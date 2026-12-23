@@ -7,6 +7,7 @@ import pytest
 
 from sods.core.hashing import Hash
 from sods.importers.nix import (
+  BuiltinDependency,
   NixConversionError,
   NixImportError,
   evaluate_nix_package,
@@ -102,6 +103,14 @@ def test_render_package_includes_dependency_inputs() -> None:
   text = render_package(value, dependency_modules=('nix_zlib',))
   assert 'from sods_packages.imported.nix_zlib import nix_zlib' in text
   assert '  inputs=(\n    nix_zlib,\n  ),' in text
+
+
+def test_render_package_imports_builtin_dependencies_from_sods_pkgs() -> None:
+  value = package_from_nix(payload())
+  text = render_package(value, dependency_modules=(BuiltinDependency('bash'),))
+  assert 'from sods.pkgs import bash' in text
+  assert 'from sods_packages.imported' not in text
+  assert '  inputs=(\n    bash,\n  ),' in text
 
 
 def test_package_from_nix_supports_git_sources() -> None:

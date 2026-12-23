@@ -439,6 +439,36 @@ def test_dependency_duplicating_root_package_name_is_queued(
   assert not (repo / 'src/sods_packages/imported/nix_demo.py').exists()
 
 
+def test_dependency_reuses_builtin_package_by_name(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  builtin = _payload('hello')
+  builtin['drvPath'] = 'hello.drv'
+  builtin['dependencies'] = []
+  graph['hello.drv'] = builtin
+  root = graph['root.drv']
+  assert isinstance(root, dict)
+  root['dependencies'] = ['hello.drv']
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  root_module = (repo / 'src/sods_packages/imported/nix_demo.py').read_text(
+    encoding='utf-8'
+  )
+  assert 'from sods.pkgs import hello' in root_module
+  assert '  inputs=(\n    hello,\n  ),' in root_module
+  assert not (repo / 'src/sods_packages/imported/nix_hello.py').exists()
+  manifest = json.loads(
+    (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
+  )
+  assert set(manifest) == {'demo'}
+
+
 def test_python_dependency_graph_uses_host_toolchain(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -453,6 +483,24 @@ def test_python_dependency_graph_uses_host_toolchain(
     encoding='utf-8'
   )
   assert 'setuptools_build_system' in root_module
+  assert 'inputs=' not in root_module
+  assert not (repo / 'src/sods_packages/imported/nix_depdemo.py').exists()
+
+
+def test_cargo_dependency_graph_uses_host_toolchain(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  metadata['buildSystem'] = 'cargo'
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  root_module = (repo / 'src/sods_packages/imported/nix_demo.py').read_text(
+    encoding='utf-8'
+  )
+  assert 'cargo_build_system' in root_module
   assert 'inputs=' not in root_module
   assert not (repo / 'src/sods_packages/imported/nix_depdemo.py').exists()
 

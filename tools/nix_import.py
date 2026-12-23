@@ -14,6 +14,7 @@ from typing import Any
 from sods.core.errors import SodsError
 from sods.importers.nix import (
   MAX_DEPENDENCY_PACKAGES,
+  BuiltinDependency,
   NixConversionError,
   NixImportError,
   evaluate_nix_package,
@@ -21,16 +22,17 @@ from sods.importers.nix import (
   package_from_nix,
   render_package,
 )
+from sods import pkgs as sods_pkgs
 from sods.pkgs import PACKAGES
 from sods.pkgs.package import Package
 
 TARGET_RE = re.compile(r'^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*$')
 REV_RE = re.compile(r'^[0-9a-f]{40}$')
 
-# Python build systems install through the host Python toolchain bridge; their
-# Nix dependency graphs contain the interpreter and test-only Python packages,
-# which are not separate SODS inputs.
-HOST_PYTHON_BUILD_SYSTEMS = frozenset({'pyproject', 'setuptools'})
+# These build systems run through the host toolchain bridge; their Nix
+# dependency graphs contain compiler toolchains and test-only packages, which
+# are not separate SODS inputs.
+HOST_TOOLCHAIN_BUILD_SYSTEMS = frozenset({'pyproject', 'setuptools', 'cargo'})
 
 
 @dataclass
@@ -262,6 +264,15 @@ def _resolve_root_package(
   return value, nix_module_name(value.name)
 
 
+def _builtin_dependency_variable(name: str) -> str | None:
+  '''Return the ``sods.pkgs`` variable for a built-in package, if any.'''
+  variable = re.sub(r'\W+', '_', name).strip('_')
+  value = getattr(sods_pkgs, variable, None)
+  if isinstance(value, Package) and value.name == name:
+    return variable
+  return None
+
+
 def _plan_graph_import(
   attr: str,
   metadata: dict[str, Any],
@@ -280,11 +291,11 @@ def _plan_graph_import(
       f'(limit {MAX_DEPENDENCY_PACKAGES})'
     )
   planned: list[_PlannedModule] = []
-  planned_by_key: dict[str, str | None] = {}
-  planned_names: dict[str, str] = {}
+  planned_by_key: dict[str, str | BuiltinDependency | None] = {}
+  planned_names: dict[str, str | BuiltinDependency] = {}
   visiting: set[str] = set()
 
-  def visit(key: str) -> str | None:
+  def visit(key: str) -> str | BuiltinDependency | None:
     if key in planned_by_key:
       return planned_by_key[key]
     if key in visiting:
@@ -317,12 +328,17 @@ def _plan_graph_import(
         planned_by_key[key] = planned_names[value.name]
         return planned_names[value.name]
       if value.name in existing_names:
-        raise NixConversionError(
-          f'{attr}: dependency package name already exists: {value.name}'
-        )
+        variable = _builtin_dependency_variable(value.name)
+        if variable is None:
+          raise NixConversionError(
+            f'{attr}: dependency package name already exists: {value.name}'
+          )
+        dependency = BuiltinDependency(variable)
+        planned_by_key[key] = dependency
+        return dependency
     visiting.add(key)
     try:
-      dependency_modules: list[str] = []
+      dependency_modules: list[str | BuiltinDependency] = []
       for dependency_key in raw_dependencies:
         dependency_module = visit(dependency_key)
         if (
@@ -348,7 +364,7 @@ def _plan_graph_import(
       visiting.discard(key)
 
   root_module = visit(root_key)
-  if root_module is None:
+  if not isinstance(root_module, str):
     raise NixConversionError(f'{attr}: root package is missing a fetchable source')
   return planned, root_module
 
@@ -399,7 +415,7 @@ def run_import(
           continue
       if (
         isinstance(metadata.get('dependencyGraph'), dict)
-        and metadata.get('buildSystem') not in HOST_PYTHON_BUILD_SYSTEMS
+        and metadata.get('buildSystem') not in HOST_TOOLCHAIN_BUILD_SYSTEMS
       ):
         planned, root_module = _plan_graph_import(
           attr, metadata, manifest, existing_names
