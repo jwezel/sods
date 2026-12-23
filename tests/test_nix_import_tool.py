@@ -386,6 +386,59 @@ def test_dependency_without_fetchable_source_uses_host_toolchain(
   assert 'nuke-refs' not in manifest
 
 
+def test_duplicate_dependency_names_reuse_first_planned_module(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency = graph['depdemo.drv']
+  assert isinstance(dependency, dict)
+  variant = dict(dependency)
+  variant['drvPath'] = 'variant.drv'
+  variant['dependencies'] = ['root.drv']
+  graph['variant.drv'] = variant
+  root = graph['root.drv']
+  assert isinstance(root, dict)
+  root['dependencies'] = ['depdemo.drv', 'variant.drv']
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  output = capsys.readouterr().out
+  assert 'summary: 1 imported, 0 queued' in output
+  root_module = (repo / 'src/sods_packages/imported/nix_demo.py').read_text(
+    encoding='utf-8'
+  )
+  assert root_module.count('from sods_packages.imported.nix_depdemo') == 1
+  assert root_module.count('    nix_depdemo,\n') == 1
+  manifest = json.loads(
+    (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
+  )
+  assert set(manifest) == {'demo', 'depdemo'}
+  assert manifest['depdemo']['attr'] == 'dependency:depdemo.drv'
+
+
+def test_dependency_duplicating_root_package_name_is_queued(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency = _payload('demo')
+  dependency['drvPath'] = 'depdemo.drv'
+  dependency['dependencies'] = []
+  graph['depdemo.drv'] = dependency
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  output = capsys.readouterr().out
+  assert 'queued demo -> imports/queue/nix/demo.json' in output
+  assert 'dependency duplicates root package name: demo' in output
+  assert not (repo / 'src/sods_packages/imported/nix_demo.py').exists()
+
+
 def test_python_dependency_graph_uses_host_toolchain(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

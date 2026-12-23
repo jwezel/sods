@@ -39,7 +39,11 @@ without writing partial dependency modules. Dependencies without a fetchable
 source (hooks such as `nuke-refs`, which carry a local-path `src` without URL
 or hash, and bootstrap helpers) still use the host toolchain bridge and are
 skipped when planning the dependency graph; replacing that bridge with pure
-SODS bootstrap packages is a separate migration.
+SODS bootstrap packages is a separate migration. Nixpkgs graphs also list the
+same package name on several derivations (bootstrap variants or different
+versions); because SODS packages are identified by name, the planner reuses
+the first already imported or planned module for duplicate names instead of
+failing the import.
 
 Renamed Nixpkgs attribute aliases (`warnAlias`) are detected from the
 `evaluation warning: '<old>' has been renamed to '<new>'` emitted by Nix. When

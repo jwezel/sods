@@ -22,6 +22,7 @@ from sods.importers.nix import (
   render_package,
 )
 from sods.pkgs import PACKAGES
+from sods.pkgs.package import Package
 
 TARGET_RE = re.compile(r'^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*$')
 REV_RE = re.compile(r'^[0-9a-f]{40}$')
@@ -239,7 +240,7 @@ def _resolve_root_package(
   metadata: dict[str, Any],
   manifest: dict[str, dict[str, Any]],
   existing_names: frozenset[str],
-) -> tuple[Any, str]:
+) -> tuple[Package, str]:
   value = package_from_nix(metadata)
   candidate = _attr_package_name(attr)
   if value.name in existing_names and value.name not in manifest:
@@ -299,32 +300,45 @@ def _plan_graph_import(
       isinstance(item, str) for item in raw_dependencies
     ):
       raise NixConversionError(f'{attr}: invalid dependencies for {key}')
+    value: Package | None = None
+    module = ''
+    if key != root_key:
+      # Resolve the dependency name before descending: Nixpkgs graphs list
+      # the same package several times (bootstrap variants, different
+      # versions), but SODS packages are identified by name.  Reuse the
+      # already planned or imported module instead of duplicating it.
+      value = package_from_nix(node)
+      module = nix_module_name(value.name)
+      existing = manifest.get(value.name)
+      if existing is not None:
+        planned_by_key[key] = existing['module']
+        return existing['module']
+      if value.name in planned_names:
+        planned_by_key[key] = planned_names[value.name]
+        return planned_names[value.name]
+      if value.name in existing_names:
+        raise NixConversionError(
+          f'{attr}: dependency package name already exists: {value.name}'
+        )
     visiting.add(key)
     try:
       dependency_modules: list[str] = []
       for dependency_key in raw_dependencies:
-        module = visit(dependency_key)
-        if module is not None and module not in dependency_modules:
-          dependency_modules.append(module)
+        dependency_module = visit(dependency_key)
+        if (
+          dependency_module is not None and dependency_module not in dependency_modules
+        ):
+          dependency_modules.append(dependency_module)
       if key == root_key:
         value, module = _resolve_root_package(attr, metadata, manifest, existing_names)
         attr_label = attr
-      else:
-        value = package_from_nix(node)
-        module = nix_module_name(value.name)
-        attr_label = f'dependency:{key}'
-        existing = manifest.get(value.name)
-        if existing is not None:
-          planned_by_key[key] = existing['module']
-          return existing['module']
-        if value.name in existing_names:
+        if value.name in planned_names:
           raise NixConversionError(
-            f'{attr}: dependency package name already exists: {value.name}'
+            f'{attr}: dependency duplicates root package name: {value.name}'
           )
-      if value.name in planned_names:
-        raise NixConversionError(
-          f'{attr}: duplicate dependency package name: {value.name}'
-        )
+      else:
+        assert value is not None
+        attr_label = f'dependency:{key}'
       rendered = render_package(value, dependency_modules=tuple(dependency_modules))
       planned.append(_PlannedModule(value.name, attr_label, module, rendered))
       planned_names[value.name] = module
