@@ -184,8 +184,20 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
   urls: tuple[str, ...] = ()
   if isinstance(raw_urls, list):
     urls = tuple(item for item in raw_urls if isinstance(item, str) and item)
-  url = _text(raw.get('url')) or (urls[0] if urls else '')
-  url, *fallbacks = _resolve_urls(name, url, urls)
+  raw_resolved = raw.get('resolvedUrls')
+  resolved: tuple[str, ...] = ()
+  if isinstance(raw_resolved, list):
+    resolved = tuple(
+      item
+      for item in raw_resolved
+      if isinstance(item, str) and item.startswith(('http://', 'https://'))
+    )
+  url = resolved[0] if resolved else _text(raw.get('url')) or (urls[0] if urls else '')
+  if resolved:
+    expanded_urls = resolved
+  else:
+    expanded_urls = urls
+  url, *fallbacks = _resolve_urls(name, url, expanded_urls)
   mirrors = tuple(fallbacks)
   hash_text = _text(raw.get('sha256'))
   if not hash_text:
@@ -376,7 +388,7 @@ def evaluate_nix_package(
     f'attrPath = pkgs.lib.splitString "." {json.dumps(attr)}; '
     'pkg = pkgs.lib.attrByPath attrPath null pkgs; '
     f'in if pkg == null then throw "nix package not found: {attr}" '
-    'else extract pkg'
+    'else extract { pkgs = pkgs; pkg = pkg }'
   )
   command = [
     nix_bin,

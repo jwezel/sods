@@ -34,6 +34,8 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'else if hasInput "meson" || hasInput "ninja" then "meson"' in expression
   assert 'hasInput "python3"' in expression
   assert 'hasInput "setuptools"' in expression
+  assert 'resolvedUrls = resolvedUrls;' in expression
+  assert 'mirrors.nix' in expression
   assert 'dependencyGraph = builtins.listToAttrs' in expression
   assert 'builtins.genericClosure' in expression
   assert 'fetchable = value:' in expression
@@ -235,6 +237,28 @@ def test_package_from_nix_expands_gnu_mirror_urls() -> None:
   assert value.source is not None
   assert value.source.url == 'https://ftpmirror.gnu.org/hello/hello-2.12.3.tar.gz'
   assert value.source.urls == ('https://ftp.gnu.org/pub/gnu/hello/hello-2.12.3.tar.gz',)
+
+
+def test_package_from_nix_uses_nix_resolved_mirror_urls() -> None:
+  original = payload()
+  original['source'] = {
+    'name': 'anthy-9100h.tar.gz',
+    'url': 'mirror://osdn/anthy/37536/anthy-9100h.tar.gz',
+    'urls': ['mirror://osdn/anthy/37536/anthy-9100h.tar.gz'],
+    'resolvedUrls': [
+      'https://osdn.dl.osdn.jp/anthy/37536/anthy-9100h.tar.gz',
+      'https://osdn.mirror.constant.com/anthy/37536/anthy-9100h.tar.gz',
+    ],
+    'sha256': SHA_HEX,
+    'outputHashMode': 'flat',
+    'rev': '',
+  }
+  value = package_from_nix(original)
+  assert value.source is not None
+  assert value.source.url == ('https://osdn.dl.osdn.jp/anthy/37536/anthy-9100h.tar.gz')
+  assert value.source.urls == (
+    'https://osdn.mirror.constant.com/anthy/37536/anthy-9100h.tar.gz',
+  )
 
 
 @pytest.mark.parametrize(

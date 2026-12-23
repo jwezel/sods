@@ -1,5 +1,24 @@
-pkg:
+{ pkgs, pkg }:
 let
+  # Nixpkgs rewrites ``mirror://site/path`` using its own mirror table.  Expose
+  # every resolved HTTP(S) URL so the importer can use a real origin URL and
+  # preserve fallbacks instead of treating the mirror URL as a source URL.
+  mirrorTable = import (pkgs.path + "/pkgs/build-support/fetchurl/mirrors.nix");
+  resolveMirrorUrl = url:
+    let
+      parts = builtins.match "mirror://([[:alpha:]]+)/(.+)" url;
+    in
+    if parts == null then
+      [ url ]
+    else
+      let
+        site = builtins.head parts;
+        path = builtins.elemAt parts 1;
+        prefixes = mirrorTable.${site} or [ ];
+      in
+      map (prefix: prefix + path) prefixes;
+  isHttpUrl = url: builtins.match "https?://.*" url != null;
+
   # Wrapper derivations (for example ``telegram-desktop.override``) carry the
   # metadata and outputs but leave ``src`` on their ``unwrapped`` build.
   packageWithSource = value:
@@ -23,6 +42,13 @@ let
       srcUrls =
         if src == null then [ ]
         else (src.urls or (if srcUrl == null then [ ] else [ srcUrl ]));
+      resolvedUrls =
+        if src == null then [ ]
+        else
+          let
+            resolved = builtins.concatLists (map resolveMirrorUrl srcUrls);
+            withResolvedUrl = if src ? resolvedUrl then resolved ++ [ src.resolvedUrl ] else resolved;
+          in builtins.filter isHttpUrl withResolvedUrl;
       licenseValue = meta.license or "";
       license =
         if licenseValue == "" then ""
@@ -69,6 +95,7 @@ let
           name = src.name or "";
           url = srcUrl;
           urls = srcUrls;
+          resolvedUrls = resolvedUrls;
           sha256 = src.outputHash or "";
           outputHashAlgo = src.outputHashAlgo or "";
           outputHashMode = src.outputHashMode or "flat";
