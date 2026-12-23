@@ -26,6 +26,13 @@ from sods.pkgs import PACKAGES
 GENERATED_MANIFEST = 'imports/nix/imported.json'
 GENERATED_REGISTRY = 'src/sods_packages/__init__.py'
 
+# Concurrent git readers (status refreshes, editors, index scans) hold the
+# index lock for milliseconds.  The publisher must wait for such locks instead
+# of crashing the worker and replaying a whole batch's imports.
+LOCK_RETRIES = 8
+LOCK_RETRY_SECONDS = 0.5
+STALE_LOCK_SECONDS = 120.0
+
 # The worker pulls the code repository before every batch, but Python keeps
 # already-imported modules in memory for the process lifetime.  Conversion
 # fixes published by triage only apply after the process is replaced, so the
@@ -57,6 +64,11 @@ def _merge_manifest(
   return merged
 
 
+def _is_lock_error(text: str) -> bool:
+  lowered = text.lower()
+  return 'index.lock' in lowered or 'another git process seems to be running' in lowered
+
+
 def _valid_manifest(manifest: object) -> bool:
   if not isinstance(manifest, dict):
     return False
@@ -76,13 +88,50 @@ class GitPublisher:
   remote: str = 'origin'
   branch: str = 'main'
 
-  def _git(self, *arguments: str) -> subprocess.CompletedProcess[str]:
+  def _raw_git(self, *arguments: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
       ['git', '-C', str(self.repo_root), *arguments],
       capture_output=True,
       text=True,
       check=False,
     )
+
+  def _index_lock_path(self) -> Path | None:
+    completed = self._raw_git('rev-parse', '--git-path', 'index.lock')
+    value = completed.stdout.strip()
+    if completed.returncode != 0 or not value:
+      return None
+    path = Path(value)
+    return path if path.is_absolute() else self.repo_root / path
+
+  def _discard_stale_index_lock(self) -> bool:
+    '''Remove an index lock abandoned by a killed git process.'''
+    path = self._index_lock_path()
+    if path is None or not path.is_file():
+      return False
+    try:
+      age = time.time() - path.stat().st_mtime
+    except OSError:
+      return False
+    if age < STALE_LOCK_SECONDS:
+      return False
+    try:
+      path.unlink()
+    except OSError:
+      return False
+    return True
+
+  def _git(self, *arguments: str) -> subprocess.CompletedProcess[str]:
+    completed = self._raw_git(*arguments)
+    for attempt in range(LOCK_RETRIES):
+      if completed.returncode == 0 or not _is_lock_error(completed.stderr):
+        return completed
+      if self._discard_stale_index_lock():
+        completed = self._raw_git(*arguments)
+        continue
+      time.sleep(LOCK_RETRY_SECONDS * (attempt + 1))
+      completed = self._raw_git(*arguments)
+    return completed
 
   def _conflicts(self) -> bool:
     return bool(self._git('diff', '--name-only', '--diff-filter=U').stdout.strip())

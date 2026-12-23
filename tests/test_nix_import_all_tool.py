@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -414,6 +415,83 @@ def test_git_publisher_detects_importer_code_changes(tmp_path: Path) -> None:
   subprocess.run(['git', '-C', str(repo), 'add', '-A'], check=True)
   subprocess.run(['git', '-C', str(repo), 'commit', '-m', 'conversion fix'], check=True)
   assert publisher.code_changed(generated, publisher.revision()) is True
+
+
+def _publisher_repo(tmp_path: Path) -> tuple[Path, Path, ModuleType]:
+  '''Create a bare remote plus a publishing clone with generated files.'''
+  tool = _load_tool()
+  remote = tmp_path / 'remote.git'
+  repo = tmp_path / 'repo'
+  subprocess.run(
+    ['git', 'init', '--bare', '--initial-branch=main', str(remote)], check=True
+  )
+  subprocess.run(['git', 'clone', str(remote), str(repo)], check=True)
+  subprocess.run(
+    ['git', '-C', str(repo), 'config', 'user.email', 'test@example.test'], check=True
+  )
+  subprocess.run(['git', '-C', str(repo), 'config', 'user.name', 'Test'], check=True)
+  (repo / 'imports/nix').mkdir(parents=True)
+  (repo / 'imports/nix/imported.json').write_text('{}\n', encoding='utf-8')
+  (repo / 'src/sods_packages/imported').mkdir(parents=True)
+  (repo / 'src/sods_packages/imported/nix_demo.py').write_text(
+    'DEMO = 1\n', encoding='utf-8'
+  )
+  return repo, remote, tool
+
+
+def test_git_publisher_waits_for_transient_index_lock(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  if shutil.which('git') is None:
+    pytest.skip('git is required')
+  repo, remote, tool = _publisher_repo(tmp_path)
+  lock = repo / '.git' / 'index.lock'
+  lock.write_text('', encoding='utf-8')
+  sleeps: list[float] = []
+
+  def release(seconds: float) -> None:
+    sleeps.append(seconds)
+    lock.unlink(missing_ok=True)
+
+  monkeypatch.setattr(tool.time, 'sleep', release)
+  publisher = tool.GitPublisher(repo)  # type: ignore[attr-defined]
+  assert publisher.publish('test batch') is True
+  assert sleeps
+  assert not lock.exists()
+  log = subprocess.run(
+    ['git', '--git-dir', str(remote), 'log', '-1', '--format=%s', 'main'],
+    capture_output=True,
+    text=True,
+    check=True,
+  )
+  assert log.stdout.strip() == 'test batch'
+
+
+def test_git_publisher_discards_stale_index_lock(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  if shutil.which('git') is None:
+    pytest.skip('git is required')
+  repo, remote, tool = _publisher_repo(tmp_path)
+  lock = repo / '.git' / 'index.lock'
+  lock.write_text('', encoding='utf-8')
+  stale = time.time() - 3600
+  os.utime(lock, (stale, stale))
+
+  def fail_sleep(seconds: float) -> None:
+    raise AssertionError('stale lock must not wait for retries')
+
+  monkeypatch.setattr(tool.time, 'sleep', fail_sleep)
+  publisher = tool.GitPublisher(repo)  # type: ignore[attr-defined]
+  assert publisher.publish('test batch') is True
+  assert not lock.exists()
+  log = subprocess.run(
+    ['git', '--git-dir', str(remote), 'log', '-1', '--format=%s', 'main'],
+    capture_output=True,
+    text=True,
+    check=True,
+  )
+  assert log.stdout.strip() == 'test batch'
 
 
 def test_run_all_raises_code_changed_between_batches(tmp_path: Path) -> None:
