@@ -342,6 +342,50 @@ def test_dependency_graph_is_imported_before_root(
   assert "('depdemo', nix_depdemo)" in registry
 
 
+def test_dependency_without_fetchable_source_uses_host_toolchain(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  hook = dict(_payload('nuke-refs'))
+  hook['pname'] = ''
+  hook['name'] = 'nuke-refs'
+  hook['version'] = ''
+  hook['source'] = {
+    'name': '',
+    'url': None,
+    'urls': [],
+    'sha256': '',
+    'outputHashMode': 'flat',
+    'rev': '',
+  }
+  hook['drvPath'] = 'nuke-refs.drv'
+  hook['dependencies'] = []
+  graph['nuke-refs.drv'] = hook
+  root = graph['root.drv']
+  assert isinstance(root, dict)
+  root['dependencies'] = ['depdemo.drv', 'nuke-refs.drv']
+  dependency = graph['depdemo.drv']
+  assert isinstance(dependency, dict)
+  dependency['dependencies'] = ['nuke-refs.drv']
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  root_module = (repo / 'src/sods_packages/imported/nix_demo.py').read_text(
+    encoding='utf-8'
+  )
+  assert '  inputs=(\n    nix_depdemo,\n  ),' in root_module
+  assert 'nuke_refs' not in root_module
+  assert not (repo / 'src/sods_packages/imported/nix_nuke_refs.py').exists()
+  manifest = json.loads(
+    (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
+  )
+  assert 'nuke-refs' not in manifest
+
+
 def test_python_dependency_graph_uses_host_toolchain(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

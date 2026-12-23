@@ -36,6 +36,9 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'hasInput "setuptools"' in expression
   assert 'dependencyGraph = builtins.listToAttrs' in expression
   assert 'builtins.genericClosure' in expression
+  assert 'fetchable = value:' in expression
+  assert '((src ? url) || (src.urls or [ ]) != [ ])' in expression
+  assert '((src.outputHash or "") != "")' in expression
 
 
 def payload(**overrides: object) -> dict[str, object]:
@@ -158,8 +161,7 @@ def test_package_from_nix_treats_tag_tarballs_as_url_sources() -> None:
   original['source'] = {
     'name': 'source',
     'url': (
-      'https://github.com/example/tagged-tarball/archive/refs/tags/'
-      'v1.5.7-R1.tar.gz'
+      'https://github.com/example/tagged-tarball/archive/refs/tags/' 'v1.5.7-R1.tar.gz'
     ),
     'urls': [],
     'sha256': SHA_HEX,

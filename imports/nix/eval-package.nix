@@ -78,8 +78,9 @@ let
     };
 
   # Explicit derivation inputs are output references: their outputs must exist
-  # before this package can build.  Hooks and bootstrap helpers without source
-  # remain the responsibility of the toolchain bridge.
+  # before this package can build.  Hooks and bootstrap helpers without a
+  # fetchable source (for example ``nuke-refs``, whose ``src`` is a local path
+  # without URL or hash) remain the responsibility of the toolchain bridge.
   directDependencies = package:
     let
       effective = packageWithSource package;
@@ -87,10 +88,15 @@ let
         (effective.nativeBuildInputs or [ ])
         ++ (effective.buildInputs or [ ])
         ++ (effective.propagatedBuildInputs or [ ]);
+      fetchable = value:
+        let src = value.src or null;
+        in src != null
+        && ((src ? url) || (src.urls or [ ]) != [ ])
+        && ((src.outputHash or "") != "");
       usable = value:
         builtins.isAttrs value
         && (value.type or "") == "derivation"
-        && (value.src or null) != null;
+        && fetchable value;
       keyed = map (value: {
         key = builtins.unsafeDiscardStringContext value.drvPath;
         pkg = value;

@@ -26,18 +26,20 @@ Each queued entry contains:
 
 `eval-package.nix` also returns the package's `drvPath` and a
 `dependencyGraph` of explicit derivation inputs (`nativeBuildInputs`,
-`buildInputs`, `propagatedBuildInputs`) that have source metadata. The graph
-maps each dependency derivation path to its metadata and the dependency keys
-it needs. The importer converts these dependencies recursively and emits them
-as generated package modules before rendering the root package with
-`inputs=(...)`, so SODS builds dependencies first. Dependency modules are
+`buildInputs`, `propagatedBuildInputs`) that have a fetchable source (URL and
+hash). The graph maps each dependency derivation path to its metadata and the
+dependency keys it needs. The importer converts these dependencies recursively
+and emits them as generated package modules before rendering the root package
+with `inputs=(...)`, so SODS builds dependencies first. Dependency modules are
 recorded in `imported.json` with synthetic `dependency:<drvPath>` attrs.
 
 Dependencies that do not convert yet (unsupported build system, name
 collision, cycle, or a graph larger than 128 packages) queue the root package
-without writing partial dependency modules. Dependencies without source
-(hooks and bootstrap helpers) still use the host toolchain bridge; replacing
-that bridge with pure SODS bootstrap packages is a separate migration.
+without writing partial dependency modules. Dependencies without a fetchable
+source (hooks such as `nuke-refs`, which carry a local-path `src` without URL
+or hash, and bootstrap helpers) still use the host toolchain bridge and are
+skipped when planning the dependency graph; replacing that bridge with pure
+SODS bootstrap packages is a separate migration.
 
 Renamed Nixpkgs attribute aliases (`warnAlias`) are detected from the
 `evaluation warning: '<old>' has been renamed to '<new>'` emitted by Nix. When

@@ -213,6 +213,27 @@ class _PlannedModule:
   rendered: str
 
 
+def _is_bridge_dependency(node: dict[str, Any]) -> bool:
+  '''Return whether a dependency graph node has no fetchable source.
+
+  Nixpkgs setup hooks and bootstrap helpers (for example ``nuke-refs``) are
+  derivations whose source is a local path without URL or hash.  They cannot
+  be converted into SODS packages and remain the responsibility of the host
+  toolchain bridge.
+  '''
+  source = node.get('source')
+  if not isinstance(source, dict):
+    return True
+  url = source.get('url')
+  urls = source.get('urls')
+  has_url = (isinstance(url, str) and bool(url)) or (
+    isinstance(urls, list) and any(isinstance(item, str) and item for item in urls)
+  )
+  sha256 = source.get('sha256')
+  has_hash = isinstance(sha256, str) and bool(sha256)
+  return not (has_url and has_hash)
+
+
 def _resolve_root_package(
   attr: str,
   metadata: dict[str, Any],
@@ -258,11 +279,11 @@ def _plan_graph_import(
       f'(limit {MAX_DEPENDENCY_PACKAGES})'
     )
   planned: list[_PlannedModule] = []
-  planned_by_key: dict[str, str] = {}
+  planned_by_key: dict[str, str | None] = {}
   planned_names: dict[str, str] = {}
   visiting: set[str] = set()
 
-  def visit(key: str) -> str:
+  def visit(key: str) -> str | None:
     if key in planned_by_key:
       return planned_by_key[key]
     if key in visiting:
@@ -270,6 +291,9 @@ def _plan_graph_import(
     node = graph.get(key)
     if not isinstance(node, dict):
       raise NixConversionError(f'{attr}: missing dependency node {key}')
+    if key != root_key and _is_bridge_dependency(node):
+      planned_by_key[key] = None
+      return None
     raw_dependencies = node.get('dependencies', [])
     if not isinstance(raw_dependencies, list) or not all(
       isinstance(item, str) for item in raw_dependencies
@@ -280,7 +304,7 @@ def _plan_graph_import(
       dependency_modules: list[str] = []
       for dependency_key in raw_dependencies:
         module = visit(dependency_key)
-        if module not in dependency_modules:
+        if module is not None and module not in dependency_modules:
           dependency_modules.append(module)
       if key == root_key:
         value, module = _resolve_root_package(attr, metadata, manifest, existing_names)
@@ -310,6 +334,8 @@ def _plan_graph_import(
       visiting.discard(key)
 
   root_module = visit(root_key)
+  if root_module is None:
+    raise NixConversionError(f'{attr}: root package is missing a fetchable source')
   return planned, root_module
 
 
@@ -339,8 +365,7 @@ def run_import(
           (
             name
             for name, entry in manifest.items()
-            if entry['attr'] == alias_attr
-            or alias_attr in entry.get('aliases', ())
+            if entry['attr'] == alias_attr or alias_attr in entry.get('aliases', ())
           ),
           None,
         )
@@ -355,14 +380,13 @@ def run_import(
           if queue_file.is_file():
             queue_file.unlink()
           results.append(
-            ImportResult(
-              attr=attr, package=existing_name, module=entry['module']
-            )
+            ImportResult(attr=attr, package=existing_name, module=entry['module'])
           )
           continue
-      if isinstance(metadata.get('dependencyGraph'), dict) and metadata.get(
-        'buildSystem'
-      ) not in HOST_PYTHON_BUILD_SYSTEMS:
+      if (
+        isinstance(metadata.get('dependencyGraph'), dict)
+        and metadata.get('buildSystem') not in HOST_PYTHON_BUILD_SYSTEMS
+      ):
         planned, root_module = _plan_graph_import(
           attr, metadata, manifest, existing_names
         )
