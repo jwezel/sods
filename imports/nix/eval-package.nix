@@ -52,13 +52,28 @@ let
     );
 
   # Wrapper derivations (for example ``telegram-desktop.override``) carry the
-  # metadata and outputs but leave ``src`` on their inner build.
-  packageWithSource = value:
-    if hasFetchableSource value then value
-    else if value ? unwrapped then packageWithSource value.unwrapped
-    else if value ? unresholved then packageWithSource value.unresholved
+  # metadata and outputs but leave ``src`` on their inner build.  Follow
+  # wrapper and aggregated environment structures recursively, with a depth
+  # bound so a malformed wrapper chain cannot recurse forever.
+  packageWithSourceDepth = depth: value:
+    if depth <= 0 then value
+    else if hasFetchableSource value then value
+    else if value ? unwrapped then packageWithSourceDepth (depth - 1) value.unwrapped
+    else if value ? unresholved then packageWithSourceDepth (depth - 1) value.unresholved
     else if value ? originalSrc then value // { src = value.originalSrc; }
+    else if (value ? paths) && builtins.isList value.paths then
+      let
+        candidates = builtins.filter builtins.isAttrs value.paths;
+        found = builtins.filter (
+          item: hasFetchableSource (packageWithSourceDepth (depth - 1) item)
+        ) candidates;
+      in
+      if found == [ ] then value
+      else
+        let resolved = packageWithSourceDepth (depth - 1) (builtins.head found);
+        in value // { src = resolved.src; };
     else value;
+  packageWithSource = value: packageWithSourceDepth 4 value;
 
   # A fixed-output ``fetchurl`` derivation (for example all-cabal-hashes) is
   # itself the package: its URL and hash live on the derivation instead of a

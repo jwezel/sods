@@ -27,13 +27,17 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
     encoding='utf-8'
   )
   assert 'hasFetchableSource = value:' in expression
-  assert 'packageWithSource = value:' in expression
-  assert 'else if value ? unwrapped then packageWithSource value.unwrapped' in (
-    expression
+  assert 'packageWithSourceDepth = depth: value:' in expression
+  assert 'packageWithSource = value: packageWithSourceDepth 4 value;' in expression
+  assert (
+    'else if value ? unwrapped then packageWithSourceDepth (depth - 1) value.unwrapped'
+    in (expression)
   )
-  assert 'else if value ? unresholved then packageWithSource value.unresholved' in (
-    expression
+  assert (
+    'else if value ? unresholved then packageWithSourceDepth (depth - 1) value.unresholved'
+    in (expression)
   )
+  assert 'else if (value ? paths) && builtins.isList value.paths then' in expression
   assert 'else if value ? originalSrc then value // { src = value.originalSrc; }' in (
     expression
   )
@@ -41,8 +45,9 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert '(effective ? src) && effective.src != null' in expression
   assert 'else if effective ? srcs then effective.srcs' in expression
   assert 'selectFetchableSource = value:' in expression
-  assert 'src = if builtins.isList rawSrc then selectFetchableSource rawSrc else rawSrc;' in (
-    expression
+  assert (
+    'src = if builtins.isList rawSrc then selectFetchableSource rawSrc else rawSrc;'
+    in (expression)
   )
   assert 'isFixedOutputFetch = value:' in expression
   assert 'isFetchOnly = src == null && isFixedOutputFetch effective;' in expression
