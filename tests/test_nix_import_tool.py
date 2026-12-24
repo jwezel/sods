@@ -753,6 +753,64 @@ def test_host_toolchain_dependency_is_skipped(
   assert 'cmake' not in manifest
 
 
+def test_dependency_with_different_version_gets_versioned_name(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  manifest_path = repo / 'imports' / 'nix' / 'imported.json'
+  manifest_path.parent.mkdir(parents=True)
+  manifest_path.write_text(
+    json.dumps(
+      {
+        'depdemo': {
+          'attr': 'dependency:old.drv',
+          'module': 'nix_depdemo',
+          'variable': 'nix_depdemo',
+          'nixpkgs_rev': REV,
+        }
+      }
+    ),
+    encoding='utf-8',
+  )
+  modules = repo / 'src' / 'sods_packages' / 'imported'
+  modules.mkdir(parents=True)
+  (modules / 'nix_depdemo.py').write_text(
+    'from sods.pkgs.origin import origin\n'
+    'from sods.pkgs.package import package\n'
+    'nix_depdemo = package(\n'
+    "  name='depdemo',\n"
+    "  version='1.0',\n"
+    "  source=origin(name='source', sha256=SHA, url='https://example.test/depdemo-1.0.tar.gz'),\n"
+    ')\n'.replace('SHA', repr(SHA)),
+    encoding='utf-8',
+  )
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency = dict(graph['depdemo.drv'])
+  dependency['name'] = 'depdemo-2.0'
+  dependency['version'] = '2.0'
+  dependency['source'] = {
+    **dependency['source'],
+    'name': 'depdemo-2.0.tar.gz',
+    'url': 'https://example.test/depdemo-2.0.tar.gz',
+    'sha256': 'c' * 64,
+  }
+  graph['depdemo.drv'] = dependency
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  root_module = (modules / 'nix_demo.py').read_text(encoding='utf-8')
+  assert (
+    'from sods_packages.imported.nix_depdemo_2_0 import nix_depdemo_2_0' in root_module
+  )
+  assert '    nix_depdemo_2_0,\n' in root_module
+  manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  assert set(manifest) == {'demo', 'depdemo', 'depdemo-2.0'}
+  assert manifest['depdemo']['module'] == 'nix_depdemo'
+  assert manifest['depdemo-2.0']['module'] == 'nix_depdemo_2_0'
+
+
 def test_duplicate_dependency_names_reuse_first_planned_module(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

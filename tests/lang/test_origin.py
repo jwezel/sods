@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import lzma
+import os
 import shutil
 import subprocess
 import tarfile
@@ -151,6 +152,29 @@ def test_recursive_tar_archive_origin_unpacks_and_strips_the_root(
   )
   path = ensure_origin(store, value)
   assert (Path(path.path) / 'README').read_text() == 'demo\n'
+
+
+def test_recursive_tar_archive_preserves_symlink_targets(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  tree = tmp_path / 'demo-1.0'
+  (tree / 'tests' / 'expired').mkdir(parents=True)
+  (tree / 'tests' / 'client').symlink_to('../expired/ca/')
+  archive = tmp_path / 'source.tar.gz'
+  with tarfile.open(archive, 'w:gz') as bundle:
+    bundle.add(tree, arcname='demo-1.0')
+  expected = tmp_path / 'expected'
+  (expected / 'tests' / 'expired').mkdir(parents=True)
+  (expected / 'tests' / 'client').symlink_to('../expired/ca/')
+  value = origin(
+    'source',
+    sha256(dump_path(expected)),
+    url=archive.as_uri(),
+    recursive=True,
+    directory=True,
+  )
+  path = ensure_origin(store, value)
+  assert os.readlink(Path(path.path) / 'tests' / 'client') == '../expired/ca/'
 
 
 def test_recursive_origin_falls_back_to_a_substitute_nar(

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import re
 import sys
@@ -24,6 +25,7 @@ from nix_blacklist import (
 from nix_registry import render_registry as _render_registry  # noqa: E402
 
 from sods.core.errors import SodsError
+from sods.core.hashing import Hash
 from sods.importers.nix import (
   MAX_DEPENDENCY_PACKAGES,
   BuiltinDependency,
@@ -397,11 +399,93 @@ def _dependency_error(attr: str, node: dict[str, Any], error: SodsError) -> Sods
   return type(error)(f'{prefix}{message}')
 
 
+def _literal(node: ast.AST | None) -> Any:
+  '''Return a string constant from a generated package module.'''
+  if isinstance(node, ast.Constant) and isinstance(node.value, str):
+    return node.value
+  return None
+
+
+def _package_identity(value: Package) -> tuple[str, str, str]:
+  '''Return the version, source hash, and commit of a package.'''
+  origin = value.fixed_origin or value.source
+  if origin is None:
+    return (value.version, '', '')
+  return (value.version, origin.sha256.sri(), origin.commit or '')
+
+
+def _module_identity(output_repo: Path, module: str) -> tuple[str, str, str] | None:
+  '''Read a generated module's package identity without importing it.'''
+  path = output_repo / 'src' / 'sods_packages' / 'imported' / f'{module}.py'
+  try:
+    tree = ast.parse(path.read_text(encoding='utf-8'))
+  except (OSError, SyntaxError):
+    return None
+  for statement in tree.body:
+    if not isinstance(statement, ast.Assign):
+      continue
+    call = statement.value
+    if not (
+      isinstance(call, ast.Call)
+      and isinstance(call.func, ast.Name)
+      and call.func.id == 'package'
+    ):
+      continue
+    values = {keyword.arg: keyword.value for keyword in call.keywords if keyword.arg}
+    version = _literal(values.get('version')) or ''
+    origin = values.get('source') or values.get('fixed_origin')
+    raw_hash = None
+    commit = ''
+    if isinstance(origin, ast.Call):
+      for keyword in origin.keywords:
+        if keyword.arg == 'sha256':
+          raw_hash = _literal(keyword.value)
+        elif keyword.arg == 'commit':
+          commit = _literal(keyword.value) or ''
+    try:
+      sha256 = Hash.parse(raw_hash).sri() if raw_hash else ''
+    except SodsError:
+      sha256 = raw_hash or ''
+    return (version, sha256, commit)
+  return None
+
+
+def _disambiguated_dependency(
+  value: Package,
+  identity: tuple[str, str, str],
+  manifest: dict[str, dict[str, Any]],
+  planned_identities: dict[str, tuple[str, str, str]],
+  output_repo: Path,
+) -> Package:
+  '''Rename a dependency whose name is already used by another version.'''
+
+  def conflicts(name: str) -> bool:
+    existing = manifest.get(name)
+    if existing is not None:
+      existing_identity = _module_identity(output_repo, existing['module'])
+      if existing_identity is not None and existing_identity != identity:
+        return True
+    planned = planned_identities.get(name)
+    return planned is not None and planned != identity
+
+  if not conflicts(value.name):
+    return value
+  version = re.sub(r'[^A-Za-z0-9+._-]+', '_', value.version)
+  if not version or version == '0':
+    version = re.sub(r'[^A-Za-z0-9+._-]+', '_', identity[1].split('-', 1)[-1][:8])
+  candidate = f'{value.name}-{version}'
+  if conflicts(candidate):
+    digest = re.sub(r'[^A-Za-z0-9+._-]+', '_', identity[1].split('-', 1)[-1][:8])
+    candidate = f'{candidate}-{digest}'
+  return value.override(name=candidate)
+
+
 def _plan_graph_import(
   attr: str,
   metadata: dict[str, Any],
   manifest: dict[str, dict[str, Any]],
   existing_names: frozenset[str],
+  output_repo: Path,
 ) -> tuple[list[_PlannedModule], str]:
   graph = metadata.get('dependencyGraph')
   root_key = metadata.get('drvPath')
@@ -412,6 +496,7 @@ def _plan_graph_import(
   planned: list[_PlannedModule] = []
   planned_by_key: dict[str, str | BuiltinDependency | None] = {}
   planned_names: dict[str, str | BuiltinDependency] = {}
+  planned_identities: dict[str, tuple[str, str, str]] = {}
   visiting: set[str] = set()
 
   def visit(key: str) -> str | BuiltinDependency | None:
@@ -435,6 +520,7 @@ def _plan_graph_import(
       raise NixConversionError(f'{attr}: invalid dependencies for {key}')
     value: Package | None = None
     module = ''
+    identity: tuple[str, str, str] | None = None
     if key != root_key:
       # Resolve the dependency name before descending: Nixpkgs graphs list
       # the same package several times (bootstrap variants, different
@@ -444,6 +530,10 @@ def _plan_graph_import(
         value = package_from_nix(node)
       except SodsError as error:
         raise _dependency_error(attr, node, error) from error
+      identity = _package_identity(value)
+      value = _disambiguated_dependency(
+        value, identity, manifest, planned_identities, output_repo
+      )
       module = nix_module_name(value.name)
       existing = manifest.get(value.name)
       if existing is not None:
@@ -472,6 +562,7 @@ def _plan_graph_import(
           dependency_modules.append(dependency_module)
       if key == root_key:
         value, module = _resolve_root_package(attr, metadata, manifest, existing_names)
+        identity = _package_identity(value)
         attr_label = attr
         if value.name in planned_names:
           # Nixpkgs uses an override of the root package to break a test
@@ -513,6 +604,8 @@ def _plan_graph_import(
           f'(limit {MAX_DEPENDENCY_PACKAGES})'
         )
       planned_names[value.name] = module
+      if identity is not None:
+        planned_identities[value.name] = identity
       planned_by_key[key] = module
       return module
     finally:
@@ -624,7 +717,7 @@ def run_import(
         and metadata.get('buildSystem') not in FETCH_ONLY_BUILD_SYSTEMS
       ):
         planned, root_module = _plan_graph_import(
-          attr, metadata, manifest, existing_names
+          attr, metadata, manifest, existing_names, output_root
         )
         root = next(item for item in planned if item.attr == attr)
         for item in planned:

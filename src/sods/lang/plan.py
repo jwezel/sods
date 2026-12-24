@@ -8,6 +8,7 @@ themselves remain pure.
 from __future__ import annotations
 
 import lzma
+import posixpath
 import shlex
 import shutil
 import stat
@@ -64,9 +65,62 @@ def _extract_zip(archive: Path, destination: Path) -> None:
         target.chmod(permissions)
 
 
+def _validate_tar_linkname(member_name: str, linkname: str) -> None:
+  '''Reject links that leave the unpacked tree without rewriting them.'''
+  if linkname.startswith('/'):
+    raise OriginError(f'invalid archive member: {member_name!r}')
+  resolved = posixpath.normpath(
+    posixpath.join(posixpath.dirname(member_name), linkname)
+  )
+  if resolved == '..' or resolved.startswith('../'):
+    raise OriginError(f'invalid archive member: {member_name!r}')
+
+
 def _extract_tar(archive: Path, destination: Path) -> None:
+  '''Extract a tar archive, preserving executable bits and symlinks.
+
+  Python's ``data`` filter normalizes link targets with ``normpath``, which
+  drops trailing slashes and changes the NAR hash of the unpacked tree.
+  '''
   with tarfile.open(archive, 'r:*') as bundle:
-    bundle.extractall(destination, filter='data')
+    for member in bundle:
+      if member.isdev():
+        raise OriginError(f'invalid archive member: {member.name!r}')
+      name = PurePosixPath(member.name)
+      if name.is_absolute() or '..' in name.parts:
+        raise OriginError(f'invalid archive member: {member.name!r}')
+      parts = tuple(part for part in name.parts if part not in ('', '.'))
+      if not parts:
+        continue
+      target = destination.joinpath(*parts)
+      if member.isdir():
+        target.mkdir(parents=True, exist_ok=True)
+        continue
+      target.parent.mkdir(parents=True, exist_ok=True)
+      if member.islnk() or member.issym():
+        _validate_tar_linkname(member.name, member.linkname)
+      if target.is_symlink():
+        target.unlink()
+      if member.issym():
+        target.symlink_to(member.linkname)
+        continue
+      if member.islnk():
+        link = PurePosixPath(member.linkname)
+        source = destination.joinpath(
+          *[part for part in link.parts if part not in ('', '.')]
+        )
+        target.hardlink_to(source)
+        continue
+      if not member.isfile():
+        continue
+      source = bundle.extractfile(member)
+      if source is None:
+        continue
+      with source, target.open('wb') as output:
+        shutil.copyfileobj(source, output)
+      permissions = stat.S_IMODE(member.mode)
+      if permissions:
+        target.chmod(permissions)
 
 
 def _unpack_archive(archive: Path, destination: Path) -> None:
