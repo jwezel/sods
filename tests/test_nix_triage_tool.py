@@ -840,6 +840,28 @@ def test_remove_stale_build_dirs_ignores_other_entries(tmp_path: Path) -> None:
   assert link.is_symlink()
 
 
+def test_remove_stale_build_dirs_removes_read_only_trees(tmp_path: Path) -> None:
+  '''Unpacked dependency caches keep directories read-only.'''
+  tool = _load_tool()
+  workspace = _workspace(tmp_path, 'sods-build-vendor', age_seconds=3 * 3600)
+  readonly = workspace / 'source' / 'cache'
+  readonly.mkdir()
+  (readonly / 'module.go').write_text('package module', encoding='utf-8')
+  old = 1_000_000_000.0 - 3 * 3600
+  for item in (workspace / 'source', readonly):
+    os.utime(item, (old, old))
+  readonly.chmod(0o500)
+  try:
+    removed = tool._remove_stale_build_dirs(  # type: ignore[attr-defined]
+      tmp_path, now=1_000_000_000.0
+    )
+  finally:
+    if readonly.exists():
+      readonly.chmod(0o700)
+  assert removed == ['sods-build-vendor']
+  assert not workspace.exists()
+
+
 def test_remove_stale_build_dirs_handles_missing_root(tmp_path: Path) -> None:
   tool = _load_tool()
   assert (

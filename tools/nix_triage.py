@@ -598,6 +598,26 @@ def _workspace_newest_mtime(path: Path) -> float:
   return newest
 
 
+def _remove_tree(path: Path) -> bool:
+  '''Remove ``path`` even when the tree contains read-only directories.
+
+  Unpacked dependency trees (for example a Go module cache) keep their
+  directories read-only, which makes a plain ``rmtree`` fail and leave the
+  workspace behind again.
+  '''
+  shutil.rmtree(path, ignore_errors=True)
+  if not path.exists():
+    return True
+  for root, dirs, files in os.walk(path):
+    for item in (root, *(os.path.join(root, name) for name in (*dirs, *files))):
+      try:
+        os.chmod(item, 0o700 if os.path.isdir(item) else 0o600)
+      except OSError:
+        continue
+  shutil.rmtree(path, ignore_errors=True)
+  return not path.exists()
+
+
 def _remove_stale_build_dirs(
   temp_root: Path,
   *,
@@ -614,8 +634,7 @@ def _remove_stale_build_dirs(
       continue
     if _workspace_newest_mtime(path) >= cutoff:
       continue
-    shutil.rmtree(path, ignore_errors=True)
-    if not path.exists():
+    if _remove_tree(path):
       removed.append(path.name)
   return removed
 
