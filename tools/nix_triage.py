@@ -145,6 +145,34 @@ class TriagePaths:
     return self.root / 'preserved'
 
 
+def _split_patch_sections(patch_text: str) -> list[str]:
+  '''Split a unified git diff into its per-file sections.
+
+  Every section starts with a ``diff --git`` header at the beginning of a
+  line; added or removed content lines always carry a prefix character, so a
+  file body can never be mistaken for a header.
+  '''
+  sections: list[str] = []
+  current: list[str] = []
+  for line in patch_text.splitlines(keepends=True):
+    if line.startswith('diff --git ') and current:
+      sections.append(''.join(current))
+      current = []
+    current.append(line)
+  if current:
+    sections.append(''.join(current))
+  return sections
+
+
+def _patch_section_label(section: str) -> str:
+  '''Return the ``b/`` path of a patch section for diagnostic output.'''
+  header = section.splitlines()[0] if section else ''
+  marker = ' b/'
+  if marker in header:
+    return header.split(marker, 1)[1]
+  return header
+
+
 class GitPublisher:
   def __init__(
     self, repo_root: Path, remote: str = 'origin', branch: str = 'main'
@@ -217,22 +245,72 @@ class GitPublisher:
     destination.write_text(diff.stdout, encoding='utf-8')
     return destination
 
+  def _apply_patch_text(
+    self, text: str, mode: tuple[str, ...] = ()
+  ) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+      ['git', '-C', str(self.repo_root), 'apply', '--whitespace=nowarn', *mode, '-'],
+      input=text,
+      capture_output=True,
+      text=True,
+      check=False,
+    )
+
+  def _reset_checkout(self) -> None:
+    self._git('reset', '--hard')
+    self._git('clean', '-fd')
+
+  def _apply_preserved_section(self, section: str) -> bool:
+    for mode in ((), ('--3way',)):
+      applied = self._apply_patch_text(section, mode)
+      if applied.returncode == 0:
+        return True
+      self._reset_checkout()
+    return False
+
   def apply_preserved(self, patch: Path) -> bool:
     '''Re-apply a preserved patch to a clean checkout; return True on success.
 
     A plain apply restores context-exact changes; ``--3way`` falls back to
     merging against the patch's recorded blob ids when upstream main moved in
-    the meantime.  A failed apply leaves no partial state behind.
+    the meantime.  When the patch no longer applies as a whole -- typically
+    because a generated bookkeeping file such as ``imports/nix/imported.json``
+    moved on while the entry waited in the queue -- the per-file sections are
+    applied one at a time and the ones that still conflict are skipped, so a
+    stale bookkeeping hunk cannot discard the session's package and importer
+    fixes.  A failed apply leaves no partial state behind.
     '''
     if not patch.is_file():
       return False
+    text = patch.read_text(encoding='utf-8')
     for mode in ((), ('--3way',)):
-      applied = self._git('apply', '--whitespace=nowarn', *mode, str(patch))
-      if applied.returncode == 0:
+      if self._apply_patch_text(text, mode).returncode == 0:
         return True
-      self._git('reset', '--hard')
-      self._git('clean', '-fd')
-    return False
+      self._reset_checkout()
+    sections = _split_patch_sections(text)
+    if len(sections) < 2:
+      return False
+    applied: list[str] = []
+    skipped: list[str] = []
+    for section in sections:
+      if self._apply_preserved_section(section):
+        applied.append(section)
+        continue
+      skipped.append(_patch_section_label(section))
+      # A failed section resets the checkout to HEAD, dropping the sections
+      # restored before it; re-apply those to keep the partial restore intact.
+      reapplied: list[str] = []
+      for previous in applied:
+        if self._apply_preserved_section(previous):
+          reapplied.append(previous)
+      applied = reapplied
+    if not applied:
+      return False
+    print(
+      f'triage: restored {len(applied)} of {len(sections)} files from '
+      f'{patch.name}; skipped {", ".join(skipped)}'
+    )
+    return True
 
   def publish(self, message: str) -> bool:
     added = self._git('add', '-A')

@@ -1147,6 +1147,49 @@ def test_preserve_uncommitted_returns_none_for_clean_checkout(
   assert not (tmp_path / 'clean.patch').exists()
 
 
+def test_apply_preserved_skips_conflicting_generated_file(
+  tmp_path: Path,
+  monkeypatch: pytest.MonkeyPatch,
+  capsys: pytest.CaptureFixture[str],
+) -> None:
+  '''One stale bookkeeping hunk must not discard the rest of the patch.'''
+  tool = _load_tool()
+  _git_env(monkeypatch)
+  _, worker, triage = _remote_clone(tmp_path, 'packages')
+  for name in ('a_notes.txt', 'm_manifest.json', 'z_tail.txt'):
+    (worker / name).write_text('base\n', encoding='utf-8')
+  _commit_and_push(worker, 'base')
+  _git(triage, 'pull', 'origin', 'main')
+
+  (triage / 'a_notes.txt').write_text('session fix\n', encoding='utf-8')
+  (triage / 'm_manifest.json').write_text('session manifest\n', encoding='utf-8')
+  (triage / 'z_tail.txt').write_text('session tail\n', encoding='utf-8')
+  (triage / 'new_module.py').write_text('new = True\n', encoding='utf-8')
+  publisher = tool.GitPublisher(triage)  # type: ignore[attr-defined]
+  patch = publisher.preserve_uncommitted(tmp_path / 'preserved' / 'packages.patch')
+  assert patch is not None
+
+  # The generated manifest moves on upstream while the patch waits for the
+  # next attempt, so the patch no longer applies as a whole.
+  (worker / 'm_manifest.json').write_text('upstream manifest\n', encoding='utf-8')
+  _commit_and_push(worker, 'batch')
+  publisher.sync()
+  assert (triage / 'm_manifest.json').read_text(
+    encoding='utf-8'
+  ) == 'upstream manifest\n'
+
+  assert publisher.apply_preserved(patch) is True
+  assert (triage / 'a_notes.txt').read_text(encoding='utf-8') == 'session fix\n'
+  assert (triage / 'z_tail.txt').read_text(encoding='utf-8') == 'session tail\n'
+  assert (triage / 'new_module.py').read_text(encoding='utf-8') == 'new = True\n'
+  assert (triage / 'm_manifest.json').read_text(
+    encoding='utf-8'
+  ) == 'upstream manifest\n'
+  output = capsys.readouterr().out
+  assert 'restored 3 of 4 files' in output
+  assert 'skipped m_manifest.json' in output
+
+
 def test_failed_attempt_preserves_and_restores_changes(
   tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
