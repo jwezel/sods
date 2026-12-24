@@ -76,11 +76,12 @@ any matching filter blacklists the package):
 ```
 
 Fields are resolved against the queue-entry/data record (for example
-`attr`, `metadata.platforms`, or deeper metadata keys). If the stored value is
-a list, a scalar expected value matches list membership, so the default filter
-matches every package whose Nixpkgs `platforms` includes `aarch64-darwin`.
-Additional fields and filters can be added without code changes; the worker
-restarts when the blacklist file changes.
+`attr`, `metadata.platforms`, or deeper metadata keys). Values compare by
+equality; because Nixpkgs stores `platforms` as a list, a scalar expected value
+also matches a singleton list, so the default filter matches Mac-only
+packages whose `platforms` is `["aarch64-darwin"]`, not packages that also
+support Linux. Additional fields and filters can be added without code
+changes; the worker restarts when the blacklist file changes.
 
 A matching package is not converted. Any existing queue entry for it is
 deleted, and the output repository records it in `imports/nix/blacklisted.json`

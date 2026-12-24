@@ -73,17 +73,20 @@ def _lookup(data: Any, field: str) -> tuple[bool, Any]:
 def _matches_value(actual: Any, expected: Any) -> bool:
   '''Compare a data field with a filter value.
 
-  Nixpkgs metadata commonly stores sets as lists (``platforms`` is
-  ``["aarch64-darwin"]``), so a scalar expected value also matches list
-  membership.  A list expectation matches when every expected item is present
-  in the actual list.
+  Nixpkgs metadata stores ``platforms`` as a list, so the expression
+  ``metadata.platforms == "aarch64-darwin"`` also matches the singleton list
+  ``["aarch64-darwin"]`` (a platform-only package).  Multi-platform lists do
+  not equal the scalar value, and list expectations require exact equality.
   '''
   if actual == expected:
     return True
-  if isinstance(actual, list):
-    if isinstance(expected, list):
-      return all(item in actual for item in expected)
-    return expected in actual
+  if (
+    isinstance(actual, list)
+    and not isinstance(expected, list)
+    and len(actual) == 1
+    and actual[0] == expected
+  ):
+    return True
   return False
 
 

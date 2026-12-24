@@ -36,6 +36,12 @@ def test_shipped_blacklist_filters_aarch64_darwin() -> None:
     tool.match_filter(filters, {'metadata': {'platforms': ['x86_64-linux']}})  # type: ignore[attr-defined]
     is None
   )
+  assert (
+    tool.match_filter(  # type: ignore[attr-defined]
+      filters, {'metadata': {'platforms': ['aarch64-darwin', 'x86_64-linux']}}
+    )
+    is None
+  )
 
 
 def test_match_filter_supports_scalar_lists_and_multiple_conditions() -> None:
@@ -49,11 +55,15 @@ def test_match_filter_supports_scalar_lists_and_multiple_conditions() -> None:
     == filters[0]
   )
   assert (
+    tool.match_filter(filters, {'metadata': {'platforms': ['aarch64-darwin']}})  # type: ignore[attr-defined]
+    == filters[0]
+  )
+  assert (
     tool.match_filter(  # type: ignore[attr-defined]
       filters,
       {
         'attr': 'blocked',
-        'metadata': {'license': ['MIT', 'Apache-2.0', 'BSD-3-Clause']},
+        'metadata': {'license': ['MIT', 'Apache-2.0']},
       },
     )
     == filters[1]
