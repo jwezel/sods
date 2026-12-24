@@ -239,6 +239,48 @@ class _FakePublisher:
     return True
 
 
+def test_needs_human_outcome_marks_entry_terminal(tmp_path: Path) -> None:
+  '''A needs-human outcome retires the entry instead of spending retries.
+
+  The session concluded the package cannot be built within budget; requeueing
+  it makes two more Hermes sessions rediscover the same conclusion.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  path = _entry(queue_dir / 'hopeless.json', 'hopeless')
+  pushed: list[tuple[str, str]] = []
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    paths.outcome_file.write_text(
+      json.dumps({'status': 'needs-human', 'error': 'hopeless needs manual packaging'}),
+      encoding='utf-8',
+    )
+    return 0
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      hermes_bin='hermes',
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_FakePublisher('packages', pushed),
+    )
+    == 0
+  )
+  saved = json.loads(path.read_text(encoding='utf-8'))
+  assert saved['status'] == 'needs-human'
+  assert saved['attempts'] == 1
+  assert saved['last_triage_error'] == 'hopeless needs manual packaging'
+  assert ('packages', 'nix-triage: needs-human hopeless') in pushed
+  assert tool.select_next_entry(queue_dir) is None  # type: ignore[attr-defined]
+
+
 def test_import_retry_success_skips_hermes_session(tmp_path: Path) -> None:
   tool = _load_tool()
   paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]

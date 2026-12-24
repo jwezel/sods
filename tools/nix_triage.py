@@ -282,13 +282,23 @@ def select_next_entry(queue_dir: Path, *, max_attempts: int = 3) -> QueueEntry |
   )[0]
 
 
-def record_failure(entry: QueueEntry, error: str, max_attempts: int) -> dict[str, Any]:
+def record_failure(
+  entry: QueueEntry, error: str, max_attempts: int, *, terminal: bool = False
+) -> dict[str, Any]:
+  '''Record a failed triage attempt; ``terminal`` retires the entry at once.
+
+  A ``needs-human`` outcome is the triage session's definitive conclusion that
+  the package cannot be built within budget (source-less recipe, unsupported
+  build system, graph above the importer limit).  Retrying it only repeats the
+  same conclusion in fresh sessions, so such entries become ``needs-human``
+  immediately instead of consuming the remaining attempts.
+  '''
   data = dict(entry.data)
   attempts = data.get('attempts', 0)
   attempts = attempts + 1 if isinstance(attempts, int) else 1
   data['attempts'] = attempts
   data['last_triage_error'] = error[:2000]
-  if attempts >= max_attempts:
+  if terminal or attempts >= max_attempts:
     data['status'] = 'needs-human'
   entry.path.write_text(
     json.dumps(data, indent=2, sort_keys=True) + '\n', encoding='utf-8'
@@ -792,6 +802,7 @@ def run_one(
     publisher_packages.publish(f'nix-triage: buildable {entry.attr} ({package})')
     print(f'triage: success {entry.attr} -> {package}')
     return 0
+  outcome_status = outcome.get('status') if isinstance(outcome, dict) else None
   outcome_error = outcome.get('error') if isinstance(outcome, dict) else None
   error = (
     outcome_error
@@ -810,9 +821,14 @@ def run_one(
         target = QueueEntry(path=path_for_entry, attr=entry.attr, data=data)
     except (OSError, ValueError):
       target = None
+  needs_human = outcome_status == 'needs-human'
   if target is not None:
-    record_failure(target, error, max_attempts)
-    publisher_packages.publish(f'nix-triage: record failed attempt for {entry.attr}')
+    record_failure(target, error, max_attempts, terminal=needs_human)
+    publisher_packages.publish(
+      f'nix-triage: needs-human {entry.attr}'
+      if needs_human
+      else f'nix-triage: record failed attempt for {entry.attr}'
+    )
   print(f'triage: failed {entry.attr}: {error}')
   return 0
 
