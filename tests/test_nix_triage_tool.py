@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -780,3 +781,111 @@ def test_run_one_prunes_store_before_starting_session(tmp_path: Path) -> None:
     == 0
   )
   assert order == ['prune', 'hermes']
+
+
+def _workspace(root: Path, name: str, *, age_seconds: float) -> Path:
+  path = root / name
+  (path / 'source').mkdir(parents=True)
+  (path / 'tmp').mkdir()
+  (path / 'source' / 'archive.tar.gz').write_text('payload', encoding='utf-8')
+  timestamp = 1_000_000_000.0 - age_seconds
+  for item in (path, path / 'source', path / 'tmp', path / 'source' / 'archive.tar.gz'):
+    os.utime(item, (timestamp, timestamp))
+  return path
+
+
+def test_remove_stale_build_dirs_keeps_active_workspaces(tmp_path: Path) -> None:
+  tool = _load_tool()
+  stale = _workspace(tmp_path, 'sods-build-stale', age_seconds=3 * 3600)
+  fresh = _workspace(tmp_path, 'sods-build-fresh', age_seconds=60)
+  removed = tool._remove_stale_build_dirs(  # type: ignore[attr-defined]
+    tmp_path, now=1_000_000_000.0
+  )
+  assert removed == ['sods-build-stale']
+  assert not stale.exists()
+  assert (fresh / 'source' / 'archive.tar.gz').is_file()
+
+
+def test_remove_stale_build_dirs_uses_recent_child_activity(tmp_path: Path) -> None:
+  '''A build that unpacked sources recently is still active, not stale.'''
+  tool = _load_tool()
+  workspace = _workspace(tmp_path, 'sods-build-active', age_seconds=3 * 3600)
+  os.utime(workspace / 'source', (1_000_000_000.0, 1_000_000_000.0))
+  removed = tool._remove_stale_build_dirs(  # type: ignore[attr-defined]
+    tmp_path, now=1_000_000_000.0
+  )
+  assert removed == []
+  assert workspace.is_dir()
+
+
+def test_remove_stale_build_dirs_ignores_other_entries(tmp_path: Path) -> None:
+  tool = _load_tool()
+  other = tmp_path / 'pytest-of-j'
+  other.mkdir()
+  os.utime(other, (1_000_000_000.0 - 86400, 1_000_000_000.0 - 86400))
+  file_entry = tmp_path / 'sods-build-file'
+  file_entry.write_text('not a workspace', encoding='utf-8')
+  os.utime(file_entry, (1_000_000_000.0 - 86400, 1_000_000_000.0 - 86400))
+  link = tmp_path / 'sods-build-link'
+  link.symlink_to(other)
+  os.utime(link, (1_000_000_000.0 - 86400, 1_000_000_000.0 - 86400))
+  assert (
+    tool._remove_stale_build_dirs(  # type: ignore[attr-defined]
+      tmp_path, now=1_000_000_000.0
+    )
+    == []
+  )
+  assert other.is_dir()
+  assert file_entry.is_file()
+  assert link.is_symlink()
+
+
+def test_remove_stale_build_dirs_handles_missing_root(tmp_path: Path) -> None:
+  tool = _load_tool()
+  assert (
+    tool._remove_stale_build_dirs(tmp_path / 'missing')  # type: ignore[attr-defined]
+    == []
+  )
+
+
+def test_run_one_cleans_build_dirs_before_pruning_store(tmp_path: Path) -> None:
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  _entry(queue_dir / 'demo.json', 'demo')
+  order: list[str] = []
+
+  def fake_cleaner() -> list[str]:
+    order.append('clean')
+    return ['sods-build-abandoned']
+
+  def fake_pruner(triage_paths: object) -> bool:
+    order.append('prune')
+    return True
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    order.append('hermes')
+    paths.outcome_file.write_text(
+      json.dumps({'status': 'built', 'package': 'demo', 'summary': 'ok'}),
+      encoding='utf-8',
+    )
+    return 0
+
+  pushed: list[tuple[str, str]] = []
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      store_pruner=fake_pruner,
+      build_dir_cleaner=fake_cleaner,
+      publisher_sods=_RecordingPublisher('sods', pushed),
+      publisher_packages=_RecordingPublisher('packages', pushed),
+    )
+    == 0
+  )
+  assert order == ['clean', 'prune', 'hermes']

@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,6 +33,16 @@ HERMES_RETRY_DELAY_SECONDS = 15.0
 # low.  Pruning on every session would discard the dependency reuse that keeps
 # later sessions inside the time budget, hence a free-space trigger.
 STORE_MIN_FREE_BYTES = 20 * 1024**3
+# The build engine removes its ``sods-build-*`` workspace in a ``finally``
+# block, so a build killed mid-flight (session timeout, agent cancel, unit
+# stop) leaves the unpacked sources and temp files behind.  These abandoned
+# trees cost gigabytes each; left in the temp directory they consume the free
+# space that keeps the build store alive, so the next session collects the
+# whole store and rebuilds every dependency from scratch.  A live build keeps
+# its workspace mtime current, hence the age threshold: longer than a whole
+# session, so no running build is touched.
+STALE_BUILD_DIR_AGE_SECONDS = 2 * 3600
+BUILD_DIR_PREFIX = 'sods-build-'
 # A session runs these steps in sequence, so its worst-case wall time is their
 # sum.  The systemd unit's TimeoutStartSec must cover that sum: a unit killed
 # mid-session loses the triage result and, since the failure is recorded only
@@ -564,6 +575,55 @@ def _default_store_pruner(paths: TriagePaths) -> bool:
   return completed.returncode == 0
 
 
+def _workspace_newest_mtime(path: Path) -> float:
+  '''Return the newest mtime of ``path`` and the entries directly below it.
+
+  A running build writes into the workspace root and its ``tmp``
+  subdirectory, which updates those directory mtimes even though files
+  deeper inside never bubble up to the root.
+  '''
+  try:
+    newest = path.stat().st_mtime
+  except OSError:
+    return 0.0
+  try:
+    children = list(path.iterdir())
+  except OSError:
+    return newest
+  for child in children:
+    try:
+      newest = max(newest, child.lstat().st_mtime)
+    except OSError:
+      continue
+  return newest
+
+
+def _remove_stale_build_dirs(
+  temp_root: Path,
+  *,
+  max_age_seconds: float = STALE_BUILD_DIR_AGE_SECONDS,
+  now: float | None = None,
+) -> list[str]:
+  '''Remove abandoned build workspaces from ``temp_root``; return their names.'''
+  if not temp_root.is_dir():
+    return []
+  cutoff = (time.time() if now is None else now) - max_age_seconds
+  removed: list[str] = []
+  for path in sorted(temp_root.glob(f'{BUILD_DIR_PREFIX}*')):
+    if path.is_symlink() or not path.is_dir():
+      continue
+    if _workspace_newest_mtime(path) >= cutoff:
+      continue
+    shutil.rmtree(path, ignore_errors=True)
+    if not path.exists():
+      removed.append(path.name)
+  return removed
+
+
+def _default_build_dir_cleaner() -> list[str]:
+  return _remove_stale_build_dirs(Path(tempfile.gettempdir()))
+
+
 def run_one(
   paths: TriagePaths,
   *,
@@ -577,6 +637,7 @@ def run_one(
   test_validator: Callable[[], bool] | None = None,
   import_retrier: Callable[[TriagePaths, str], str | None] | None = None,
   store_pruner: Callable[[TriagePaths], bool] | None = None,
+  build_dir_cleaner: Callable[[], list[str]] | None = None,
   publisher_sods: GitPublisher | None = None,
   publisher_packages: GitPublisher | None = None,
 ) -> int:
@@ -604,6 +665,15 @@ def run_one(
     print('triage: no pending queue entry')
     return 0
   print(f'triage: target {entry.attr} ({entry.path})')
+  # Reclaim abandoned build workspaces before measuring free space: removing
+  # them can raise free space above the store's collection threshold and save
+  # the whole dependency cache from being rebuilt.
+  stale = list((build_dir_cleaner or _default_build_dir_cleaner)())
+  if stale:
+    print(
+      f'triage: removed {len(stale)} stale build directories '
+      f'({_free_bytes(paths.store)} bytes free)'
+    )
   if (store_pruner or _default_store_pruner)(paths):
     print(
       f'triage: garbage-collected build store ({_free_bytes(paths.store)} bytes free)'
