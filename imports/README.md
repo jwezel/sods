@@ -23,7 +23,8 @@ Each queued entry contains:
   `already-provided` for attrs whose package name is already provided by a
   built-in SODS core package, `already-queued` for attrs of a package
   whose repair already has a triage entry under another attribute,
-  `not-a-package` for source-less Nix build hooks and similar non-package
+  `not-a-package` for source-less Nix build hooks, stdenv environments
+  (`stdenv` and `*Stdenv` variants), and similar non-package
   derivations, and `source-unavailable` for local-path sources, URL-less
   `requireFile`/fetch derivations, and unsupported VCS schemes (all but
   `needs-triage` stay out of the triage loop)
@@ -50,7 +51,9 @@ attrset children, nested `.src` wrapper attributes (for example
 contains no source and no inspectable sibling (FHS/binary wrappers, Ruby
 `bundlerApp`, packages whose source appears only in `runScript`) remain
 `missing source metadata` queue entries and are handled by manual triage.
-Source-less Nix build hooks (`*-hook` pnames) are recorded as `not-a-package`;
+Source-less Nix build hooks (`*-hook` pnames) and stdenv environments
+(attribute sets exposing `mkDerivation` and `hostPlatform`, such as `stdenv`
+or `clangStdenv`) are recorded as `not-a-package`;
 local-path sources, URL-less sources (`requireFile`, `fetchcvs`, custom
 downloads), and unsupported VCS schemes (`lp:` Bazaar) are recorded as
 `source-unavailable` and excluded from triage.

@@ -84,6 +84,8 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   )
   assert 'availableOnHost = availableOnHost;' in expression
   assert 'packageKind = packageKind;' in expression
+  assert 'isStdenv =' in expression
+  assert 'if isStdenv then "stdenv"' in expression
   assert 'sourceLeaf = value: depth:' in expression
   assert 'sourceReason = sourceReason;' in expression
 
@@ -400,6 +402,19 @@ def test_package_from_nix_rejects_nix_build_hooks() -> None:
   hook['packageKind'] = 'hook'
   with pytest.raises(NixNotAPackageError, match='Nix build hook'):
     package_from_nix(hook)
+
+
+def test_package_from_nix_rejects_nix_stdenv_environments() -> None:
+  stdenv = payload()
+  stdenv['attr'] = 'stdenv-linux'
+  stdenv['name'] = 'stdenv-linux'
+  stdenv['pname'] = 'stdenv-linux'
+  stdenv['version'] = ''
+  stdenv['buildSystem'] = 'unknown'
+  stdenv['source'] = None
+  stdenv['packageKind'] = 'stdenv'
+  with pytest.raises(NixNotAPackageError, match='stdenv build environment'):
+    package_from_nix(stdenv)
 
 
 def test_package_from_nix_reports_local_source_reason() -> None:

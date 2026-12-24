@@ -298,6 +298,31 @@ def test_nix_build_hook_is_queued_outside_triage(
   assert not (repo / 'src/sods_packages/imported/nix_hook.py').exists()
 
 
+def test_nix_stdenv_is_queued_outside_triage(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  stdenv = _payload('stdenv-linux')
+  stdenv['version'] = '26.05pre-git'
+  stdenv['name'] = 'stdenv-linux'
+  stdenv['buildSystem'] = 'unknown'
+  stdenv['source'] = None
+  stdenv['packageKind'] = 'stdenv'
+  tool, targets, metadata = _setup(tmp_path, ['stdenv-linux'], {'stdenv_linux': stdenv})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert (
+    'queued stdenv-linux -> imports/queue/nix/stdenv_linux.json: stdenv-linux: '
+    'Nix stdenv build environment' in output
+  )
+  queue = json.loads(
+    (repo / 'imports/queue/nix/stdenv_linux.json').read_text(encoding='utf-8')
+  )
+  assert queue['status'] == 'not-a-package'
+  assert not (repo / 'src/sods_packages/imported/nix_stdenv_linux.py').exists()
+
+
 def test_unavailable_source_is_queued_outside_triage(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

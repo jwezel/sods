@@ -236,8 +236,17 @@ let
         else if builtins.isString formatValue && formatValue == "pyproject" then "pyproject"
         else if (effective ? configureFlags) || hasInput "autoconf" || hasInput "automake" || hasInput "gnu-config" then "gnu"
         else "unknown";
+      # A Nix stdenv (and its variants such as gccStdenv or clangStdenv) is a
+      # build environment, not a package: it exposes ``mkDerivation`` and a
+      # host platform instead of a source.  Classify it so the importer keeps
+      # it out of triage instead of reporting an unknown build system.
+      isStdenv =
+        builtins.isAttrs package
+        && (package ? mkDerivation)
+        && (package ? hostPlatform);
       packageKind =
-        if builtins.match ".*-hook$" (package.pname or "") != null
+        if isStdenv then "stdenv"
+        else if builtins.match ".*-hook$" (package.pname or "") != null
            || builtins.match ".*Hook$" (package.name or "") != null
         then "hook"
         else "package";

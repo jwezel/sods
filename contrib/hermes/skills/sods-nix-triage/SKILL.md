@@ -31,6 +31,10 @@ Procedure:
    Nixpkgs source is a local path, a `requireFile`/custom download with no URL,
    or a VCS scheme SODS does not fetch (`lp:` Bazaar, CVS). Do not invent a URL
    or hash; leave it for manual packaging.
+   A Nix stdenv (`stdenv-linux`, `gccStdenv`, `clangStdenv`, ...) is a build
+   environment, not a package. If a queue entry is an stdenv variant, the
+   importer classifies it `not-a-package`; do not write a manual package or a
+   `needs-human` outcome for it — report the classification as the error.
 2. If the failure is systemic (mirror URLs, recursive source hashes, multiple
    outputs, missing build system, importer heuristic), fix it in the main SODS
    repository (`src/sods/importers/nix.py`, `imports/nix/eval-package.nix`,

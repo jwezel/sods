@@ -63,6 +63,10 @@ Rules:
    Nixpkgs source is a local path, a `requireFile`/custom download with no URL,
    or a VCS scheme SODS does not fetch (`lp:` Bazaar, CVS). Do not invent a URL
    or hash; leave it for manual packaging.
+10. A Nix stdenv (`stdenv-linux`, `gccStdenv`, `clangStdenv`, ...) is a build
+    environment, not a package. If a queue entry is an stdenv variant, the
+    importer classifies it `not-a-package`; do not write a manual package or a
+    `needs-human` outcome for it — report the classification as the error.
 
 Useful commands:
 - Write the attr to `/tmp/triage-targets.txt` and re-run conversion:

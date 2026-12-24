@@ -360,6 +360,10 @@ def package_from_nix(
   package_name = name or _package_name(payload, attr)
   if not package_name:
     raise NixConversionError('missing package name')
+  if payload.get('packageKind') == 'stdenv':
+    raise NixNotAPackageError(
+      f'{package_name}: Nix stdenv build environment (not a standalone package)'
+    )
   version = _package_version(payload, package_name)
   if payload.get('availableOnHost') is False:
     supported = payload.get('platforms')
