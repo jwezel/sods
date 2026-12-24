@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -24,6 +25,13 @@ GENERATED_REGISTRY = 'src/sods_packages/__init__.py'
 TRANSIENT_HERMES_MARKERS = ('context compression is temporarily paused',)
 HERMES_TRANSIENT_RETRIES = 3
 HERMES_RETRY_DELAY_SECONDS = 15.0
+# The triage store is a build cache: every validated package leaves its
+# outputs, unpacked sources and dependencies behind without a garbage
+# collection root, so the directory only grows.  A full disk stops both the
+# importer worker and triage, so collect the cache when the filesystem runs
+# low.  Pruning on every session would discard the dependency reuse that keeps
+# later sessions inside the time budget, hence a free-space trigger.
+STORE_MIN_FREE_BYTES = 20 * 1024**3
 
 
 def _merge_manifest(
@@ -495,6 +503,50 @@ def _read_outcome(path: Path) -> dict[str, Any] | None:
   return data if isinstance(data, dict) else None
 
 
+def _free_bytes(path: Path) -> int:
+  probe = path
+  while not probe.exists() and probe != probe.parent:
+    probe = probe.parent
+  try:
+    return shutil.disk_usage(probe).free
+  except OSError:
+    return 0
+
+
+def _default_store_pruner(paths: TriagePaths) -> bool:
+  '''Garbage-collect the triage build store when free space runs low.
+
+  Returns True only when a collection was run and succeeded; a full store is
+  pure cache, so every valid path may be dropped.
+  '''
+  if _free_bytes(paths.store) >= STORE_MIN_FREE_BYTES:
+    return False
+  sods = paths.venv / 'bin' / 'sods'
+  if not sods.is_file() or not paths.store.is_dir():
+    return False
+  command = [
+    str(sods),
+    'store',
+    '--store-dir',
+    str(paths.store),
+    '--db',
+    str(paths.db),
+    'gc',
+    '--all',
+  ]
+  try:
+    completed = subprocess.run(
+      command,
+      capture_output=True,
+      text=True,
+      check=False,
+      timeout=900,
+    )
+  except (OSError, subprocess.TimeoutExpired):
+    return False
+  return completed.returncode == 0
+
+
 def run_one(
   paths: TriagePaths,
   *,
@@ -507,6 +559,7 @@ def run_one(
   validator: Callable[[str], bool] | None = None,
   test_validator: Callable[[], bool] | None = None,
   import_retrier: Callable[[TriagePaths, str], str | None] | None = None,
+  store_pruner: Callable[[TriagePaths], bool] | None = None,
   publisher_sods: GitPublisher | None = None,
   publisher_packages: GitPublisher | None = None,
 ) -> int:
@@ -534,6 +587,10 @@ def run_one(
     print('triage: no pending queue entry')
     return 0
   print(f'triage: target {entry.attr} ({entry.path})')
+  if (store_pruner or _default_store_pruner)(paths):
+    print(
+      f'triage: garbage-collected build store ({_free_bytes(paths.store)} bytes free)'
+    )
   validate = validator or (lambda name: _default_validator(paths, name))
   run_tests = test_validator or (lambda: _default_test_validator(paths))
   original_queue = (

@@ -626,3 +626,126 @@ def test_sync_aborts_rebase_left_by_crashed_publish(
   ).stdout.strip()
   assert head == upstream
   assert (triage / 'notes.txt').read_text(encoding='utf-8') == 'upstream\n'
+
+
+class _RecordingPublisher:
+  def __init__(self, label: str, record: list[tuple[str, str]]) -> None:
+    self.label = label
+    self.record = record
+
+  def sync(self) -> None:
+    return
+
+  def publish(self, message: str) -> bool:
+    self.record.append((self.label, message))
+    return True
+
+
+def test_default_store_pruner_keeps_store_when_space_is_plentiful(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  paths.venv.joinpath('bin').mkdir(parents=True)
+  paths.venv.joinpath('bin', 'sods').write_text('', encoding='utf-8')
+  paths.store.mkdir(parents=True)
+  calls: list[object] = []
+  monkeypatch.setattr(  # type: ignore[attr-defined]
+    tool, '_free_bytes', lambda path: tool.STORE_MIN_FREE_BYTES  # type: ignore[attr-defined]
+  )
+  monkeypatch.setattr(  # type: ignore[attr-defined]
+    tool.subprocess, 'run', lambda *args, **kwargs: calls.append(args)
+  )
+  assert tool._default_store_pruner(paths) is False  # type: ignore[attr-defined]
+  assert calls == []
+
+
+def test_default_store_pruner_collects_whole_store_when_space_is_low(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  sods = paths.venv / 'bin' / 'sods'
+  sods.parent.mkdir(parents=True)
+  sods.write_text('', encoding='utf-8')
+  paths.store.mkdir(parents=True)
+  calls: list[list[str]] = []
+
+  def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    calls.append(list(command))
+    return subprocess.CompletedProcess(command, 0, '', '')
+
+  monkeypatch.setattr(  # type: ignore[attr-defined]
+    tool, '_free_bytes', lambda path: 1024
+  )
+  monkeypatch.setattr(tool.subprocess, 'run', fake_run)  # type: ignore[attr-defined]
+  assert tool._default_store_pruner(paths) is True  # type: ignore[attr-defined]
+  assert len(calls) == 1
+  command = calls[0]
+  assert command[0] == str(sods)
+  assert command[1:4] == ['store', '--store-dir', str(paths.store)]
+  assert str(paths.db) in command
+  assert command[-2:] == ['gc', '--all']
+
+
+def test_default_store_pruner_reports_failed_collection(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  sods = paths.venv / 'bin' / 'sods'
+  sods.parent.mkdir(parents=True)
+  sods.write_text('', encoding='utf-8')
+  paths.store.mkdir(parents=True)
+  monkeypatch.setattr(  # type: ignore[attr-defined]
+    tool, '_free_bytes', lambda path: 1024
+  )
+  monkeypatch.setattr(  # type: ignore[attr-defined]
+    tool.subprocess,
+    'run',
+    lambda command, **kwargs: subprocess.CompletedProcess(command, 1, '', 'denied'),
+  )
+  assert tool._default_store_pruner(paths) is False  # type: ignore[attr-defined]
+
+
+def test_free_bytes_walks_up_to_existing_parent(tmp_path: Path) -> None:
+  tool = _load_tool()
+  assert tool._free_bytes(tmp_path / 'missing' / 'store') > 0  # type: ignore[attr-defined]
+
+
+def test_run_one_prunes_store_before_starting_session(tmp_path: Path) -> None:
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  _entry(queue_dir / 'demo.json', 'demo')
+  order: list[str] = []
+
+  def fake_pruner(triage_paths: object) -> bool:
+    order.append('prune')
+    return True
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    order.append('hermes')
+    paths.outcome_file.write_text(
+      json.dumps({'status': 'built', 'package': 'demo', 'summary': 'ok'}),
+      encoding='utf-8',
+    )
+    return 0
+
+  pushed: list[tuple[str, str]] = []
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      store_pruner=fake_pruner,
+      publisher_sods=_RecordingPublisher('sods', pushed),
+      publisher_packages=_RecordingPublisher('packages', pushed),
+    )
+    == 0
+  )
+  assert order == ['prune', 'hermes']
