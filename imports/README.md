@@ -58,6 +58,37 @@ local-path sources, URL-less sources (`requireFile`, `fetchcvs`, custom
 downloads), and unsupported VCS schemes (`lp:` Bazaar) are recorded as
 `source-unavailable` and excluded from triage.
 
+## Blacklist filters
+
+`imports/nix/blacklist.json` holds data filters for packages that should never
+be imported. The file is an object with a `filters` list; each filter maps
+dotted field paths to expected values (all fields in one filter must match, and
+any matching filter blacklists the package):
+
+```json
+{
+  "filters": [
+    {
+      "metadata.platforms": "aarch64-darwin"
+    }
+  ]
+}
+```
+
+Fields are resolved against the queue-entry/data record (for example
+`attr`, `metadata.platforms`, or deeper metadata keys). If the stored value is
+a list, a scalar expected value matches list membership, so the default filter
+matches every package whose Nixpkgs `platforms` includes `aarch64-darwin`.
+Additional fields and filters can be added without code changes; the worker
+restarts when the blacklist file changes.
+
+A matching package is not converted. Any existing queue entry for it is
+deleted, and the output repository records it in `imports/nix/blacklisted.json`
+(with its `nixpkgs_rev` and matching filter) so pending-attr selection treats
+it as processed for that revision instead of evaluating it again. Remove its
+entry from `blacklisted.json` (or change the pinned revision) to re-evaluate
+it later.
+
 ## Dependency output references
 
 `eval-package.nix` also returns the package's `drvPath` and a
