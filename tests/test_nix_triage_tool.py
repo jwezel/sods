@@ -38,6 +38,36 @@ def _entry(path: Path, attr: str, **extra: object) -> Path:
   return path
 
 
+def test_unit_start_timeout_covers_worst_case_session() -> None:
+  '''The triage unit must not kill a session before it records its outcome.
+
+  The steps inside one session run in sequence with their own subprocess
+  timeouts; systemd's TimeoutStartSec has to cover their sum, otherwise a long
+  session dies after the build, its result is lost and the same queue entry is
+  retried from scratch on every timer tick.
+  '''
+  tool = _load_tool()
+  unit = (ROOT / 'contrib' / 'systemd' / 'sods-nix-triage.service').read_text(
+    encoding='utf-8'
+  )
+  timeouts = dict(
+    line.split('=', 1)
+    for line in unit.splitlines()
+    if line.startswith('TimeoutStartSec=')
+  )
+  assert 'TimeoutStartSec' in timeouts
+  assert int(timeouts['TimeoutStartSec']) >= (
+    tool.WORST_CASE_SESSION_SECONDS + 300  # type: ignore[attr-defined]
+  )
+  assert tool.WORST_CASE_SESSION_SECONDS == (  # type: ignore[attr-defined]
+    tool.STORE_PRUNE_TIMEOUT_SECONDS  # type: ignore[attr-defined]
+    + tool.IMPORT_RETRY_TIMEOUT_SECONDS  # type: ignore[attr-defined]
+    + tool.SESSION_TIMEOUT_SECONDS  # type: ignore[attr-defined]
+    + tool.BUILD_VALIDATION_TIMEOUT_SECONDS  # type: ignore[attr-defined]
+    + tool.TEST_VALIDATION_TIMEOUT_SECONDS  # type: ignore[attr-defined]
+  )
+
+
 def test_select_next_entry_skips_done_attempted_and_corrupt(tmp_path: Path) -> None:
   tool = _load_tool()
   queue = tmp_path / 'queue'

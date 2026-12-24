@@ -32,6 +32,23 @@ HERMES_RETRY_DELAY_SECONDS = 15.0
 # low.  Pruning on every session would discard the dependency reuse that keeps
 # later sessions inside the time budget, hence a free-space trigger.
 STORE_MIN_FREE_BYTES = 20 * 1024**3
+# A session runs these steps in sequence, so its worst-case wall time is their
+# sum.  The systemd unit's TimeoutStartSec must cover that sum: a unit killed
+# mid-session loses the triage result and, since the failure is recorded only
+# after validation, leaves the queue entry untouched so the next timer fires at
+# it again.  Keep the unit in sync with these budgets (see the unit test).
+STORE_PRUNE_TIMEOUT_SECONDS = 900
+IMPORT_RETRY_TIMEOUT_SECONDS = 900
+BUILD_VALIDATION_TIMEOUT_SECONDS = 1800
+TEST_VALIDATION_TIMEOUT_SECONDS = 1200
+SESSION_TIMEOUT_SECONDS = 2100
+WORST_CASE_SESSION_SECONDS = (
+  STORE_PRUNE_TIMEOUT_SECONDS
+  + IMPORT_RETRY_TIMEOUT_SECONDS
+  + SESSION_TIMEOUT_SECONDS
+  + BUILD_VALIDATION_TIMEOUT_SECONDS
+  + TEST_VALIDATION_TIMEOUT_SECONDS
+)
 
 
 def _merge_manifest(
@@ -423,7 +440,7 @@ def _default_import_retrier(paths: TriagePaths, attr: str) -> str | None:
       capture_output=True,
       text=True,
       check=False,
-      timeout=900,
+      timeout=IMPORT_RETRY_TIMEOUT_SECONDS,
     )
   except (OSError, subprocess.TimeoutExpired):
     return None
@@ -464,7 +481,7 @@ def _default_validator(paths: TriagePaths, package: str) -> bool:
       capture_output=True,
       text=True,
       check=False,
-      timeout=1800,
+      timeout=BUILD_VALIDATION_TIMEOUT_SECONDS,
     )
   except (OSError, subprocess.TimeoutExpired):
     return False
@@ -488,7 +505,7 @@ def _default_test_validator(paths: TriagePaths) -> bool:
       capture_output=True,
       text=True,
       check=False,
-      timeout=1200,
+      timeout=TEST_VALIDATION_TIMEOUT_SECONDS,
     )
   except (OSError, subprocess.TimeoutExpired):
     return False
@@ -540,7 +557,7 @@ def _default_store_pruner(paths: TriagePaths) -> bool:
       capture_output=True,
       text=True,
       check=False,
-      timeout=900,
+      timeout=STORE_PRUNE_TIMEOUT_SECONDS,
     )
   except (OSError, subprocess.TimeoutExpired):
     return False
@@ -554,7 +571,7 @@ def run_one(
   max_attempts: int = 3,
   template: str,
   attr: str | None = None,
-  timeout: int = 2100,
+  timeout: int = SESSION_TIMEOUT_SECONDS,
   hermes_runner: Callable[[TriagePaths, str, int], int] | None = None,
   validator: Callable[[str], bool] | None = None,
   test_validator: Callable[[], bool] | None = None,

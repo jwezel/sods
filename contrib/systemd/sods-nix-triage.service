@@ -15,4 +15,9 @@ Environment=HERMES_HOME=/home/j/.hermes
 Environment=TMPDIR=/tmp
 Environment=PYTHONUNBUFFERED=1
 ExecStart=/usr/bin/flock -n /home/j/sods-import/triage.lock /home/j/sods-import/triage/venv/bin/python /home/j/sods-import/triage/sods/tools/nix_triage.py --triage-root /home/j/sods-import/triage --hermes-bin /home/j/.local/bin/hermes --max-attempts 3 run-one
-TimeoutStartSec=4200
+# One session runs store pruning, an importer retry, the Hermes session, the
+# build validation and the test suite in sequence; the subprocess timeouts in
+# tools/nix_triage.py add up to 6900s.  A shorter unit timeout kills the
+# session before its outcome is recorded, so the queue entry is retried from
+# scratch by the next timer tick forever.
+TimeoutStartSec=7200
