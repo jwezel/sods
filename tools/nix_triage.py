@@ -821,6 +821,12 @@ def run_one(
         target = QueueEntry(path=path_for_entry, attr=entry.attr, data=data)
     except (OSError, ValueError):
       target = None
+  # Only a ``needs-human`` outcome retires the entry: it states the package
+  # cannot be built (source-less recipe, unsupported build system, graph above
+  # the importer limit).  Any other outcome (for example ``incomplete`` when a
+  # slow dependency chain exhausted the session budget) spends one attempt and
+  # leaves the entry queued, so a later session retries it with the warm build
+  # store instead of retiring a buildable package.
   needs_human = outcome_status == 'needs-human'
   if target is not None:
     record_failure(target, error, max_attempts, terminal=needs_human)

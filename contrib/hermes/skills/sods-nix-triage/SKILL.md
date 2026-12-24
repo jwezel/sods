@@ -47,7 +47,11 @@ Procedure:
 5. Build the package with the exact `sods build` command in the prompt. Iterate
    until the build succeeds.
 6. Do not commit or push. Write the outcome JSON exactly as requested in the
-   prompt.
+   prompt. Reserve `needs-human` for a definitive conclusion (source-less
+   recipe, unsupported build system, graph above the importer limit, missing
+   dependency); when a slow dependency chain exhausts the session budget while
+   the package still looks buildable, write `incomplete` and name the fixes you
+   applied plus the remaining work, so the retry session can re-apply them.
 
 Do not install system packages with `apt`, `pip`, or other host package
 managers to satisfy build or runtime dependencies. Dependencies must be SODS

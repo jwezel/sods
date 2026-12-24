@@ -281,6 +281,56 @@ def test_needs_human_outcome_marks_entry_terminal(tmp_path: Path) -> None:
   assert tool.select_next_entry(queue_dir) is None  # type: ignore[attr-defined]
 
 
+def test_incomplete_outcome_keeps_entry_retryable(tmp_path: Path) -> None:
+  '''An incomplete outcome spends one attempt and keeps the entry queued.
+
+  A session that exhausted its budget while a long dependency chain was still
+  compiling did not prove the package unbuildable, so the entry must stay
+  eligible for a retry with the warm build store.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  path = _entry(queue_dir / 'slow.json', 'slow')
+  pushed: list[tuple[str, str]] = []
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    paths.outcome_file.write_text(
+      json.dumps(
+        {
+          'status': 'incomplete',
+          'error': 'python3 dependency chain still compiling',
+        }
+      ),
+      encoding='utf-8',
+    )
+    return 0
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      hermes_bin='hermes',
+      max_attempts=2,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_FakePublisher('packages', pushed),
+    )
+    == 0
+  )
+  saved = json.loads(path.read_text(encoding='utf-8'))
+  assert saved['status'] == 'needs-triage'
+  assert saved['attempts'] == 1
+  assert saved['last_triage_error'] == 'python3 dependency chain still compiling'
+  assert ('packages', 'nix-triage: record failed attempt for slow') in pushed
+  entry = tool.select_next_entry(queue_dir, max_attempts=2)  # type: ignore[attr-defined]
+  assert entry is not None
+  assert entry.attr == 'slow'
+
+
 def test_import_retry_success_skips_hermes_session(tmp_path: Path) -> None:
   tool = _load_tool()
   paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]

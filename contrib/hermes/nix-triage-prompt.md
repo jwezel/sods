@@ -86,5 +86,18 @@ Useful commands:
 
 When finished, write {{OUTCOME_FILE}} as JSON (no markdown fences):
 {"status": "built", "package": "<package-name>", "summary": "<short summary>"}
-or, if it cannot be built within budget:
-{"status": "needs-human", "error": "<concise reason>"}
+when the package builds with SODS and the offline test suite passes. If the
+attempt did not reach a verdict, choose the outcome that matches why:
+- `{"status": "incomplete", "error": "<what remains>"}` when the session ran
+  out of time or turns while the package still looked buildable (for example a
+  long dependency chain was still compiling). Name every package or importer
+  fix you applied and the remaining work in `error`: the queue entry stays
+  queued and a later session retries it with the warm build store, so that
+  session must be able to re-apply your fixes.
+- `{"status": "needs-human", "error": "<concise reason>"}` only for a
+  definitive conclusion that the package cannot be built: its source is not
+  fetchable and no upstream URL/hash exists, it needs a build system that
+  cannot be added, its dependency graph exceeds the importer limit, or a
+  required dependency cannot be provided as a SODS package. This outcome
+  retires the queue entry immediately, so never use it for an attempt that
+  merely ran out of budget.
