@@ -85,11 +85,18 @@ let
         then effective.build-system
         else [ ];
       buildSystemNames = map (x: x.pname or x.name or "") buildSystemInputs;
-      src = effective.src or null;
-      selectedSrc = if builtins.isList src then selectFetchableSource src else src;
+      # Some derivations (for example stdenv builds using ``srcs``) provide a
+      # list of sources instead of a single ``src``.  Select the first
+      # fetchable source so it can still be described as an origin.
+      rawSrc =
+        if (effective ? src) && effective.src != null
+        then effective.src
+        else if effective ? srcs then effective.srcs
+        else null;
+      src = if builtins.isList rawSrc then selectFetchableSource rawSrc else rawSrc;
       meta = package.meta or { };
       isFetchOnly = src == null && isFixedOutputFetch effective;
-      fetchSource = if selectedSrc != null then selectedSrc else if isFetchOnly then effective else null;
+      fetchSource = if src != null then src else if isFetchOnly then effective else null;
       srcUrl =
         if fetchSource == null then null
         else if fetchSource ? url then fetchSource.url
