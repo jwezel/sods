@@ -576,6 +576,7 @@ def test_evaluate_nix_package_invokes_nix_with_a_quoted_attr_path(
   assert 'allowInsecurePredicate = _: true' in calls[0][-1]
   assert 'allowUnsupportedSystem = true' in calls[0][-1]
   assert 'handleEvalIssue = reason: msg: true' in calls[0][-1]
+  assert 'android_sdk.accept_license = true' in calls[0][-1]
   assert 'nvidia.acceptLicense = true' in calls[0][-1]
   assert 'problems.matchers = lib.mkForce [ ]' in calls[0][-1]
   assert 'attrByPath attrPath null pkgs' in calls[0][-1]
