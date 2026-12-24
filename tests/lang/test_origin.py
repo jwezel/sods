@@ -60,6 +60,24 @@ def test_origin_supports_sha512_flat_hashes(
   assert store.is_valid_path(path)
 
 
+def test_origin_supports_sha1_flat_hashes(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  payload = b'sha1 payload\n'
+  source = tmp_path / 'payload'
+  source.write_bytes(payload)
+  digest = Hash(HashAlgorithm.SHA1, hashlib.sha1(payload).digest())
+  value = origin(
+    'sha1-demo-1.0',
+    digest,
+    method='local',
+    path=source,
+  )
+  path = ensure_origin(store, value)
+  assert path == value.store_path(store.store_dir)
+  assert store.is_valid_path(path)
+
+
 def test_missing_local_source_is_an_origin_error(
   store: LocalStore, tmp_path: Path
 ) -> None:

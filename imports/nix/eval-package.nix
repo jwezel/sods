@@ -19,6 +19,26 @@ let
       map (prefix: prefix + path) prefixes;
   isHttpUrl = url: builtins.match "https?://.*" url != null;
 
+  # Some Nixpkgs derivations (for example androidenv's deployAndroidPackages)
+  # set ``src`` to a list of fixed-output fetchurl derivations.  Select the
+  # first fetchable archive so the importer can still describe a source.
+  selectFetchableSource = value:
+    if builtins.isList value then
+      let
+        candidates = builtins.filter (
+          item:
+          builtins.isAttrs item
+          && (
+            (item ? url && item.url != null)
+            || (item.urls or [ ]) != [ ]
+            || (item ? resolvedUrl)
+            || ((item.outputHash or "") != "")
+          )
+        ) value;
+      in
+      if candidates == [ ] then null else builtins.head candidates
+    else value;
+
   # A source is directly fetchable when it exposes a URL or hash.  Wrapper
   # derivations (for example resholve's ``unresholved`` build) point ``src`` at
   # an intermediate derivation whose own ``src`` is the fetchable origin.
@@ -66,9 +86,10 @@ let
         else [ ];
       buildSystemNames = map (x: x.pname or x.name or "") buildSystemInputs;
       src = effective.src or null;
+      selectedSrc = if builtins.isList src then selectFetchableSource src else src;
       meta = package.meta or { };
       isFetchOnly = src == null && isFixedOutputFetch effective;
-      fetchSource = if src != null then src else if isFetchOnly then effective else null;
+      fetchSource = if selectedSrc != null then selectedSrc else if isFetchOnly then effective else null;
       srcUrl =
         if fetchSource == null then null
         else if fetchSource ? url then fetchSource.url
@@ -163,7 +184,9 @@ let
         ++ (effective.buildInputs or [ ])
         ++ (effective.propagatedBuildInputs or [ ]);
       fetchable = value:
-        let src = value.src or null;
+        let
+          rawSrc = value.src or null;
+          src = if builtins.isList rawSrc then selectFetchableSource rawSrc else rawSrc;
         in src != null
         && ((src ? url) || (src.urls or [ ]) != [ ])
         && ((src.outputHash or "") != "");

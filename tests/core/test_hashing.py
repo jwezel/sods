@@ -78,6 +78,14 @@ def test_parse_accepts_sha512_with_an_algorithm_hint() -> None:
   assert Hash.parse(expected.hexdigest, algorithm='sha512') == expected
 
 
+def test_parse_accepts_sha1_with_an_algorithm_hint() -> None:
+  expected = Hash(HashAlgorithm.SHA1, bytes(range(20)))
+  sri = expected.sri()
+  assert Hash.parse(sri) == expected
+  assert Hash.parse(sri.split('-', 1)[1], algorithm='sha1') == expected
+  assert Hash.parse(expected.hexdigest, algorithm='sha1') == expected
+
+
 def test_compress_folds_to_twenty_bytes() -> None:
   folded = compress(sha256(b'anything'), 20)
   assert len(folded) == 20

@@ -15,11 +15,13 @@ from sods.core.errors import Base32Error, SodsError
 class HashAlgorithm(StrEnum):
   '''Hash algorithms supported by the store.'''
 
+  SHA1 = 'sha1'
   SHA256 = 'sha256'
   SHA512 = 'sha512'
 
 
 _DIGEST_LENGTHS: dict[HashAlgorithm, int] = {
+  HashAlgorithm.SHA1: 20,
   HashAlgorithm.SHA256: 32,
   HashAlgorithm.SHA512: 64,
 }

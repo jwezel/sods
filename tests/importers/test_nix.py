@@ -39,6 +39,8 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   )
   assert 'doCheck = effective.doCheck or true;' in expression
   assert 'src = effective.src or null;' in expression
+  assert 'selectFetchableSource = value:' in expression
+  assert 'selectedSrc = if builtins.isList src' in expression
   assert 'isFixedOutputFetch = value:' in expression
   assert 'isFetchOnly = src == null && isFixedOutputFetch effective;' in expression
   assert 'submodules = fetchSource.fetchSubmodules or false;' in expression
@@ -237,6 +239,24 @@ def test_package_from_nix_accepts_sha512_hashes() -> None:
     'urls': [],
     'sha256': digest.sri().split('-', 1)[1],
     'outputHashAlgo': 'sha512',
+    'outputHashMode': 'flat',
+    'rev': '',
+  }
+  value = package_from_nix(original)
+  assert value.source is not None
+  assert value.source.sha256 == digest
+  assert f'sha256={digest.sri()!r}' in render_package(value)
+
+
+def test_package_from_nix_accepts_sha1_hashes() -> None:
+  digest = Hash.from_hex('c' * 40, HashAlgorithm.SHA1)
+  original = payload()
+  original['source'] = {
+    'name': 'hello-2.12.3.tar.gz',
+    'url': 'https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz',
+    'urls': [],
+    'sha256': digest.hexdigest,
+    'outputHashAlgo': 'sha1',
     'outputHashMode': 'flat',
     'rev': '',
   }
