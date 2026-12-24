@@ -24,21 +24,58 @@ def _load_tool() -> ModuleType:
   return module
 
 
-def test_shipped_blacklist_filters_aarch64_darwin() -> None:
+def test_shipped_blacklist_filters_aarch_platforms() -> None:
   tool = _load_tool()
   filters = tool.load_filters(ROOT)  # type: ignore[attr-defined]
-  assert filters == ({'metadata.platforms': 'aarch64-darwin'},)
+  assert filters == ({'metadata.platforms': {'startswith': 'aarch'}},)
   record = {'metadata': {'platforms': ['aarch64-darwin']}}
   assert tool.match_filter(filters, record) == {  # type: ignore[attr-defined]
-    'metadata.platforms': 'aarch64-darwin'
+    'metadata.platforms': {'startswith': 'aarch'}
   }
   assert (
-    tool.match_filter(filters, {'metadata': {'platforms': ['x86_64-linux']}})  # type: ignore[attr-defined]
+    tool.match_filter(  # type: ignore[attr-defined]
+      filters, {'metadata': {'platforms': ['aarch64-linux']}}
+    )
+    == filters[0]
+  )
+  assert (
+    tool.match_filter(  # type: ignore[attr-defined]
+      filters, {'metadata': {'platforms': ['x86_64-linux']}}
+    )
     is None
   )
   assert (
     tool.match_filter(  # type: ignore[attr-defined]
       filters, {'metadata': {'platforms': ['aarch64-darwin', 'x86_64-linux']}}
+    )
+    is None
+  )
+
+
+def test_startswith_operator_matches_aarch_strings_and_lists() -> None:
+  tool = _load_tool()
+  filters = ({'metadata.platforms': {'startswith': 'aarch'}},)
+  assert (
+    tool.match_filter(  # type: ignore[attr-defined]
+      filters, {'metadata': {'platforms': 'aarch64-darwin'}}
+    )
+    == filters[0]
+  )
+  assert (
+    tool.match_filter(  # type: ignore[attr-defined]
+      filters, {'metadata': {'platforms': ['aarch64-linux', 'aarch64-darwin']}}
+    )
+    == filters[0]
+  )
+  assert (
+    tool.match_filter(  # type: ignore[attr-defined]
+      filters, {'metadata': {'platforms': ['aarch64-linux', 'x86_64-linux']}}
+    )
+    is None
+  )
+  assert (
+    tool.match_filter(  # type: ignore[attr-defined]
+      filters, {'metadata': {'platforms': []}}
     )
     is None
   )
@@ -85,6 +122,11 @@ def test_load_filters_rejects_invalid_config(tmp_path: Path) -> None:
   assert tool.load_filters(tmp_path) == (  # type: ignore[attr-defined]
     {'metadata.platforms': 'aarch64-darwin'},
   )
+  path.write_text(
+    json.dumps({'filters': [{'metadata.platforms': {'endswith': 'darwin'}}]})
+  )
+  with pytest.raises(ValueError, match='invalid operator'):
+    tool.load_filters(tmp_path)  # type: ignore[attr-defined]
   path.write_text(json.dumps({'filters': 'not a list'}))
   with pytest.raises(ValueError, match='invalid blacklist'):
     tool.load_filters(tmp_path)  # type: ignore[attr-defined]
@@ -122,7 +164,7 @@ def test_prune_queue_removes_matching_entries_and_records_blacklist(
   assert entries == {
     'aerospace': {
       'attr': 'aerospace',
-      'filter': {'metadata.platforms': 'aarch64-darwin'},
+      'filter': {'metadata.platforms': {'startswith': 'aarch'}},
       'nixpkgs_rev': REV,
     }
   }

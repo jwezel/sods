@@ -43,6 +43,14 @@ def load_filters(repo_root: Path) -> tuple[dict[str, Any], ...]:
       raise ValueError(
         f'invalid blacklist {path}: filter {number} has an invalid field name'
       )
+    for field, expected in item.items():
+      if isinstance(expected, dict) and (
+        set(expected) != {'startswith'} or not isinstance(expected['startswith'], str)
+      ):
+        raise ValueError(
+          f'invalid blacklist {path}: filter {number} field {field!r} '
+          'has an invalid operator'
+        )
     filters.append(dict(item))
   return tuple(filters)
 
@@ -90,6 +98,19 @@ def _matches_value(actual: Any, expected: Any) -> bool:
   return False
 
 
+def _matches_condition(actual: Any, expected: Any) -> bool:
+  '''Match an equality value or an operator object such as ``startswith``.'''
+  if isinstance(expected, dict):
+    prefix = expected.get('startswith')
+    if isinstance(prefix, str):
+      if isinstance(actual, str):
+        return actual.startswith(prefix)
+      if isinstance(actual, list) and actual:
+        return all(isinstance(item, str) and item.startswith(prefix) for item in actual)
+    return False
+  return _matches_value(actual, expected)
+
+
 def match_filter(
   filters: tuple[dict[str, Any], ...] | list[dict[str, Any]],
   data: Any,
@@ -99,7 +120,7 @@ def match_filter(
     matched = True
     for field, expected in rule.items():
       found, actual = _lookup(data, field)
-      if not found or not _matches_value(actual, expected):
+      if not found or not _matches_condition(actual, expected):
         matched = False
         break
     if matched:

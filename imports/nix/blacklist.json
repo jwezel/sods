@@ -1,7 +1,9 @@
 {
   "filters": [
     {
-      "metadata.platforms": "aarch64-darwin"
+      "metadata.platforms": {
+        "startswith": "aarch"
+      }
     }
   ]
 }
