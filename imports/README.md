@@ -19,11 +19,21 @@ Each queued entry contains:
 - `attr`: the Nixpkgs attribute path
 - `nixpkgs_rev`: the pinned Nixpkgs commit
 - `status`: `needs-triage` for queued failures, `unsupported-platform` for
-  packages Nixpkgs does not provide on the import host platform, and
+  packages Nixpkgs does not provide on the import host platform,
   `already-provided` for attrs whose package name is already provided by a
-  built-in SODS core package (both kinds stay out of the triage loop)
+  built-in SODS core package, and `already-queued` for attrs of a package
+  whose repair already has a triage entry under another attribute (all but
+  `needs-triage` stay out of the triage loop)
 - `error`: why automatic conversion failed
 - `metadata`: the raw `nix eval` JSON when evaluation succeeded, otherwise `null`
+- `canonical`: for `already-queued`, the attribute whose queue entry triages
+  the package
+
+Nixpkgs exposes the same package under several attributes (versioned attrs,
+stdenv or wrapper variants, `-with-plugins` aliases). Each would fail
+conversion the same way and queue its own triage session and dependency graph.
+The importer therefore keeps one `needs-triage` entry per package name and
+records the sibling attributes as `already-queued` without metadata.
 
 ## Dependency output references
 

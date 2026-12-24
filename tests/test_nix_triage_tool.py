@@ -46,6 +46,7 @@ def test_select_next_entry_skips_done_attempted_and_corrupt(tmp_path: Path) -> N
   _entry(queue / 'a.json', 'a', attempts=0)
   _entry(queue / 'done.json', 'done', status='needs-human')
   _entry(queue / 'darwin.json', 'darwin', status='unsupported-platform')
+  _entry(queue / 'dup.json', 'dup', status='already-queued')
   _entry(queue / 'max.json', 'max', attempts=3)
   (queue / 'broken.json').write_text('{bad', encoding='utf-8')
   selected = tool.select_next_entry(queue, max_attempts=3)  # type: ignore[attr-defined]

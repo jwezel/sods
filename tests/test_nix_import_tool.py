@@ -138,6 +138,108 @@ def test_conversion_failure_is_queued_with_metadata(
   assert not (repo / 'src/sods_packages/imported/nix_bad.py').exists()
 
 
+def test_variant_attributes_of_a_queued_package_are_not_queued_again(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  stable = _payload('demo', build_system='waf')
+  stable['attr'] = 'demo'
+  versioned = _payload('demo', build_system='waf')
+  versioned['attr'] = 'demo_2'
+  versioned['name'] = 'demo-2.0'
+  versioned['version'] = '2.0'
+  tool, targets, metadata = _setup(
+    tmp_path,
+    ['demo', 'demo_2'],
+    {'demo': stable, 'demo_2': versioned},
+  )
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert (
+    'queued demo -> imports/queue/nix/demo.json: demo: unsupported build system: waf'
+    in output
+  )
+  assert (
+    'queued demo_2 -> imports/queue/nix/demo_2.json: demo: already queued for '
+    'triage as demo' in output
+  )
+  primary = json.loads(
+    (repo / 'imports/queue/nix/demo.json').read_text(encoding='utf-8')
+  )
+  assert primary['status'] == 'needs-triage'
+  assert primary['metadata'] == stable
+  duplicate = json.loads(
+    (repo / 'imports/queue/nix/demo_2.json').read_text(encoding='utf-8')
+  )
+  assert duplicate['status'] == 'already-queued'
+  assert duplicate['canonical'] == 'demo'
+  assert duplicate['metadata'] is None
+  assert 'already queued for triage as demo' in duplicate['error']
+
+
+def test_variant_attribute_dedupes_against_an_existing_queue_entry(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  queue_dir = repo / 'imports/queue/nix'
+  queue_dir.mkdir(parents=True)
+  existing = _payload('demo', build_system='waf')
+  existing['attr'] = 'demo'
+  (queue_dir / 'demo.json').write_text(
+    json.dumps(
+      {
+        'attr': 'demo',
+        'nixpkgs_rev': REV,
+        'status': 'needs-triage',
+        'error': 'demo: unsupported build system: waf',
+        'metadata': existing,
+      }
+    ),
+    encoding='utf-8',
+  )
+  alias = _payload('demo', build_system='waf')
+  alias['attr'] = 'demo-beta'
+  tool, targets, metadata = _setup(tmp_path, ['demo-beta'], {'demo_beta': alias})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  queue = json.loads((queue_dir / 'demo_beta.json').read_text(encoding='utf-8'))
+  assert queue['status'] == 'already-queued'
+  assert queue['canonical'] == 'demo'
+  assert queue['metadata'] is None
+
+
+def test_queue_entry_from_another_revision_does_not_dedupe(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  queue_dir = repo / 'imports/queue/nix'
+  queue_dir.mkdir(parents=True)
+  stale = _payload('demo', build_system='waf')
+  (queue_dir / 'demo.json').write_text(
+    json.dumps(
+      {
+        'attr': 'demo',
+        'nixpkgs_rev': 'c' * 40,
+        'status': 'needs-triage',
+        'error': 'demo: unsupported build system: waf',
+        'metadata': stale,
+      }
+    ),
+    encoding='utf-8',
+  )
+  versioned = _payload('demo', build_system='waf')
+  versioned['attr'] = 'demo_2'
+  versioned['name'] = 'demo-2.0'
+  versioned['version'] = '2.0'
+  tool, targets, metadata = _setup(tmp_path, ['demo_2'], {'demo_2': versioned})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  queue = json.loads((queue_dir / 'demo_2.json').read_text(encoding='utf-8'))
+  assert queue['status'] == 'needs-triage'
+  assert queue['metadata'] == versioned
+
+
 def test_evaluation_failure_is_queued(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

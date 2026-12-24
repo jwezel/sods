@@ -98,6 +98,55 @@ def _queue_path(output_repo: Path, attr: str) -> Path:
   return output_repo / 'imports' / 'queue' / 'nix' / f'{_slug(attr)}.json'
 
 
+def _queue_identity(attr: str, metadata: dict[str, Any] | None) -> str:
+  '''Return the package identity that groups variant attr queue entries.
+
+  Nixpkgs exposes one package through several attributes (versioned attrs,
+  stdenv or wrapper variants, ``-with-plugins`` aliases).  All of them fail
+  the same way and would each get their own triage session and copy of the
+  dependency graph, so queue entries are collapsed by package name.
+  '''
+  if isinstance(metadata, dict):
+    pname = metadata.get('pname')
+    if isinstance(pname, str) and pname:
+      return pname
+    name = metadata.get('name')
+    version = metadata.get('version')
+    if isinstance(name, str) and name:
+      if isinstance(version, str) and version and name.endswith(f'-{version}'):
+        stripped = name[: -len(version) - 1]
+        if stripped:
+          return stripped
+      return name
+  return attr
+
+
+def _load_queued_identities(output_repo: Path, revision: str) -> dict[str, str]:
+  '''Map package identities to the attr whose queue entry triages them.'''
+  identities: dict[str, str] = {}
+  queue_dir = output_repo / 'imports' / 'queue' / 'nix'
+  if not queue_dir.is_dir():
+    return identities
+  for path in sorted(queue_dir.glob('*.json')):
+    try:
+      data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+      continue
+    if not isinstance(data, dict):
+      continue
+    attr = data.get('attr')
+    if not isinstance(attr, str) or not attr:
+      continue
+    if data.get('nixpkgs_rev') != revision:
+      continue
+    if data.get('status', 'needs-triage') not in ('needs-triage', 'needs-human'):
+      continue
+    metadata = data.get('metadata')
+    identity = _queue_identity(attr, metadata if isinstance(metadata, dict) else None)
+    identities.setdefault(identity, attr)
+  return identities
+
+
 def _module_path(output_repo: Path, module: str) -> Path:
   return output_repo / 'src' / 'sods_packages' / 'imported' / f'{module}.py'
 
@@ -214,6 +263,7 @@ def _write_queue(
   metadata: dict[str, Any] | None,
   *,
   status: str = 'needs-triage',
+  canonical: str | None = None,
 ) -> Path:
   path = _queue_path(output_repo, attr)
   payload = {
@@ -223,6 +273,8 @@ def _write_queue(
     'error': error,
     'metadata': metadata,
   }
+  if canonical is not None:
+    payload['canonical'] = canonical
   path.parent.mkdir(parents=True, exist_ok=True)
   path.write_text(
     json.dumps(payload, indent=2, sort_keys=True) + '\n', encoding='utf-8'
@@ -435,6 +487,7 @@ def run_import(
   output_root = output_repo if output_repo is not None else repo_root
   manifest_path = _manifest_path(output_root)
   manifest = _load_manifest(manifest_path)
+  queued_identities = _load_queued_identities(output_root, revision)
   results: list[ImportResult] = []
   for attr in targets:
     metadata: dict[str, Any] | None = None
@@ -563,6 +616,27 @@ def run_import(
       results.append(ImportResult(attr=attr, queue_file=queue_file, error=message))
     except (OSError, ValueError, SodsError) as error:
       message = str(error)
+      identity = _queue_identity(attr, metadata)
+      canonical = queued_identities.get(identity)
+      if canonical is not None and canonical != attr:
+        # Another attribute of the same package already has a triage entry.
+        # Record this attr as handled so the worker treats it as processed,
+        # but keep it out of triage and do not duplicate the dependency graph.
+        queued_message = f'{identity}: already queued for triage as {canonical}'
+        queue_file = _write_queue(
+          output_root,
+          attr,
+          revision,
+          queued_message,
+          None,
+          status='already-queued',
+          canonical=canonical,
+        )
+        results.append(
+          ImportResult(attr=attr, queue_file=queue_file, error=queued_message)
+        )
+        continue
+      queued_identities[identity] = attr
       queue_file = _write_queue(output_root, attr, revision, message, metadata)
       results.append(ImportResult(attr=attr, queue_file=queue_file, error=message))
   _write_if_changed(
