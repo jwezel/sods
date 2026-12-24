@@ -98,6 +98,8 @@ def test_eval_package_nix_resolves_sibling_wrapper_sources() -> None:
   assert 'siblingCandidates = attr: pname:' in expression
   assert '(stripSuffix "-with-plugins" attr)' in expression
   assert '(stripSuffix "-with-plugins" pname)' in expression
+  assert '(stripSuffix "-with-extensions" attr)' in expression
+  assert '(stripSuffix "-with-extensions" pname)' in expression
   assert 'siblingPackage = attr: value:' in expression
   assert 'metadataFor = attr: package:' in expression
 
