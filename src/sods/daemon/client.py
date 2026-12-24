@@ -10,6 +10,7 @@ import stat
 from collections.abc import Iterable
 from pathlib import Path
 
+from sods.core.hashing import Hash, HashAlgorithm
 from sods.core.storepath import StorePath
 from sods.core.text import Text
 from sods.daemon.errors import DaemonError
@@ -226,8 +227,11 @@ class DaemonStore:
     *,
     recursive: bool = True,
     references: Iterable[StorePath] | None = None,
+    content_hash: Hash | None = None,
   ) -> StorePath:
     '''Upload the path contents; the daemon never reads a client path.'''
+    if content_hash is not None and content_hash.algorithm is not HashAlgorithm.SHA256:
+      raise DaemonError('daemon store cannot store non-SHA256 fixed outputs')
     source = Path(source)
     if not source.exists() and not source.is_symlink():
       raise FileNotFoundError(source)

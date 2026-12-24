@@ -260,6 +260,21 @@ def record_failure(entry: QueueEntry, error: str, max_attempts: int) -> dict[str
   return data
 
 
+def _import_retry_can_help(data: dict[str, Any]) -> bool:
+  '''Return False when re-running the importer cannot clear the queued error.
+
+  Packages above the importer's dependency graph limit stay above it: the
+  limit is a deliberate completeness bound, not a bug to work around.  An
+  importer retry on them only burns the nix eval timeout on a graph that is
+  rejected again, delaying the session that has to build a compact package
+  or record a needs-human outcome.
+  '''
+  error = data.get('error')
+  if isinstance(error, str) and 'dependency graph has ' in error and '(limit ' in error:
+    return False
+  return True
+
+
 def _prompt_queue_entry(data: dict[str, Any]) -> dict[str, Any]:
   '''Return the queue entry with its dependency graph reduced to a summary.
 
@@ -524,7 +539,12 @@ def run_one(
   original_queue = (
     entry.path.read_text(encoding='utf-8') if entry.path.is_file() else None
   )
-  retried = (import_retrier or _default_import_retrier)(paths, entry.attr)
+  retried: str | None = None
+  if _import_retry_can_help(entry.data):
+    retried = (import_retrier or _default_import_retrier)(paths, entry.attr)
+    print(f'triage: importer retry {entry.attr}: {retried or "no conversion"}')
+  else:
+    print(f'triage: importer retry skipped for {entry.attr} (dependency graph limit)')
   if retried is not None:
     if validate(retried) and run_tests():
       if entry.path.is_file():

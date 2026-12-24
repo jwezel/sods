@@ -133,7 +133,8 @@ def test_package_from_nix_imports_fixed_output_fetchurl_packages() -> None:
   assert value.source is None
   assert value.fixed_origin is not None
   assert value.fixed_origin.sha256 == Hash.from_hex(SHA_HEX)
-  assert value.fixed_origin.url.endswith('.tar.gz')
+  url = value.fixed_origin.url
+  assert url is not None and url.endswith('.tar.gz')
   text = render_package(value)
   assert 'nix_all_cabal_hashes = package(' in text
   assert '  fixed_origin=origin(' in text
@@ -242,7 +243,7 @@ def test_package_from_nix_accepts_sha512_hashes() -> None:
   value = package_from_nix(original)
   assert value.source is not None
   assert value.source.sha256 == digest
-  assert f"sha256={digest.sri()!r}" in render_package(value)
+  assert f'sha256={digest.sri()!r}' in render_package(value)
 
 
 def test_package_from_nix_supports_git_sources() -> None:

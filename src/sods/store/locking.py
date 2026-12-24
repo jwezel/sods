@@ -6,6 +6,7 @@ import threading
 from collections.abc import Iterable
 from pathlib import Path
 
+from sods.core.hashing import Hash
 from sods.core.storepath import StorePath
 from sods.core.text import Text
 from sods.store.store import GcResult, PathInfo, Store, VerifyIssue
@@ -53,10 +54,15 @@ class LockedStore:
     *,
     recursive: bool = True,
     references: Iterable[StorePath] | None = None,
+    content_hash: Hash | None = None,
   ) -> StorePath:
     with self._lock:
       return self._store.add_path_to_store(
-        name, source, recursive=recursive, references=references
+        name,
+        source,
+        recursive=recursive,
+        references=references,
+        content_hash=content_hash,
       )
 
   def add_nar_to_store(

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from sods.cli.main import main
-from sods.core.hashing import sha256
+from sods.core.hashing import Hash, HashAlgorithm, sha256
 from sods.core.storepath import StorePath, text_path
 from sods.core.text import Text
 from sods.core.values import Map
@@ -27,6 +27,7 @@ from sods.engine.sandbox import SandboxSpec
 from sods.pkgs.buildsystems import trivial_build_system
 from sods.pkgs.package import Package
 from sods.profile.profile import ProfileManager
+from sods.store.locking import LockedStore
 from sods.store.nar import dump_string, remove_path
 from sods.store.store import LocalStore
 from sods.subst.cache import LocalBinaryCache
@@ -490,6 +491,38 @@ def test_daemon_uploads_flat_files(
   big = client.add_data_to_store('large', large)
   assert Path(big.path).stat().st_size == len(large)
   assert client.verify() == ()
+
+
+def test_daemon_upload_handles_content_hash(
+  daemon: tuple[LocalStore, DaemonStore, DaemonServer],
+  tmp_path: Path,
+) -> None:
+  _, client, _ = daemon
+  source = tmp_path / 'source.txt'
+  source.write_text('content', encoding='utf-8')
+  path = client.add_path_to_store(
+    'source', source, recursive=False, content_hash=sha256(source.read_bytes())
+  )
+  assert Path(path.path).read_text() == 'content'
+  with pytest.raises(DaemonError, match='non-SHA256'):
+    client.add_path_to_store(
+      'source',
+      source,
+      recursive=False,
+      content_hash=Hash(HashAlgorithm.SHA512, b'0' * 64),
+    )
+
+
+def test_locked_store_forwards_content_hash(tmp_path: Path) -> None:
+  store = LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite')
+  locked = LockedStore(store)
+  source = tmp_path / 'flat.txt'
+  source.write_text('flat', encoding='utf-8')
+  path = locked.add_path_to_store(
+    'flat', source, recursive=False, content_hash=sha256(source.read_bytes())
+  )
+  assert locked.is_valid_path(path)
+  assert Path(path.path).read_text() == 'flat'
 
 
 def test_daemon_does_not_read_client_paths(

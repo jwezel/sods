@@ -90,6 +90,7 @@ class Store(Protocol):
     *,
     recursive: bool = True,
     references: Iterable[StorePath] | None = None,
+    content_hash: Hash | None = None,
   ) -> StorePath: ...
 
   def add_nar_to_store(
