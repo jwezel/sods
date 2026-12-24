@@ -48,7 +48,7 @@ while IFS= read -r flag; do
 done <<EOF
 $SODS_MAKE_FLAGS
 EOF
-make "$@"''')
+make -j"${SODS_JOBS:-1}" "$@"''')
 
 INSTALL_SCRIPT = Text('make install')
 

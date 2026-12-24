@@ -39,6 +39,12 @@ def test_bootstrap_phase_runs_autoreconf_before_configure() -> None:
   assert '[ -f configure.ac ]' in BOOTSTRAP_SCRIPT.value
 
 
+def test_gnu_build_phase_uses_parallel_make_jobs() -> None:
+  steps = gnu_build_system.phases.get('build').steps
+  assert isinstance(steps[0], Shell)
+  assert 'make -j"${SODS_JOBS:-1}"' in steps[0].script.value
+
+
 def test_unpack_phase_handles_zip_archives() -> None:
   script = UNPACK_SCRIPT.value
   assert '*.zip)' in script
