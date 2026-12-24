@@ -1058,3 +1058,169 @@ def test_run_one_cleans_build_dirs_before_pruning_store(tmp_path: Path) -> None:
     == 0
   )
   assert order == ['clean', 'prune', 'hermes']
+
+
+def _git_env(monkeypatch: pytest.MonkeyPatch) -> None:
+  for key, value in {
+    'GIT_AUTHOR_NAME': 'Triage Test',
+    'GIT_AUTHOR_EMAIL': 'triage@example.invalid',
+    'GIT_COMMITTER_NAME': 'Triage Test',
+    'GIT_COMMITTER_EMAIL': 'triage@example.invalid',
+  }.items():
+    monkeypatch.setenv(key, value)
+
+
+def _remote_clone(tmp_path: Path, name: str) -> tuple[Path, Path, Path]:
+  '''Create a bare remote, a worker clone and a triage clone of ``name``.'''
+  remote = tmp_path / f'{name}-remote.git'
+  remote.mkdir()
+  _git(remote, 'init', '--bare', '--initial-branch=main')
+  worker = tmp_path / f'{name}-worker'
+  triage = tmp_path / f'{name}-triage'
+  _git(tmp_path, 'clone', str(remote), str(worker))
+  _git(tmp_path, 'clone', str(remote), str(triage))
+  return remote, worker, triage
+
+
+def _commit_and_push(repo: Path, message: str) -> None:
+  _git(repo, 'add', '-A')
+  _git(repo, 'commit', '-m', message)
+  _git(repo, 'push', 'origin', 'HEAD:main')
+
+
+def test_preserve_uncommitted_round_trips_after_sync(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  '''A preserved patch restores tracked edits and new files after a reset.'''
+  tool = _load_tool()
+  _git_env(monkeypatch)
+  _, worker, triage = _remote_clone(tmp_path, 'sods')
+  (worker / 'notes.txt').write_text('base\n', encoding='utf-8')
+  (worker / 'imports' / 'queue' / 'nix').mkdir(parents=True)
+  (worker / 'imports' / 'queue' / 'nix' / 'demo.json').write_text(
+    '{}\n', encoding='utf-8'
+  )
+  _commit_and_push(worker, 'base')
+  _git(triage, 'pull', 'origin', 'main')
+
+  (triage / 'notes.txt').write_text('session fix\n', encoding='utf-8')
+  (triage / 'src').mkdir()
+  (triage / 'src' / 'new_fix.py').write_text('new = True\n', encoding='utf-8')
+  (triage / 'imports' / 'queue' / 'nix' / 'demo.json').write_text(
+    '{"attempts": 1}\n', encoding='utf-8'
+  )
+  publisher = tool.GitPublisher(triage)  # type: ignore[attr-defined]
+  patch = publisher.preserve_uncommitted(tmp_path / 'preserved' / 'sods.patch')
+
+  assert patch is not None and patch.is_file()
+  text = patch.read_text(encoding='utf-8')
+  assert 'new_fix.py' in text
+  assert 'imports/queue' not in text
+
+  publisher.sync()
+  assert (triage / 'notes.txt').read_text(encoding='utf-8') == 'base\n'
+  assert not (triage / 'src' / 'new_fix.py').exists()
+  assert (triage / 'imports' / 'queue' / 'nix' / 'demo.json').read_text(
+    encoding='utf-8'
+  ) == '{}\n'
+
+  assert publisher.apply_preserved(patch) is True
+  assert (triage / 'notes.txt').read_text(encoding='utf-8') == 'session fix\n'
+  assert (triage / 'src' / 'new_fix.py').read_text(encoding='utf-8') == 'new = True\n'
+  assert (triage / 'imports' / 'queue' / 'nix' / 'demo.json').read_text(
+    encoding='utf-8'
+  ) == '{}\n'
+
+
+def test_preserve_uncommitted_returns_none_for_clean_checkout(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  tool = _load_tool()
+  _git_env(monkeypatch)
+  _, worker, triage = _remote_clone(tmp_path, 'sods')
+  (worker / 'notes.txt').write_text('base\n', encoding='utf-8')
+  _commit_and_push(worker, 'base')
+  _git(triage, 'pull', 'origin', 'main')
+
+  publisher = tool.GitPublisher(triage)  # type: ignore[attr-defined]
+  assert publisher.preserve_uncommitted(tmp_path / 'clean.patch') is None
+  assert not (tmp_path / 'clean.patch').exists()
+
+
+def test_failed_attempt_preserves_and_restores_changes(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  '''Fixes from a failed session survive the reset and reach the next attempt.'''
+  tool = _load_tool()
+  _git_env(monkeypatch)
+  _, sods_worker, sods_triage = _remote_clone(tmp_path, 'sods')
+  (sods_worker / 'notes.txt').write_text('base\n', encoding='utf-8')
+  _commit_and_push(sods_worker, 'base')
+  _git(sods_triage, 'pull', 'origin', 'main')
+  _, packages_worker, packages_triage = _remote_clone(tmp_path, 'packages')
+  queue_dir = packages_worker / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  _entry(queue_dir / 'demo.json', 'demo')
+  _commit_and_push(packages_worker, 'queue')
+  _git(packages_triage, 'pull', 'origin', 'main')
+
+  root = tmp_path / 'triage-root'
+  paths = tool.TriagePaths.for_root(root)  # type: ignore[attr-defined]
+  (paths.sods_repo.parent).mkdir(parents=True, exist_ok=True)
+  sods_triage.rename(paths.sods_repo)
+  packages_triage.rename(paths.packages_repo)
+
+  def failing_session(*args: object, **kwargs: object) -> int:
+    (paths.sods_repo / 'notes.txt').write_text('session fix\n', encoding='utf-8')
+    (paths.sods_repo / 'importer_fix.py').write_text('fix = True\n', encoding='utf-8')
+    return 1
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=failing_session,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      store_pruner=lambda triage_paths: False,
+      build_dir_cleaner=lambda: [],
+      publisher_sods=tool.GitPublisher(paths.sods_repo),  # type: ignore[attr-defined]
+      publisher_packages=tool.GitPublisher(paths.packages_repo),  # type: ignore[attr-defined]
+    )
+    == 0
+  )
+  patch = paths.preserved_dir / 'demo' / 'sods.patch'
+  assert patch.is_file()
+  assert 'importer_fix.py' in patch.read_text(encoding='utf-8')
+  assert (paths.sods_repo / 'notes.txt').read_text(encoding='utf-8') == 'base\n'
+  assert not (paths.sods_repo / 'importer_fix.py').exists()
+
+  seen: list[bool] = []
+  prompts: list[str] = []
+
+  def observing_session(*args: object, **kwargs: object) -> int:
+    seen.append((paths.sods_repo / 'importer_fix.py').exists())
+    prompts.append(paths.prompt_file.read_text(encoding='utf-8'))
+    return 1
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=observing_session,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      store_pruner=lambda triage_paths: False,
+      build_dir_cleaner=lambda: [],
+      publisher_sods=tool.GitPublisher(paths.sods_repo),  # type: ignore[attr-defined]
+      publisher_packages=tool.GitPublisher(paths.packages_repo),  # type: ignore[attr-defined]
+    )
+    == 0
+  )
+  assert seen == [True]
+  assert 'Changes preserved from the previous failed attempt' in prompts[0]
+  saved = json.loads((paths.queue_dir / 'demo.json').read_text(encoding='utf-8'))
+  assert saved['attempts'] == 2
+  assert saved['status'] == 'needs-triage'

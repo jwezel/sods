@@ -91,9 +91,10 @@ attempt did not reach a verdict, choose the outcome that matches why:
 - `{"status": "incomplete", "error": "<what remains>"}` when the session ran
   out of time or turns while the package still looked buildable (for example a
   long dependency chain was still compiling). Name every package or importer
-  fix you applied and the remaining work in `error`: the queue entry stays
-  queued and a later session retries it with the warm build store, so that
-  session must be able to re-apply your fixes.
+  fix you applied and the remaining work in `error`. The harness preserves the
+  uncommitted changes in both repositories and restores them at the start of
+  the retry session, so leave the working tree in the state you want the next
+  session to continue from.
 - `{"status": "needs-human", "error": "<concise reason>"}` only for a
   definitive conclusion that the package cannot be built: its source is not
   fetchable and no upstream URL/hash exists, it needs a build system that

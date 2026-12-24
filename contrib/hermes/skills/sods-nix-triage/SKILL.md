@@ -51,7 +51,10 @@ Procedure:
    recipe, unsupported build system, graph above the importer limit, missing
    dependency); when a slow dependency chain exhausts the session budget while
    the package still looks buildable, write `incomplete` and name the fixes you
-   applied plus the remaining work, so the retry session can re-apply them.
+   applied plus the remaining work. The harness preserves your uncommitted
+   changes in both repositories and restores them at the start of the retry
+   session (the prompt then opens with a note saying so: review the restored
+   diff with `git status`/`git diff` before continuing).
 
 Do not install system packages with `apt`, `pip`, or other host package
 managers to satisfy build or runtime dependencies. Dependencies must be SODS

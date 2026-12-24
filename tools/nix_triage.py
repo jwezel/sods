@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,6 +44,15 @@ STORE_MIN_FREE_BYTES = 20 * 1024**3
 # session, so no running build is touched.
 STALE_BUILD_DIR_AGE_SECONDS = 2 * 3600
 BUILD_DIR_PREFIX = 'sods-build-'
+# A failed triage session leaves its main-repo and package fixes uncommitted
+# in the working tree while the failure path resets both checkouts to upstream
+# main.  Preserving those changes as a patch lets the next attempt for the same
+# attr continue from them instead of rediscovering every importer fix.  Only
+# queue state is excluded: the harness owns queue entries and restores them
+# from upstream when a session fails.  The size cap guards against an
+# accidental untracked build artifact in the checkout.
+PRESERVED_PATCH_MAX_BYTES = 8 * 1024 * 1024
+PRESERVED_EXCLUDED_PATHS = ('imports/queue',)
 # A session runs these steps in sequence, so its worst-case wall time is their
 # sum.  The systemd unit's TimeoutStartSec must cover that sum: a unit killed
 # mid-session loses the triage result and, since the failure is recorded only
@@ -130,6 +140,10 @@ class TriagePaths:
   def queue_dir(self) -> Path:
     return self.packages_repo / 'imports' / 'queue' / 'nix'
 
+  @property
+  def preserved_dir(self) -> Path:
+    return self.root / 'preserved'
+
 
 class GitPublisher:
   def __init__(
@@ -175,6 +189,50 @@ class GitPublisher:
       raise RuntimeError(
         f'git clean failed in {self.repo_root}: {cleaned.stderr.strip()}'
       )
+
+  def preserve_uncommitted(
+    self,
+    destination: Path,
+    *,
+    exclude: tuple[str, ...] = PRESERVED_EXCLUDED_PATHS,
+    max_bytes: int = PRESERVED_PATCH_MAX_BYTES,
+  ) -> Path | None:
+    '''Save the checkout's uncommitted changes (new files included) as a patch.
+
+    Untracked files are staged so new tests and generated package modules end
+    up in the patch; files ignored by git stay out.  Returns the patch path, or
+    None when the checkout is clean or the diff exceeds ``max_bytes``.
+    '''
+    pathspecs = ['.', *(f':(exclude){path}' for path in exclude)]
+    added = self._git('add', '-A', '--', *pathspecs)
+    if added.returncode != 0:
+      return None
+    diff = self._git('diff', '--cached', '--binary')
+    self._git('reset', '--quiet')
+    if diff.returncode != 0 or not diff.stdout.strip():
+      return None
+    if len(diff.stdout) > max_bytes:
+      return None
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(diff.stdout, encoding='utf-8')
+    return destination
+
+  def apply_preserved(self, patch: Path) -> bool:
+    '''Re-apply a preserved patch to a clean checkout; return True on success.
+
+    A plain apply restores context-exact changes; ``--3way`` falls back to
+    merging against the patch's recorded blob ids when upstream main moved in
+    the meantime.  A failed apply leaves no partial state behind.
+    '''
+    if not patch.is_file():
+      return False
+    for mode in ((), ('--3way',)):
+      applied = self._git('apply', '--whitespace=nowarn', *mode, str(patch))
+      if applied.returncode == 0:
+        return True
+      self._git('reset', '--hard')
+      self._git('clean', '-fd')
+    return False
 
   def publish(self, message: str) -> bool:
     added = self._git('add', '-A')
@@ -687,6 +745,79 @@ def _default_build_dir_cleaner() -> list[str]:
   return _remove_stale_build_dirs(Path(tempfile.gettempdir()))
 
 
+def _preserved_attr_dir(paths: TriagePaths, attr: str) -> Path:
+  safe = re.sub(r'[^A-Za-z0-9._-]', '_', attr) or 'unknown'
+  return paths.preserved_dir / safe
+
+
+def _repo_publishers(
+  publisher_sods: GitPublisher,
+  publisher_packages: GitPublisher,
+) -> tuple[tuple[str, GitPublisher, str], ...]:
+  return (
+    ('sods.patch', publisher_sods, 'sods'),
+    ('sods-packages.patch', publisher_packages, 'sods-packages'),
+  )
+
+
+def _restore_preserved_changes(
+  paths: TriagePaths,
+  entry: QueueEntry,
+  publisher_sods: GitPublisher,
+  publisher_packages: GitPublisher,
+) -> list[str]:
+  '''Re-apply the changes a previous failed session left behind.
+
+  Without this the failure path resets both checkouts and the next attempt
+  has to rediscover the same importer and package fixes.  Restoration happens
+  before the importer retry so a restored systemic fix can convert the attr
+  directly; a patch that no longer applies is dropped and the session starts
+  from upstream main.
+  '''
+  directory = _preserved_attr_dir(paths, entry.attr)
+  restored: list[str] = []
+  for name, publisher, label in _repo_publishers(publisher_sods, publisher_packages):
+    patch = directory / name
+    if not patch.is_file():
+      continue
+    apply = getattr(publisher, 'apply_preserved', None)
+    if apply is None:
+      continue
+    if apply(patch):
+      restored.append(label)
+    else:
+      print(f'triage: dropped stale preserved patch {patch}')
+  return restored
+
+
+def _preserve_failed_changes(
+  paths: TriagePaths,
+  entry: QueueEntry,
+  publisher_sods: GitPublisher,
+  publisher_packages: GitPublisher,
+) -> list[str]:
+  '''Save a failed session's uncommitted changes for the next attempt.
+
+  The previous preserved patch for this attr is removed first: the new patch
+  is the session's complete remaining diff (restored changes included), so a
+  repo that ended clean must not resurrect an older patch.
+  '''
+  directory = _preserved_attr_dir(paths, entry.attr)
+  shutil.rmtree(directory, ignore_errors=True)
+  preserved: list[str] = []
+  for name, publisher, label in _repo_publishers(publisher_sods, publisher_packages):
+    preserve = getattr(publisher, 'preserve_uncommitted', None)
+    if preserve is None:
+      continue
+    if preserve(directory / name) is not None:
+      preserved.append(label)
+  return preserved
+
+
+def _clear_preserved_changes(paths: TriagePaths, attr: str) -> None:
+  shutil.rmtree(_preserved_attr_dir(paths, attr), ignore_errors=True)
+
+
 def run_one(
   paths: TriagePaths,
   *,
@@ -728,6 +859,13 @@ def run_one(
     print('triage: no pending queue entry')
     return 0
   print(f'triage: target {entry.attr} ({entry.path})')
+  restored = _restore_preserved_changes(
+    paths, entry, publisher_sods, publisher_packages
+  )
+  if restored:
+    print(
+      f'triage: restored preserved changes for {entry.attr} ' f'({", ".join(restored)})'
+    )
   # Reclaim abandoned build workspaces before measuring free space: removing
   # them can raise free space above the store's collection threshold and save
   # the whole dependency cache from being rebuilt.
@@ -756,6 +894,7 @@ def run_one(
     if validate(retried) and run_tests():
       if entry.path.is_file():
         entry.path.unlink()
+      _clear_preserved_changes(paths, entry.attr)
       publisher_sods.publish(f'nix-triage: support {entry.attr}')
       publisher_packages.publish(f'nix-triage: buildable {entry.attr} ({retried})')
       print(f'triage: success {entry.attr} -> {retried} (importer retry)')
@@ -776,9 +915,17 @@ def run_one(
       return 0
     if entry.path.read_text(encoding='utf-8') != original_queue:
       entry.path.write_text(original_queue, encoding='utf-8')
-  paths.prompt_file.write_text(
-    build_prompt(entry, paths.root, template), encoding='utf-8'
-  )
+  prompt_text = build_prompt(entry, paths.root, template)
+  if restored:
+    # The session must know its working tree is not pristine main, otherwise it
+    # may treat the restored diff as foreign or revert it.
+    prompt_text = (
+      f'Changes preserved from the previous failed attempt for {entry.attr} '
+      f'were restored in: {", ".join(restored)}. Review them with `git status` '
+      'and `git diff`, keep or fix what is useful, and revert what is wrong '
+      'before continuing.\n\n' + prompt_text
+    )
+  paths.prompt_file.write_text(prompt_text, encoding='utf-8')
   if paths.outcome_file.exists():
     paths.outcome_file.unlink()
   runner = hermes_runner or _default_hermes_runner
@@ -798,6 +945,7 @@ def run_one(
     assert package is not None
     if entry.path.is_file():
       entry.path.unlink()
+    _clear_preserved_changes(paths, entry.attr)
     publisher_sods.publish(f'nix-triage: support {entry.attr}')
     publisher_packages.publish(f'nix-triage: buildable {entry.attr} ({package})')
     print(f'triage: success {entry.attr} -> {package}')
@@ -809,6 +957,14 @@ def run_one(
     if isinstance(outcome_error, str)
     else f'hermes failed (exit {hermes_status}) or build validation failed'
   )
+  # Both checkouts are about to be reset to upstream main; save the session's
+  # uncommitted fixes first so the retry starts from them.
+  preserved = _preserve_failed_changes(paths, entry, publisher_sods, publisher_packages)
+  if preserved:
+    print(
+      f'triage: preserved uncommitted changes for {entry.attr} '
+      f'({", ".join(preserved)})'
+    )
   publisher_sods.sync()
   publisher_packages.sync()
   fresh = select_next_entry(paths.queue_dir, max_attempts=max_attempts)
