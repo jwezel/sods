@@ -167,6 +167,35 @@ def test_package_inputs_are_planned(store: LocalStore, tmp_path: Path) -> None:
   assert store.is_valid_path(plan.graph.output_paths(base_derivation)['out'])
 
 
+def test_package_inputs_expose_every_output(store: LocalStore) -> None:
+  base = Package(
+    'multi-output-base',
+    '1.0',
+    build_system=trivial_build_system,
+    outputs=('out', 'lib'),
+    impure_host_toolchain=True,
+  )
+  dependent = Package(
+    'multi-output-dependent',
+    '1.0',
+    build_system=trivial_build_system,
+    inputs=(base,),
+    impure_host_toolchain=True,
+  )
+  plan = PackagePlan(store, system=SYSTEM)
+  base_paths = plan.graph.output_paths(plan.derivation(base))
+  derivation = plan.derivation(dependent)
+  assert base_paths['out'].path in derivation.env['PATH'].value
+  assert base_paths['lib'].path in derivation.env['PATH'].value
+  assert f'{base_paths["out"].path}/bin' in derivation.env['PATH'].value
+  assert f'{base_paths["lib"].path}/bin' in derivation.env['PATH'].value
+  inputs = derivation.env['SODS_INPUTS'].value
+  assert f'multi-output-base={base_paths["out"].path}' in inputs
+  assert f'multi-output-base-1.0={base_paths["out"].path}' in inputs
+  assert f'multi-output-base-lib={base_paths["lib"].path}' in inputs
+  assert f'multi-output-base-1.0-lib={base_paths["lib"].path}' in inputs
+
+
 def test_pure_packages_need_an_explicit_builder(store: LocalStore) -> None:
   plan = PackagePlan(store, system=SYSTEM)
   with pytest.raises(PackageError, match='pure packages'):

@@ -407,9 +407,9 @@ class PackagePlan:
       for dependency, paths in input_paths.items():
         if dependency.fixed_origin is not None:
           continue
-        output = paths['out']
-        path_entries.append(f'{output.path}/bin')
-        path_context.add(output)
+        for output in paths.values():
+          path_entries.append(f'{output.path}/bin')
+          path_context.add(output)
       if package.impure_host_toolchain:
         path_entries.extend(('/usr/local/bin', '/usr/bin', '/bin'))
 
@@ -436,9 +436,11 @@ class PackagePlan:
       if input_paths:
         input_lines: list[str] = []
         for dependency, paths in input_paths.items():
-          output = paths['out'].path
-          input_lines.append(f'{dependency.name}={output}')
-          input_lines.append(f'{dependency.store_name}={output}')
+          for output_name, output in paths.items():
+            suffix = '' if output_name == 'out' else f'-{output_name}'
+            path = output.path
+            input_lines.append(f'{dependency.name}{suffix}={path}')
+            input_lines.append(f'{dependency.store_name}{suffix}={path}')
         environment.setdefault(
           'SODS_INPUTS',
           Text('\n'.join(input_lines), frozenset(path_context)),
