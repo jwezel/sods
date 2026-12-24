@@ -712,7 +712,7 @@ def test_descendant_duplicate_name_reuses_completed_module(
   assert manifest['depdemo']['attr'] == 'dependency:variant.drv'
 
 
-def test_dependency_duplicating_root_package_name_is_queued(
+def test_dependency_duplicating_root_package_name_reuses_module(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
   repo = tmp_path / 'repo'
@@ -727,9 +727,53 @@ def test_dependency_duplicating_root_package_name_is_queued(
   tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
   assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
   output = capsys.readouterr().out
-  assert 'queued demo -> imports/queue/nix/demo.json' in output
-  assert 'dependency duplicates root package name: demo' in output
-  assert not (repo / 'src/sods_packages/imported/nix_demo.py').exists()
+  assert 'summary: 1 imported, 0 queued' in output
+  root_module = (repo / 'src/sods_packages/imported/nix_demo.py').read_text(
+    encoding='utf-8'
+  )
+  assert 'inputs=' not in root_module
+  assert not (repo / 'src/sods_packages/imported/nix_depdemo.py').exists()
+  manifest = json.loads(
+    (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
+  )
+  assert set(manifest) == {'demo'}
+  assert manifest['demo']['attr'] == 'demo'
+
+
+def test_root_duplicate_via_dependency_chain_reuses_deeper_variant(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  variant = _payload('demo')
+  variant['drvPath'] = 'variant.drv'
+  variant['dependencies'] = []
+  dependency = _payload('depdemo')
+  dependency['drvPath'] = 'depdemo.drv'
+  dependency['dependencies'] = ['variant.drv']
+  graph['depdemo.drv'] = dependency
+  graph['variant.drv'] = variant
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  output = capsys.readouterr().out
+  assert 'summary: 1 imported, 0 queued' in output
+  root_module = (repo / 'src/sods_packages/imported/nix_demo.py').read_text(
+    encoding='utf-8'
+  )
+  assert 'inputs=' not in root_module
+  dependency_module = (repo / 'src/sods_packages/imported/nix_depdemo.py').read_text(
+    encoding='utf-8'
+  )
+  assert '  inputs=(\n    nix_demo,\n  ),' in dependency_module
+  manifest = json.loads(
+    (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
+  )
+  assert set(manifest) == {'demo', 'depdemo'}
+  assert manifest['demo']['attr'] == 'demo'
+  assert manifest['depdemo']['attr'] == 'dependency:depdemo.drv'
 
 
 def test_dependency_reuses_builtin_package_by_name(

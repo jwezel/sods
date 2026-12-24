@@ -467,9 +467,22 @@ def _plan_graph_import(
         value, module = _resolve_root_package(attr, metadata, manifest, existing_names)
         attr_label = attr
         if value.name in planned_names:
-          raise NixConversionError(
-            f'{attr}: dependency duplicates root package name: {value.name}'
-          )
+          # Nixpkgs uses an override of the root package to break a test
+          # dependency cycle (for example atf -> kyua -> atf.overrideAttrs
+          # without install checks). The deeper variant is already planned;
+          # reuse its module for the root instead of emitting a self-dependency
+          # under the same SODS package name.
+          module = planned_names[value.name]
+          planned_by_key[key] = module
+          planned[:] = [
+            (
+              _PlannedModule(item.name, attr, item.module, item.rendered)
+              if item.name == value.name
+              else item
+            )
+            for item in planned
+          ]
+          return module
       else:
         assert value is not None
         # A descendant may have planned this package name while recursing

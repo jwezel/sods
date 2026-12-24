@@ -79,9 +79,11 @@ SODS bootstrap packages is a separate migration. Nixpkgs graphs also list the
 same package name on several derivations (bootstrap variants or different
 versions); because SODS packages are identified by name, the planner reuses
 the first already imported or planned module for duplicate names instead of
-failing the import. Dependencies whose name matches an existing core SODS
-package (for example `bash`, `zlib`, or `bison`) likewise reuse that package
-through `package_by_name(...)` in the generated `inputs`.
+failing the import, including when the duplicate is a deeper override of the
+root package (for example a test dependency cycle such as `atf` -> `kyua` ->
+`atf` without install checks). Dependencies whose name matches an existing
+core SODS package (for example `bash`, `zlib`, or `bison`) likewise reuse that
+package through `package_by_name(...)` in the generated `inputs`.
 
 Renamed Nixpkgs attribute aliases (`warnAlias`) are detected from the
 `evaluation warning: '<old>' has been renamed to '<new>'` emitted by Nix. When
