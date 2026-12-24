@@ -53,7 +53,7 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   )
   assert 'isFixedOutputFetch = value:' in expression
   assert 'isFetchOnly = src == null && isFixedOutputFetch effective;' in expression
-  assert 'submodules = fetchSource.fetchSubmodules or false;' in expression
+  assert 'submodules = sourceMetadata.fetchSubmodules or false;' in expression
   assert 'if isFetchOnly then "fetchurl"' in expression
   assert 'if hasInput "cmake" then "cmake"' in expression
   assert 'else if (effective ? cargoDeps) then "cargo"' in expression
@@ -87,6 +87,10 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'isStdenv =' in expression
   assert 'if isStdenv then "stdenv"' in expression
   assert 'sourceLeaf = value: depth:' in expression
+  assert 'fixedOutputHashFromDrv = drvPath:' in expression
+  assert 'wrapperSourceHash = value:' in expression
+  assert 'sourceMetadata =' in expression
+  assert 'if sourceMetadata == null then null' in expression
   assert 'sourceReason = sourceReason;' in expression
 
 

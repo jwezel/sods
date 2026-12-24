@@ -53,6 +53,59 @@ let
     else if value ? src then sourceLeaf value.src (depth - 1)
     else null;
 
+  # Some source wrappers are derivations that copy files out of a fixed-output
+  # fetch derivation (for example LLVM's ``clang-src`` runCommand) without
+  # exposing the fetch hash on the wrapper itself.  The wrapper's build command
+  # string context still names the underlying fetch derivation, whose ``.drv``
+  # records the fixed-output hash and mode.
+  fixedOutputHashFromDrv = drvPath:
+    let
+      read = builtins.tryEval (builtins.readFile drvPath);
+    in
+    if !read.success then null
+    else
+      let
+        text = read.value;
+        parts = builtins.filter builtins.isString (builtins.split "\"" text);
+        at = index: if builtins.length parts > index then builtins.elemAt parts index else "";
+        modeField = at 5;
+        hashHex = at 7;
+      in
+      if at 1 != "out" || hashHex == "" then null
+      else
+        let
+          recursive = builtins.substring 0 1 modeField == "r";
+          algo =
+            if recursive
+            then builtins.substring 2 (builtins.stringLength modeField - 2) modeField
+            else modeField;
+        in
+        if algo == "" then null
+        else
+          let
+            parsed = builtins.tryEval (builtins.convertHash {
+              hash = hashHex;
+              hashAlgo = algo;
+              toHashFormat = "sri";
+            });
+          in
+          if !parsed.success then null
+          else {
+            outputHash = parsed.value;
+            outputHashAlgo = algo;
+            outputHashMode = if recursive then "recursive" else "flat";
+          };
+
+  wrapperSourceHash = value:
+    let
+      context = builtins.getContext (value.buildCommand or "");
+      drvPaths = builtins.filter (
+        path: builtins.match ".*\\.drv$" path != null
+      ) (builtins.attrNames context);
+      hashes = builtins.filter (item: item != null) (map fixedOutputHashFromDrv drvPaths);
+    in
+    if hashes == [ ] then null else builtins.head hashes;
+
   # A source is directly fetchable when it exposes a URL or hash.  Wrapper
   # derivations (for example resholve's ``unresholved`` build) point ``src`` at
   # an intermediate derivation whose own ``src`` is the fetchable origin.
@@ -180,6 +233,13 @@ let
       meta = package.meta or { };
       isFetchOnly = src == null && isFixedOutputFetch effective;
       fetchSource = if src != null then src else if isFetchOnly then effective else null;
+      wrapperHash =
+        if fetchSource == null || ((fetchSource.outputHash or "") != "")
+        then null
+        else wrapperSourceHash fetchSource;
+      sourceMetadata =
+        if fetchSource == null then null
+        else fetchSource // (if wrapperHash == null then { } else wrapperHash);
       localSource = value: builtins.isString value || builtins.isPath value;
       sourceReason =
         if fetchSource != null then null
@@ -269,17 +329,17 @@ let
       outputs = package.outputs or [ "out" ];
       sourceReason = sourceReason;
       source =
-        if fetchSource == null then null
+        if sourceMetadata == null then null
         else {
-          name = fetchSource.name or "";
+          name = sourceMetadata.name or "";
           url = srcUrl;
           urls = srcUrls;
           resolvedUrls = resolvedUrls;
-          sha256 = fetchSource.outputHash or "";
-          outputHashAlgo = fetchSource.outputHashAlgo or "";
-          outputHashMode = fetchSource.outputHashMode or "flat";
-          rev = fetchSource.rev or "";
-          submodules = fetchSource.fetchSubmodules or false;
+          sha256 = sourceMetadata.outputHash or "";
+          outputHashAlgo = sourceMetadata.outputHashAlgo or "";
+          outputHashMode = sourceMetadata.outputHashMode or "flat";
+          rev = sourceMetadata.rev or "";
+          submodules = sourceMetadata.fetchSubmodules or false;
         };
     };
 
