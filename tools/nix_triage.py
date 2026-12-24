@@ -296,6 +296,40 @@ def record_failure(entry: QueueEntry, error: str, max_attempts: int) -> dict[str
   return data
 
 
+_TRIAGE_QUEUE_STATUSES = frozenset(('needs-triage', 'needs-human'))
+
+
+def _queue_reclassification(path: Path, original_queue: str) -> str | None:
+  '''Return the terminal import status the importer wrote for a queued attr.
+
+  A fresh importer run can resolve a queued failure without producing a
+  package: the attr may now classify as a Nix build hook (``not-a-package``),
+  an unsupported host platform, an unfetchable source (``source-unavailable``)
+  or a duplicate of another queue entry (``already-queued``).  Such entries
+  leave the triage loop, so the importer's updated entry must be kept instead
+  of being reverted and handed to a Hermes session that can only rediscover
+  the same classification.
+  '''
+  if not path.is_file():
+    return None
+  try:
+    text = path.read_text(encoding='utf-8')
+  except OSError:
+    return None
+  if text == original_queue:
+    return None
+  try:
+    data = json.loads(text)
+  except ValueError:
+    return None
+  if not isinstance(data, dict):
+    return None
+  status = data.get('status')
+  if not isinstance(status, str) or status in _TRIAGE_QUEUE_STATUSES:
+    return None
+  return status
+
+
 def _import_retry_can_help(data: dict[str, Any]) -> bool:
   '''Return False when re-running the importer cannot clear the queued error.
 
@@ -721,6 +755,15 @@ def run_one(
       # keep the queue entry so triage and failure accounting still see it.
       entry.path.write_text(original_queue, encoding='utf-8')
   elif original_queue is not None and entry.path.is_file():
+    reclassified = _queue_reclassification(entry.path, original_queue)
+    if reclassified is not None:
+      # The importer now files this attr under a terminal status instead of
+      # needs-triage; publish that entry and skip the Hermes session.
+      publisher_packages.publish(
+        f'nix-triage: reclassify {entry.attr} ({reclassified})'
+      )
+      print(f'triage: importer reclassified {entry.attr} as {reclassified}')
+      return 0
     if entry.path.read_text(encoding='utf-8') != original_queue:
       entry.path.write_text(original_queue, encoding='utf-8')
   paths.prompt_file.write_text(

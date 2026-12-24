@@ -365,6 +365,61 @@ def test_import_retry_failure_restores_queue_entry_state(tmp_path: Path) -> None
   assert saved['nixpkgs_rev'] == 'a' * 40
 
 
+def test_import_retry_reclassification_skips_hermes_session(tmp_path: Path) -> None:
+  '''The importer can resolve a queued attr without importing a package.
+
+  Fresh importer metadata classifies some attrs as a build hook, an
+  unsupported platform, an unfetchable source or a duplicate queue entry.
+  Those statuses are terminal: reverting the importer's updated entry would
+  spend a Hermes session rediscovering the same classification.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  path = _entry(queue_dir / 'hook.json', 'hook')
+  pushed: list[tuple[str, str]] = []
+  hermes_calls: list[str] = []
+
+  def fake_retrier(triage_paths: object, attr: str) -> None:
+    path.write_text(
+      json.dumps(
+        {
+          'attr': 'hook',
+          'error': 'hook: Nix build hook (not a standalone package)',
+          'metadata': None,
+          'nixpkgs_rev': 'b' * 40,
+          'status': 'not-a-package',
+        }
+      ),
+      encoding='utf-8',
+    )
+    return None
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    hermes_calls.append('called')
+    return 1
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      import_retrier=fake_retrier,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_FakePublisher('packages', pushed),
+    )
+    == 0
+  )
+  assert hermes_calls == []
+  saved = json.loads(path.read_text(encoding='utf-8'))
+  assert saved['status'] == 'not-a-package'
+  assert ('packages', 'nix-triage: reclassify hook (not-a-package)') in pushed
+
+
 def test_import_retry_skipped_for_dependency_graph_limit(tmp_path: Path) -> None:
   tool = _load_tool()
   paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
