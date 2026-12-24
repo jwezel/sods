@@ -152,7 +152,10 @@ def _package_version(payload: dict[str, Any], name: str) -> str:
   prefix = f'{name}-'
   if full_name.startswith(prefix) and full_name != prefix:
     return full_name[len(prefix) :]
-  raise NixConversionError(f'{name}: missing version')
+  # Helper derivations built inside another package's recipe (for example
+  # ``caelestia-m3shapes``) often set a plain ``name`` without a version.
+  # Match the SODS Package default instead of rejecting the dependency.
+  return '0'
 
 
 def _expand_mirror_url(name: str, url: str) -> tuple[str, ...]:

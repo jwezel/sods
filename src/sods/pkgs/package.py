@@ -63,6 +63,17 @@ class Package:
     '''Return the store-path name, ``name-version``.'''
     return f'{self.name}-{self.version}'
 
+  def __hash__(self) -> int:
+    '''Hash package identity without walking the dependency graph.
+
+    Package equality is structural, so hashing the dataclass fields would
+    recursively hash every input and make planning deep dependency graphs
+    exponential.  Name and version are consistent with equality and avoid
+    that traversal; collisions between same-version variants are resolved by
+    structural equality.
+    '''
+    return hash((self.name, self.version))
+
   @property
   def effective_phases(self) -> Phases:
     '''Return the package's phase override or the build system default.'''

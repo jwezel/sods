@@ -39,6 +39,25 @@ def test_override_and_override_attrs() -> None:
     value.override(unknown=True)
 
 
+def test_package_hash_is_stable_and_ignores_dependency_graph() -> None:
+  '''Hashing a package must not walk its inputs.
+
+  Planning keeps packages in dicts and sets; structural hashing of the whole
+  field set would recursively hash every dependency and turn deep dependency
+  graphs exponential.  Name and version are consistent with structural
+  equality, so hash collisions between variants fall back to ``==``.
+  '''
+  dependency = Package('dep', '2.0', source=source('dep-2.0'))
+  value = Package('demo', '1.0', source=source())
+  with_dependency = value.override(inputs=(dependency,))
+  variant = value.override(synopsis='changed')
+  assert hash(with_dependency) == hash(value)
+  assert hash(variant) == hash(value)
+  assert value == Package('demo', '1.0', source=source())
+  assert variant not in {value}
+  assert len({value, variant, with_dependency}) == 3
+
+
 def test_call_package_injects_by_parameter_name() -> None:
   value = Package('demo', '1.0', source=source())
 

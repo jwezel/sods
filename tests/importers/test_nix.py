@@ -126,6 +126,14 @@ def payload(**overrides: object) -> dict[str, object]:
   return data
 
 
+def test_package_from_nix_defaults_version_for_versionless_names() -> None:
+  '''A helper derivation with only a ``name`` is packaged with version ``0``.'''
+  value = package_from_nix(payload(name='helper-tool', pname='', version=''))
+  assert value.name == 'helper-tool'
+  assert value.version == '0'
+  assert value.store_name == 'helper-tool-0'
+
+
 def test_package_from_nix_builds_a_url_fetch_package() -> None:
   value = package_from_nix(payload())
   assert value.name == 'hello'
