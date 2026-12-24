@@ -17,7 +17,7 @@ let
         prefixes = mirrorTable.${site} or [ ];
       in
       map (prefix: prefix + path) prefixes;
-  isHttpUrl = url: builtins.match "https?://.*" url != null;
+  isFetchUrl = url: builtins.match "(https?|ftp)://.*" url != null;
 
   # Some Nixpkgs derivations (for example androidenv's deployAndroidPackages)
   # set ``src`` to a list of fixed-output fetchurl derivations.  Select the
@@ -175,7 +175,7 @@ let
           let
             resolved = builtins.concatLists (map resolveMirrorUrl srcUrls);
             withResolvedUrl = if fetchSource ? resolvedUrl then resolved ++ [ fetchSource.resolvedUrl ] else resolved;
-          in builtins.filter isHttpUrl withResolvedUrl;
+          in builtins.filter isFetchUrl withResolvedUrl;
       licenseValue = meta.license or "";
       license =
         if licenseValue == "" then ""

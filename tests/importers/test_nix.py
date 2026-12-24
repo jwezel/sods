@@ -66,6 +66,9 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert '|| buildSystemNames != [ ]' in expression
   assert 'resolvedUrls = resolvedUrls;' in expression
   assert 'mirrors.nix' in expression
+  assert (
+    'isFetchUrl = url: builtins.match "(https?|ftp)://.*" url != null;' in expression
+  )
   assert 'dependencyGraph = builtins.listToAttrs' in expression
   assert 'builtins.genericClosure' in expression
   assert 'fetchable = value:' in expression
@@ -392,6 +395,27 @@ def test_package_from_nix_rejects_nix_build_hooks() -> None:
   hook['packageKind'] = 'hook'
   with pytest.raises(NixNotAPackageError, match='Nix build hook'):
     package_from_nix(hook)
+
+
+def test_package_from_nix_accepts_ftp_sources() -> None:
+  original = payload()
+  original['source'] = {
+    'name': 'sendmail.8.18.2.tar.gz',
+    'url': 'ftp://ftp.sendmail.org/pub/sendmail/sendmail.8.18.2.tar.gz',
+    'urls': ['ftp://ftp.sendmail.org/pub/sendmail/sendmail.8.18.2.tar.gz'],
+    'sha256': SHA_HEX,
+    'outputHashMode': 'flat',
+    'rev': '',
+  }
+  value = package_from_nix(original)
+  assert value.source is not None
+  assert (
+    value.source.url == 'ftp://ftp.sendmail.org/pub/sendmail/sendmail.8.18.2.tar.gz'
+  )
+  assert (
+    "url='ftp://ftp.sendmail.org/pub/sendmail/sendmail.8.18.2.tar.gz'"
+    in render_package(value)
+  )
 
 
 def test_package_from_nix_supports_recursive_url_sources() -> None:

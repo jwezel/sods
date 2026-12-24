@@ -201,7 +201,7 @@ def _resolve_urls(name: str, url: str, urls: tuple[str, ...]) -> tuple[str, ...]
     url = expanded[0]
     resolved.extend(expanded[1:])
   url = _fetch_url(url)
-  if not url.startswith(('http://', 'https://')):
+  if not url.startswith(('http://', 'https://', 'ftp://')):
     raise NixConversionError(f'{name}: unsupported source URL: {url or "missing"}')
   for item in urls:
     if item == primary_url:
@@ -271,7 +271,7 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
     resolved = tuple(
       item
       for item in raw_resolved
-      if isinstance(item, str) and item.startswith(('http://', 'https://'))
+      if isinstance(item, str) and item.startswith(('http://', 'https://', 'ftp://'))
     )
   url = resolved[0] if resolved else _text(raw.get('url')) or (urls[0] if urls else '')
   if resolved:
