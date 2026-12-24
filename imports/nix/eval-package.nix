@@ -1,4 +1,4 @@
-{ pkgs, pkg }:
+{ pkgs, pkg, attr ? "" }:
 let
   # Nixpkgs rewrites ``mirror://site/path`` using its own mirror table.  Expose
   # every resolved HTTP(S) URL so the importer can use a real origin URL and
@@ -71,9 +71,53 @@ let
       if found == [ ] then value
       else
         let resolved = packageWithSourceDepth (depth - 1) (builtins.head found);
-        in value // { src = resolved.src; };
+        in value // { src = resolved.src; }
     else value;
   packageWithSource = value: packageWithSourceDepth 4 value;
+
+  stripSuffix = suffix: value:
+    let
+      valueLength = builtins.stringLength value;
+      suffixLength = builtins.stringLength suffix;
+    in
+    if valueLength > suffixLength
+       && builtins.substring (valueLength - suffixLength) suffixLength value == suffix
+    then builtins.substring 0 (valueLength - suffixLength) value
+    else value;
+
+  siblingCandidates = attr: pname:
+    let
+      pnameBase = stripSuffix "-wrapper" pname;
+      names = [
+        "${attr}-unwrapped"
+        "${pname}-unwrapped"
+        "${pnameBase}-unwrapped"
+        (stripSuffix "-all-wrapped" attr)
+        (stripSuffix "-wrapped" attr)
+        (stripSuffix "-with-plugins" attr)
+        (stripSuffix "-with-packages" attr)
+        (stripSuffix "-full" attr)
+        pname
+        pnameBase
+      ];
+    in builtins.filter (name: name != "" && name != attr) names;
+
+  siblingPackage = attr: value:
+    let
+      pname = value.pname or value.name or "";
+      load = name:
+        if !(builtins.hasAttr name pkgs) then null
+        else
+          let result = builtins.tryEval (packageWithSource pkgs.${name});
+          in if result.success && hasFetchableSource result.value
+             then result.value else null;
+      found = builtins.filter (item: item != null) (
+        map load (siblingCandidates attr pname)
+      );
+    in
+    if attr == "" || hasFetchableSource value then null
+    else if found == [ ] then null
+    else builtins.head found;
 
   # A fixed-output ``fetchurl`` derivation (for example all-cabal-hashes) is
   # itself the package: its URL and hash live on the derivation instead of a
@@ -86,9 +130,14 @@ let
       || (value ? resolvedUrl)
     );
 
-  metadataFor = package:
+  metadataFor = attr: package:
     let
-      effective = packageWithSource package;
+      direct = packageWithSource package;
+      sibling = siblingPackage attr direct;
+      effective =
+        if hasFetchableSource direct then direct
+        else if sibling == null then direct
+        else direct // { src = sibling.src; };
       nativeInputs = effective.nativeBuildInputs or [ ];
       inputNames = map (x: x.pname or x.name or "") nativeInputs;
       hasInput = name: builtins.elem name inputNames;
@@ -228,7 +277,7 @@ let
     }) keyed));
 
   nodeMetadata = node:
-    (metadataFor node.pkg) // {
+    (metadataFor "" node.pkg) // {
       drvPath = node.key;
       dependencies = map (item: item.key) (directDependencies node.pkg);
     };
@@ -243,7 +292,7 @@ let
     value = nodeMetadata node;
   }) closure);
 in
-(metadataFor pkg) // {
+(metadataFor attr pkg) // {
   drvPath = rootKey;
   dependencyGraph = dependencyGraph;
 }

@@ -554,10 +554,11 @@ def evaluate_nix_package(
     'android_sdk.accept_license = true; '
     'nvidia.acceptLicense = true; }; }; '
     f'extract = import {json.dumps(str(expression_path))}; '
+    f'attr = {json.dumps(attr)}; '
     f'attrPath = pkgs.lib.splitString "." {json.dumps(attr)}; '
     'pkg = pkgs.lib.attrByPath attrPath null pkgs; '
     f'in if pkg == null then throw "nix package not found: {attr}" '
-    'else extract { pkgs = pkgs; pkg = pkg; }'
+    'else extract { pkgs = pkgs; pkg = pkg; attr = attr; }'
   )
   command = [
     nix_bin,

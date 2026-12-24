@@ -80,6 +80,16 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'availableOnHost = availableOnHost;' in expression
 
 
+def test_eval_package_nix_resolves_sibling_wrapper_sources() -> None:
+  expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(
+    encoding='utf-8'
+  )
+  assert 'stripSuffix = suffix: value:' in expression
+  assert 'siblingCandidates = attr: pname:' in expression
+  assert 'siblingPackage = attr: value:' in expression
+  assert 'metadataFor = attr: package:' in expression
+
+
 def payload(**overrides: object) -> dict[str, object]:
   data: dict[str, object] = {
     'attr': 'hello',
@@ -608,7 +618,8 @@ def test_evaluate_nix_package_invokes_nix_with_a_quoted_attr_path(
   assert 'nvidia.acceptLicense = true' in calls[0][-1]
   assert 'problems.matchers = lib.mkForce [ ]' in calls[0][-1]
   assert 'attrByPath attrPath null pkgs' in calls[0][-1]
-  assert 'extract { pkgs = pkgs; pkg = pkg; }' in calls[0][-1]
+  assert 'attr = "hello";' in calls[0][-1]
+  assert 'extract { pkgs = pkgs; pkg = pkg; attr = attr; }' in calls[0][-1]
 
 
 def test_evaluate_nix_package_reports_a_missing_nix_binary(
