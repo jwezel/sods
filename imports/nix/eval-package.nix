@@ -214,6 +214,11 @@ let
         else if builtins.isString formatValue && formatValue == "pyproject" then "pyproject"
         else if (effective ? configureFlags) || hasInput "autoconf" || hasInput "automake" || hasInput "gnu-config" then "gnu"
         else "unknown";
+      packageKind =
+        if builtins.match ".*-hook$" (package.pname or "") != null
+           || builtins.match ".*Hook$" (package.name or "") != null
+        then "hook"
+        else "package";
     in
     {
       attr = package.pname or package.name or "";
@@ -224,6 +229,7 @@ let
       homepage = homepage;
       license = license;
       buildSystem = buildSystem;
+      packageKind = packageKind;
       platforms = platforms;
       availableOnHost = availableOnHost;
       doCheck = effective.doCheck or true;

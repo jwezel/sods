@@ -10,6 +10,7 @@ from sods.importers.nix import (
   BuiltinDependency,
   NixConversionError,
   NixImportError,
+  NixNotAPackageError,
   NixUnavailableError,
   evaluate_nix_package,
   list_nixpkgs_packages,
@@ -78,6 +79,7 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
     in expression
   )
   assert 'availableOnHost = availableOnHost;' in expression
+  assert 'packageKind = packageKind;' in expression
 
 
 def test_eval_package_nix_resolves_sibling_wrapper_sources() -> None:
@@ -382,6 +384,14 @@ def test_package_from_nix_treats_tag_tarballs_as_url_sources() -> None:
   text = render_package(value)
   assert "method='git-fetch'" not in text
   assert 'commit=' not in text
+
+
+def test_package_from_nix_rejects_nix_build_hooks() -> None:
+  hook = payload()
+  hook['source'] = None
+  hook['packageKind'] = 'hook'
+  with pytest.raises(NixNotAPackageError, match='Nix build hook'):
+    package_from_nix(hook)
 
 
 def test_package_from_nix_supports_recursive_url_sources() -> None:

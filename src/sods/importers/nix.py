@@ -39,6 +39,10 @@ class NixUnavailableError(NixConversionError):
   '''The Nix package is not available on the import host platform.'''
 
 
+class NixNotAPackageError(NixConversionError):
+  '''The Nix attribute is a build hook or similar non-package derivation.'''
+
+
 _BUILD_SYSTEMS: dict[str, tuple[str, BuildSystem]] = {
   'gnu': ('gnu_build_system', gnu_build_system),
   'cmake': ('cmake_build_system', cmake_build_system),
@@ -355,6 +359,10 @@ def package_from_nix(
     suffix = f' (Nixpkgs platforms: {platforms})' if platforms else ''
     raise NixUnavailableError(
       f'{package_name}: not available on the import host platform{suffix}'
+    )
+  if payload.get('packageKind') == 'hook':
+    raise NixNotAPackageError(
+      f'{package_name}: Nix build hook (not a standalone package)'
     )
   raw_outputs = payload.get('outputs')
   outputs: tuple[str, ...] = ('out',)
