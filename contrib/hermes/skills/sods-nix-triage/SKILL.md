@@ -29,7 +29,8 @@ Procedure:
    invent a URL or hash, and never install host packages to satisfy the build.
    If a queue entry is `source-unavailable`, it is not a triage target: its
    Nixpkgs source is a local path, a `requireFile`/custom download with no URL,
-   or a VCS scheme SODS does not fetch (`lp:` Bazaar, CVS). Do not invent a URL
+   an `applyPatches` wrapper whose patches SODS cannot represent, or a VCS
+   scheme SODS does not fetch (`lp:` Bazaar, CVS). Do not invent a URL
    or hash; leave it for manual packaging.
    A Nix stdenv (`stdenv-linux`, `gccStdenv`, `clangStdenv`, ...) is a build
    environment, not a package. If a queue entry is an stdenv variant, the

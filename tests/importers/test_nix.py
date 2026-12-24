@@ -87,6 +87,8 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'isStdenv =' in expression
   assert 'if isStdenv then "stdenv"' in expression
   assert 'sourceLeaf = value: depth:' in expression
+  assert 'isTransformedSource = value:' in expression
+  assert 'sourceTransformed rawSrc 4 then "patched"' in expression
   assert 'fixedOutputHashFromDrv = drvPath:' in expression
   assert 'fixedOutputUrlsFromDrv = drvPath:' in expression
   assert 'wrapperSource = value:' in expression
@@ -454,6 +456,15 @@ def test_package_from_nix_reports_local_source_reason() -> None:
   original['source'] = None
   original['sourceReason'] = 'local'
   with pytest.raises(NixSourceUnavailableError, match='local path'):
+    package_from_nix(original)
+
+
+def test_package_from_nix_reports_patched_source() -> None:
+  '''``applyPatches`` wrappers passthru the unpatched hash; reject them.'''
+  original = payload()
+  original['source'] = None
+  original['sourceReason'] = 'patched'
+  with pytest.raises(NixSourceUnavailableError, match='applyPatches'):
     package_from_nix(original)
 
 

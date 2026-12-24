@@ -26,8 +26,9 @@ Each queued entry contains:
   `not-a-package` for source-less Nix build hooks, stdenv environments
   (`stdenv` and `*Stdenv` variants), and similar non-package
   derivations, and `source-unavailable` for local-path sources, URL-less
-  `requireFile`/fetch derivations, and unsupported VCS schemes (all but
-  `needs-triage` stay out of the triage loop)
+  `requireFile`/fetch derivations, `applyPatches`-style patched source
+  wrappers (whose passthru hash belongs to the unpatched fetch), and
+  unsupported VCS schemes (all but `needs-triage` stay out of the triage loop)
 - `error`: why automatic conversion failed
 - `metadata`: the raw `nix eval` JSON when evaluation succeeded, otherwise `null`
 - `canonical`: for `already-queued`, the attribute whose queue entry triages
@@ -55,7 +56,9 @@ Source-less Nix build hooks (`*-hook` pnames) and stdenv environments
 (attribute sets exposing `mkDerivation` and `hostPlatform`, such as `stdenv`
 or `clangStdenv`) are recorded as `not-a-package`;
 local-path sources, URL-less sources (`requireFile`, `fetchcvs`, custom
-downloads), and unsupported VCS schemes (`lp:` Bazaar) are recorded as
+downloads), `applyPatches`-style patched source wrappers (which passthru the
+unpatched fetch's `url`/`outputHash` without its own `outputHashMode`), and
+unsupported VCS schemes (`lp:` Bazaar) are recorded as
 `source-unavailable` and excluded from triage.
 
 ## Blacklist filters

@@ -42,10 +42,35 @@ let
   # Follow a source value through nested wrapper derivations (for example
   # certificate-ripper.src.src) until a fetchable URL/hash is found.  Local
   # paths and strings are not fetchable sources.
+  #
+  # ``applyPatches``-style source wrappers passthru the inner fetch's ``url``,
+  # ``rev`` and ``outputHash`` for nix-update, but their own output is the
+  # patched tree with a different content hash.  Real fetch derivations always
+  # declare ``outputHashMode``, so a value that has its own ``src`` and an
+  # ``outputHash`` without ``outputHashMode`` is a transformed source whose
+  # patches SODS cannot represent.
+  isTransformedSource = value:
+    builtins.isAttrs value
+    && (value ? src)
+    && (value ? outputHash)
+    && !(value ? outputHashMode);
+
+  sourceTransformed = value: depth:
+    if depth <= 0 then false
+    else if builtins.isList value then
+      builtins.any (item: sourceTransformed item depth) value
+    else if !(builtins.isAttrs value) then false
+    else if isTransformedSource value then true
+    else if value ? src then sourceTransformed value.src (depth - 1)
+    else false;
+
+  # Follow a source value through wrapper derivations until a fetchable
+  # URL/hash is found.
   sourceLeaf = value: depth:
     if depth <= 0 then null
     else if builtins.isList value then selectFetchableSource value
     else if !(builtins.isAttrs value) then null
+    else if isTransformedSource value then null
     else if (value ? url && value.url != null)
             || (value.urls or [ ]) != [ ]
             || (value ? resolvedUrl)
@@ -287,6 +312,7 @@ let
       localSource = value: builtins.isString value || builtins.isPath value;
       sourceReason =
         if fetchSource != null then null
+        else if rawSrc != null && sourceTransformed rawSrc 4 then "patched"
         else if rawSrc != null && localSource rawSrc then "local"
         else "missing";
       srcUrl =

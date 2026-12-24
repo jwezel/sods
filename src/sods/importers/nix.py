@@ -280,9 +280,14 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
   if not isinstance(raw, dict):
     raw = _fetchurl_source(payload)
   if not isinstance(raw, dict):
-    if payload.get('sourceReason') == 'local':
+    reason = payload.get('sourceReason')
+    if reason == 'local':
       raise NixSourceUnavailableError(
         f'{name}: source is a local path, not a fetchable URL'
+      )
+    if reason == 'patched':
+      raise NixSourceUnavailableError(
+        f'{name}: source is patched by applyPatches; patches cannot be imported'
       )
     raise NixConversionError(f'{name}: missing source metadata')
   source_name = _text(raw.get('name')) or f'{name}-{version}'
