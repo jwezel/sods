@@ -68,8 +68,11 @@ recorded in `imported.json` with synthetic `dependency:<drvPath>` attrs.
 
 Dependencies that do not convert yet (unsupported build system, name
 collision, cycle, or a graph larger than 128 packages) queue the root package
-without writing partial dependency modules. Dependencies without a fetchable
-source (hooks such as `nuke-refs`, which carry a local-path `src` without URL
+without writing partial dependency modules. The queue error names both the
+root attribute and the blocking dependency (`<attr>: dependency <pname>:
+<error>`), so a dependency failure is distinguishable from a root failure.
+Dependencies without a fetchable source (hooks such as `nuke-refs`, which
+carry a local-path `src` without URL
 or hash, and bootstrap helpers) still use the host toolchain bridge and are
 skipped when planning the dependency graph; replacing that bridge with pure
 SODS bootstrap packages is a separate migration. Nixpkgs graphs also list the

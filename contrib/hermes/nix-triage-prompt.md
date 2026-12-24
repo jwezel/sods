@@ -37,8 +37,10 @@ Rules:
    tools that are already present; do not add new host packages. The importer
    converts explicit Nix dependency graphs into SODS `inputs`; if a queued
    `dependencyGraph` fails, fix the failing dependency build system/package
-   conversion before the root package (do not bypass it with apt). If a
-   required dependency cannot be provided as a SODS package, write a
+   conversion before the root package (do not bypass it with apt). Queue
+   errors of the form `<attr>: dependency <pname>: <error>` name the blocking
+   dependency after the root attribute; a plain `<attr>: <error>` is a root
+   failure. If a required dependency cannot be provided as a SODS package, write a
    `needs-human` outcome explaining which dependency is missing.
 4. Keep changes minimal and follow existing repository style (2-space indent,
    single quotes, black).

@@ -370,6 +370,26 @@ def _builtin_dependency_variable(name: str) -> str | None:
   return None
 
 
+def _dependency_error(attr: str, node: dict[str, Any], error: SodsError) -> SodsError:
+  '''Attribute a dependency conversion failure to the queued root package.
+
+  A dependency that cannot be converted queues the root package, but its own
+  error names only the dependency (for example ``dbus-test-runner:
+  unsupported source URL: lp:...``).  Without the root attribute and the
+  blocking dependency name a queue entry cannot be traced back to the
+  package that needs triage, so the message always carries both.
+  '''
+  message = str(error)
+  if message.startswith(f'{attr}: '):
+    return error
+  label = node.get('pname') or node.get('name')
+  if isinstance(label, str) and label and not message.startswith(f'{label}: '):
+    prefix = f'{attr}: dependency {label}: '
+  else:
+    prefix = f'{attr}: dependency: '
+  return type(error)(f'{prefix}{message}')
+
+
 def _plan_graph_import(
   attr: str,
   metadata: dict[str, Any],
@@ -413,7 +433,10 @@ def _plan_graph_import(
       # the same package several times (bootstrap variants, different
       # versions), but SODS packages are identified by name.  Reuse the
       # already planned or imported module instead of duplicating it.
-      value = package_from_nix(node)
+      try:
+        value = package_from_nix(node)
+      except SodsError as error:
+        raise _dependency_error(attr, node, error) from error
       module = nix_module_name(value.name)
       existing = manifest.get(value.name)
       if existing is not None:
@@ -457,7 +480,12 @@ def _plan_graph_import(
           planned_by_key[key] = module
           return module
         attr_label = f'dependency:{key}'
-      rendered = render_package(value, dependency_modules=tuple(dependency_modules))
+      try:
+        rendered = render_package(value, dependency_modules=tuple(dependency_modules))
+      except SodsError as error:
+        if key == root_key:
+          raise
+        raise _dependency_error(attr, node, error) from error
       planned.append(_PlannedModule(value.name, attr_label, module, rendered))
       if len(planned) > MAX_DEPENDENCY_PACKAGES:
         raise NixConversionError(

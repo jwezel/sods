@@ -843,6 +843,35 @@ def test_dependency_failure_queues_root_without_writing_modules(
   assert not (repo / 'src/sods_packages/imported/nix_depdemo.py').exists()
   queue = json.loads((repo / 'imports/queue/nix/demo.json').read_text(encoding='utf-8'))
   assert 'unsupported build system: waf' in queue['error']
+  assert queue['error'] == 'demo: dependency: depdemo: unsupported build system: waf'
+
+
+def test_dependency_source_failure_queues_root_with_attribution(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency = graph['depdemo.drv']
+  assert isinstance(dependency, dict)
+  dependency['source'] = {
+    'name': 'depdemo-1.0.tar.gz',
+    'url': 'lp:depdemo',
+    'urls': [],
+    'sha256': SHA,
+    'outputHashMode': 'flat',
+    'rev': '',
+  }
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  capsys.readouterr()
+  queue = json.loads((repo / 'imports/queue/nix/demo.json').read_text(encoding='utf-8'))
+  assert queue['status'] == 'source-unavailable'
+  assert (
+    queue['error'] == 'demo: dependency: depdemo: unsupported source URL: lp:depdemo'
+  )
 
 
 def test_dependency_cycle_is_queued(
