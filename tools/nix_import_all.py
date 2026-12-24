@@ -33,10 +33,12 @@ LOCK_RETRIES = 8
 LOCK_RETRY_SECONDS = 0.5
 STALE_LOCK_SECONDS = 120.0
 
-# The worker pulls the code repository before every batch, but Python keeps
-# already-imported modules in memory for the process lifetime.  Conversion
-# fixes published by triage only apply after the process is replaced, so the
-# batch loop restarts the importer when these paths move upstream.
+# The worker pulls the code repository (``--repo-root``) before every batch,
+# but Python keeps already-imported modules in memory for the process
+# lifetime.  Conversion fixes published by triage only apply after the process
+# is replaced, so the batch loop restarts the importer when these paths move
+# upstream.  The generated output repository (``--output-repo``) never holds
+# these paths, so their changes must be read from the code repository.
 CODE_PATHS = (
   'src/sods',
   'tools',
@@ -149,6 +151,18 @@ class GitPublisher:
     if completed.returncode != 0 and not self._resolve_index_conflicts():
       detail = completed.stderr.strip() or completed.stdout.strip()
       self._recover_conflict()
+      raise RuntimeError(f'git pull failed: {detail}')
+
+  def pull_fast_forward(self) -> None:
+    '''Fast-forward the checkout to upstream without touching local work.
+
+    Used for the code repository, which the worker only reads: refusing to
+    move when local commits exist keeps uncommitted or committed local edits
+    from being discarded by conflict recovery.
+    '''
+    completed = self._git('pull', '--ff-only', self.remote, self.branch)
+    if completed.returncode != 0:
+      detail = completed.stderr.strip() or completed.stdout.strip()
       raise RuntimeError(f'git pull failed: {detail}')
 
   def revision(self) -> str | None:
@@ -307,6 +321,7 @@ def run_all(
   max_batches: int = 0,
   metadata_dir: Path | None = None,
   publisher: GitPublisher | None = None,
+  code_publisher: GitPublisher | None = None,
   output_repo: Path | None = None,
   nix_bin: str = 'nix',
   sleep_seconds: float = 0.0,
@@ -325,6 +340,7 @@ def run_all(
   )
   batches = 0
   baseline = publisher.revision() if publisher is not None else None
+  code_baseline = code_publisher.revision() if code_publisher is not None else None
   while pending and (max_batches == 0 or batches < max_batches):
     if publisher is not None:
       publisher.pull_rebase()
@@ -335,6 +351,17 @@ def run_all(
         and publisher.code_changed(baseline, current)
       ):
         raise CodeChanged(f'importer code changed {baseline[:9]}..{current[:9]}')
+    if code_publisher is not None:
+      code_publisher.pull_fast_forward()
+      code_current = code_publisher.revision()
+      if (
+        code_baseline is not None
+        and code_current is not None
+        and code_publisher.code_changed(code_baseline, code_current)
+      ):
+        raise CodeChanged(
+          f'importer code changed {code_baseline[:9]}..{code_current[:9]}'
+        )
     batch = pending[:batch_size]
     pending = pending[batch_size:]
     results = nix_import.run_import(
@@ -433,6 +460,11 @@ def main(argv: list[str] | None = None) -> int:
     if arguments.publish
     else None
   )
+  code_publisher = (
+    GitPublisher(repo_root, remote=arguments.remote, branch=arguments.branch)
+    if arguments.publish and output_root != repo_root
+    else None
+  )
   try:
     while True:
       try:
@@ -444,6 +476,7 @@ def main(argv: list[str] | None = None) -> int:
           max_batches=arguments.max_batches,
           metadata_dir=metadata_dir,
           publisher=publisher,
+          code_publisher=code_publisher,
           output_repo=output_root,
           nix_bin=arguments.nix_bin,
           sleep_seconds=arguments.sleep,

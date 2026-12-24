@@ -542,3 +542,97 @@ def test_run_all_raises_code_changed_between_batches(tmp_path: Path) -> None:
     (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
   )
   assert set(manifest) == {'alpha'}
+
+
+def test_run_all_restarts_when_code_repository_changes(tmp_path: Path) -> None:
+  tool = _load_tool()
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _metadata_dir(
+    tmp_path, {'alpha': _payload('alpha'), 'beta': _payload('beta')}
+  )
+
+  class CodePublisher:
+    def __init__(self) -> None:
+      self.head = '1' * 40
+      self.pulls = 0
+
+    def pull_fast_forward(self) -> None:
+      self.pulls += 1
+      self.head = '2' * 40
+
+    def revision(self) -> str:
+      return self.head
+
+    def code_changed(self, base: str, head: str) -> bool:
+      return base == '1' * 40 and head == '2' * 40
+
+  code_publisher = CodePublisher()
+  output = io.StringIO()
+  with pytest.raises(tool.CodeChanged):  # type: ignore[attr-defined]
+    tool.run_all(  # type: ignore[attr-defined]
+      repo,
+      REV,
+      ['alpha', 'beta'],
+      batch_size=1,
+      metadata_dir=metadata,
+      code_publisher=code_publisher,  # type: ignore[arg-type]
+      out=output,
+    )
+  assert code_publisher.pulls == 1
+  assert 'nix-import-all: batch 1' not in output.getvalue()
+
+
+def test_git_publisher_pull_fast_forward_keeps_local_commits(tmp_path: Path) -> None:
+  if shutil.which('git') is None:
+    pytest.skip('git is required')
+  tool = _load_tool()
+  remote = tmp_path / 'remote.git'
+  worker = tmp_path / 'worker'
+  upstream = tmp_path / 'upstream'
+  subprocess.run(
+    ['git', 'init', '--bare', '--initial-branch=main', str(remote)], check=True
+  )
+  subprocess.run(['git', 'clone', str(remote), str(worker)], check=True)
+  subprocess.run(
+    ['git', '-C', str(worker), 'config', 'user.email', 'test@example.test'],
+    check=True,
+  )
+  subprocess.run(['git', '-C', str(worker), 'config', 'user.name', 'Test'], check=True)
+  (worker / 'src/sods').mkdir(parents=True)
+  (worker / 'src/sods/core.py').write_text('VALUE = 1\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(worker), 'add', '-A'], check=True)
+  subprocess.run(['git', '-C', str(worker), 'commit', '-m', 'initial'], check=True)
+  subprocess.run(['git', '-C', str(worker), 'push', '-u', 'origin', 'main'], check=True)
+  subprocess.run(['git', 'clone', str(remote), str(upstream)], check=True)
+  subprocess.run(
+    ['git', '-C', str(upstream), 'config', 'user.email', 'test@example.test'],
+    check=True,
+  )
+  subprocess.run(
+    ['git', '-C', str(upstream), 'config', 'user.name', 'Test'], check=True
+  )
+  (upstream / 'src/sods/core.py').write_text('VALUE = 2\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(upstream), 'add', '-A'], check=True)
+  subprocess.run(
+    ['git', '-C', str(upstream), 'commit', '-m', 'conversion fix'], check=True
+  )
+  subprocess.run(['git', '-C', str(upstream), 'push', 'origin', 'main'], check=True)
+  publisher = tool.GitPublisher(worker)  # type: ignore[attr-defined]
+  publisher.pull_fast_forward()
+  assert (worker / 'src/sods/core.py').read_text(encoding='utf-8') == 'VALUE = 2\n'
+
+  (worker / 'src/sods/local.py').write_text('LOCAL = 1\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(worker), 'add', '-A'], check=True)
+  subprocess.run(['git', '-C', str(worker), 'commit', '-m', 'local'], check=True)
+  local = publisher.revision()
+  (upstream / 'src/sods/other.py').write_text('OTHER = 1\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(upstream), 'add', '-A'], check=True)
+  subprocess.run(
+    ['git', '-C', str(upstream), 'commit', '-m', 'upstream change'], check=True
+  )
+  subprocess.run(['git', '-C', str(upstream), 'push', 'origin', 'main'], check=True)
+  with pytest.raises(RuntimeError):
+    publisher.pull_fast_forward()
+  assert publisher.revision() == local
+  assert (worker / 'src/sods/local.py').is_file()
