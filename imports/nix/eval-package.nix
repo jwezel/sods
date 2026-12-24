@@ -39,6 +39,20 @@ let
       if candidates == [ ] then null else builtins.head candidates
     else value;
 
+  # Follow a source value through nested wrapper derivations (for example
+  # certificate-ripper.src.src) until a fetchable URL/hash is found.  Local
+  # paths and strings are not fetchable sources.
+  sourceLeaf = value: depth:
+    if depth <= 0 then null
+    else if builtins.isList value then selectFetchableSource value
+    else if !(builtins.isAttrs value) then null
+    else if (value ? url && value.url != null)
+            || (value.urls or [ ]) != [ ]
+            || (value ? resolvedUrl)
+            || ((value.outputHash or "") != "") then value
+    else if value ? src then sourceLeaf value.src (depth - 1)
+    else null;
+
   # A source is directly fetchable when it exposes a URL or hash.  Wrapper
   # derivations (for example resholve's ``unresholved`` build) point ``src`` at
   # an intermediate derivation whose own ``src`` is the fetchable origin.
@@ -157,10 +171,15 @@ let
         then effective.src
         else if effective ? srcs then effective.srcs
         else null;
-      src = if builtins.isList rawSrc then selectFetchableSource rawSrc else rawSrc;
+      src = sourceLeaf rawSrc 4;
       meta = package.meta or { };
       isFetchOnly = src == null && isFixedOutputFetch effective;
       fetchSource = if src != null then src else if isFetchOnly then effective else null;
+      localSource = value: builtins.isString value || builtins.isPath value;
+      sourceReason =
+        if fetchSource != null then null
+        else if rawSrc != null && localSource rawSrc then "local"
+        else "missing";
       srcUrl =
         if fetchSource == null then null
         else if fetchSource ? url then fetchSource.url
@@ -234,6 +253,7 @@ let
       availableOnHost = availableOnHost;
       doCheck = effective.doCheck or true;
       outputs = package.outputs or [ "out" ];
+      sourceReason = sourceReason;
       source =
         if fetchSource == null then null
         else {

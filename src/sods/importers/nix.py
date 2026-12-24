@@ -43,6 +43,10 @@ class NixNotAPackageError(NixConversionError):
   '''The Nix attribute is a build hook or similar non-package derivation.'''
 
 
+class NixSourceUnavailableError(NixConversionError):
+  '''The source is local, has no URL, or uses an unsupported fetch scheme.'''
+
+
 _BUILD_SYSTEMS: dict[str, tuple[str, BuildSystem]] = {
   'gnu': ('gnu_build_system', gnu_build_system),
   'cmake': ('cmake_build_system', cmake_build_system),
@@ -202,7 +206,9 @@ def _resolve_urls(name: str, url: str, urls: tuple[str, ...]) -> tuple[str, ...]
     resolved.extend(expanded[1:])
   url = _fetch_url(url)
   if not url.startswith(('http://', 'https://', 'ftp://')):
-    raise NixConversionError(f'{name}: unsupported source URL: {url or "missing"}')
+    raise NixSourceUnavailableError(
+      f'{name}: unsupported source URL: {url or "missing"}'
+    )
   for item in urls:
     if item == primary_url:
       continue
@@ -259,6 +265,10 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
   if not isinstance(raw, dict):
     raw = _fetchurl_source(payload)
   if not isinstance(raw, dict):
+    if payload.get('sourceReason') == 'local':
+      raise NixSourceUnavailableError(
+        f'{name}: source is a local path, not a fetchable URL'
+      )
     raise NixConversionError(f'{name}: missing source metadata')
   source_name = _text(raw.get('name')) or f'{name}-{version}'
   raw_urls = raw.get('urls')
@@ -274,6 +284,8 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
       if isinstance(item, str) and item.startswith(('http://', 'https://', 'ftp://'))
     )
   url = resolved[0] if resolved else _text(raw.get('url')) or (urls[0] if urls else '')
+  if not url:
+    raise NixSourceUnavailableError(f'{name}: source has no fetchable URL')
   if resolved:
     expanded_urls = resolved
   else:

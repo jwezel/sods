@@ -298,6 +298,28 @@ def test_nix_build_hook_is_queued_outside_triage(
   assert not (repo / 'src/sods_packages/imported/nix_hook.py').exists()
 
 
+def test_unavailable_source_is_queued_outside_triage(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  local = _payload('local')
+  local['source'] = None
+  local['sourceReason'] = 'local'
+  tool, targets, metadata = _setup(tmp_path, ['local'], {'local': local})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert (
+    'queued local -> imports/queue/nix/local.json: local: source is a local path'
+    in output
+  )
+  queue = json.loads(
+    (repo / 'imports/queue/nix/local.json').read_text(encoding='utf-8')
+  )
+  assert queue['status'] == 'source-unavailable'
+  assert not (repo / 'src/sods_packages/imported/nix_local.py').exists()
+
+
 def test_core_name_collision_is_queued_outside_triage(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

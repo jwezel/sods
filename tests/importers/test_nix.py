@@ -11,6 +11,7 @@ from sods.importers.nix import (
   NixConversionError,
   NixImportError,
   NixNotAPackageError,
+  NixSourceUnavailableError,
   NixUnavailableError,
   evaluate_nix_package,
   list_nixpkgs_packages,
@@ -83,6 +84,8 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   )
   assert 'availableOnHost = availableOnHost;' in expression
   assert 'packageKind = packageKind;' in expression
+  assert 'sourceLeaf = value: depth:' in expression
+  assert 'sourceReason = sourceReason;' in expression
 
 
 def test_eval_package_nix_resolves_sibling_wrapper_sources() -> None:
@@ -395,6 +398,42 @@ def test_package_from_nix_rejects_nix_build_hooks() -> None:
   hook['packageKind'] = 'hook'
   with pytest.raises(NixNotAPackageError, match='Nix build hook'):
     package_from_nix(hook)
+
+
+def test_package_from_nix_reports_local_source_reason() -> None:
+  original = payload()
+  original['source'] = None
+  original['sourceReason'] = 'local'
+  with pytest.raises(NixSourceUnavailableError, match='local path'):
+    package_from_nix(original)
+
+
+def test_package_from_nix_reports_source_without_url() -> None:
+  original = payload()
+  original['source'] = {
+    'name': 'Balatro.exe',
+    'url': None,
+    'urls': [],
+    'sha256': SHA_HEX,
+    'outputHashMode': 'flat',
+    'rev': '',
+  }
+  with pytest.raises(NixSourceUnavailableError, match='no fetchable URL'):
+    package_from_nix(original)
+
+
+def test_package_from_nix_reports_unsupported_url_scheme() -> None:
+  original = payload()
+  original['source'] = {
+    'name': 'bzr-export',
+    'url': 'lp:dbus-test-runner',
+    'urls': ['lp:dbus-test-runner'],
+    'sha256': SHA_HEX,
+    'outputHashMode': 'recursive',
+    'rev': '109',
+  }
+  with pytest.raises(NixSourceUnavailableError, match='unsupported source URL'):
+    package_from_nix(original)
 
 
 def test_package_from_nix_accepts_ftp_sources() -> None:

@@ -24,6 +24,7 @@ from sods.importers.nix import (
   NixConversionError,
   NixImportError,
   NixNotAPackageError,
+  NixSourceUnavailableError,
   NixUnavailableError,
   evaluate_nix_package,
   nix_module_name,
@@ -625,6 +626,19 @@ def run_import(
         message,
         metadata,
         status='not-a-package',
+      )
+      results.append(ImportResult(attr=attr, queue_file=queue_file, error=message))
+    except NixSourceUnavailableError as error:
+      # Local paths, requireFile/no-URL sources, and unsupported VCS schemes
+      # cannot be converted from Nix metadata; keep them out of triage.
+      message = str(error)
+      queue_file = _write_queue(
+        output_root,
+        attr,
+        revision,
+        message,
+        metadata,
+        status='source-unavailable',
       )
       results.append(ImportResult(attr=attr, queue_file=queue_file, error=message))
     except (OSError, ValueError, SodsError) as error:
