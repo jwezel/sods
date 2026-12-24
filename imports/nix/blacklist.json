@@ -1,0 +1,7 @@
+{
+  "filters": [
+    {
+      "metadata.platforms": "aarch64-darwin"
+    }
+  ]
+}
