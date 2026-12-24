@@ -88,6 +88,9 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'if isStdenv then "stdenv"' in expression
   assert 'sourceLeaf = value: depth:' in expression
   assert 'fixedOutputHashFromDrv = drvPath:' in expression
+  assert 'fixedOutputUrlsFromDrv = drvPath:' in expression
+  assert 'wrapperSource = value:' in expression
+  assert 'else if value ? buildCommand then' in expression
   assert 'wrapperSourceHash = value:' in expression
   assert 'sourceMetadata =' in expression
   assert 'if sourceMetadata == null then null' in expression

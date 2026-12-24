@@ -51,6 +51,9 @@ let
             || (value ? resolvedUrl)
             || ((value.outputHash or "") != "") then value
     else if value ? src then sourceLeaf value.src (depth - 1)
+    else if value ? buildCommand then
+      let wrapped = wrapperSource value;
+      in if wrapped == null then null else value // wrapped
     else null;
 
   # Some source wrappers are derivations that copy files out of a fixed-output
@@ -95,6 +98,47 @@ let
             outputHashAlgo = algo;
             outputHashMode = if recursive then "recursive" else "flat";
           };
+
+  # The fixed-output derivation's JSON environment also records the original
+  # upstream URLs.  The drv escapes quotes inside that JSON, so extract the
+  # ``urls`` array with a targeted regex instead of decoding the whole string.
+  fixedOutputUrlsFromDrv = drvPath:
+    let
+      read = builtins.tryEval (builtins.readFile drvPath);
+    in
+    if !read.success then null
+    else
+      let
+        parts = builtins.split "urls" read.value;
+      in
+      if builtins.length parts < 3 then null
+      else
+        let
+          tail = builtins.head (builtins.split "]" (builtins.elemAt parts 2));
+          matches = builtins.filter builtins.isList (
+            builtins.split "(https?://[^\"\\\\]+)" tail
+          );
+          urls = map builtins.head matches;
+        in
+        if urls == [ ] then null else urls;
+
+  wrapperSource = value:
+    let
+      context = builtins.getContext (value.buildCommand or "");
+      drvPaths = builtins.filter (
+        path: builtins.match ".*\\.drv$" path != null
+      ) (builtins.attrNames context);
+      sources = builtins.filter (item: item != null) (map (
+        drvPath:
+        let
+          hash = fixedOutputHashFromDrv drvPath;
+          urls = fixedOutputUrlsFromDrv drvPath;
+        in
+        if hash == null || urls == null then null
+        else hash // { inherit urls; url = builtins.head urls; }
+      ) drvPaths);
+    in
+    if sources == [ ] then null else builtins.head sources;
 
   wrapperSourceHash = value:
     let
