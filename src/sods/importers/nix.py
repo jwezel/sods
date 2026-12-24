@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 from sods.core.errors import SodsError
 from sods.core.hashing import Hash, HashAlgorithm
+from sods.core.storepath import valid_name
 from sods.pkgs.buildsystems import (
   BuildSystem,
   cargo_build_system,
@@ -146,12 +147,23 @@ def _package_name(payload: dict[str, Any], attr: str) -> str:
 
 def _package_version(payload: dict[str, Any], name: str) -> str:
   version = _text(payload.get('version'))
-  if version:
-    return version
   full_name = _text(payload.get('name'))
   prefix = f'{name}-'
-  if full_name.startswith(prefix) and full_name != prefix:
-    return full_name[len(prefix) :]
+  named = (
+    full_name[len(prefix) :]
+    if full_name.startswith(prefix) and full_name != prefix
+    else ''
+  )
+  if version and valid_name(f'{name}-{version}'):
+    return version
+  # Nixpkgs recipes often build a store-safe ``name`` from a version that
+  # carries characters a store path cannot hold (for example the comma in
+  # ``dediprog-sf100-linux-1.14.21,x``).  The derivation name is what Nix
+  # actually built, so prefer its suffix over an unusable raw version.
+  if named and valid_name(f'{name}-{named}'):
+    return named
+  if version:
+    return version
   # Helper derivations built inside another package's recipe (for example
   # ``caelestia-m3shapes``) often set a plain ``name`` without a version.
   # Match the SODS Package default instead of rejecting the dependency.

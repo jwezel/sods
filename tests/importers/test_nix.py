@@ -136,6 +136,21 @@ def test_package_from_nix_defaults_version_for_versionless_names() -> None:
   assert value.store_name == 'helper-tool-0'
 
 
+def test_package_from_nix_uses_derivation_name_for_store_unsafe_version() -> None:
+  '''A version with store-unsafe characters follows the derivation name.'''
+  value = package_from_nix(
+    payload(
+      attr='dediprog-sf100',
+      name='dediprog-sf100-linux-1.14.21-x',
+      pname='dediprog-sf100-linux',
+      version='1.14.21,x',
+    )
+  )
+  assert value.name == 'dediprog-sf100-linux'
+  assert value.version == '1.14.21-x'
+  assert value.store_name == 'dediprog-sf100-linux-1.14.21-x'
+
+
 def test_package_from_nix_builds_a_url_fetch_package() -> None:
   value = package_from_nix(payload())
   assert value.name == 'hello'
