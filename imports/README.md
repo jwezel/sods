@@ -19,8 +19,9 @@ Each queued entry contains:
 - `attr`: the Nixpkgs attribute path
 - `nixpkgs_rev`: the pinned Nixpkgs commit
 - `status`: `needs-triage` for queued failures, `unsupported-platform` for
-  packages Nixpkgs does not provide on the import host platform (these stay
-  out of the triage loop)
+  packages Nixpkgs does not provide on the import host platform, and
+  `already-provided` for attrs whose package name is already provided by a
+  built-in SODS core package (both kinds stay out of the triage loop)
 - `error`: why automatic conversion failed
 - `metadata`: the raw `nix eval` JSON when evaluation succeeded, otherwise `null`
 

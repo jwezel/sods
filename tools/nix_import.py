@@ -63,6 +63,10 @@ HOST_TOOLCHAIN_TOOLS = frozenset(
 )
 
 
+class ProvidedPackageError(NixConversionError):
+  '''A built-in SODS package already provides the Nixpkgs package name.'''
+
+
 @dataclass
 class ImportResult:
   attr: str
@@ -273,7 +277,12 @@ def _resolve_root_package(
   value = package_from_nix(metadata)
   candidate = _attr_package_name(attr)
   if value.name in existing_names and value.name not in manifest:
-    raise ValueError(f'package name already exists: {value.name}')
+    # A built-in SODS core package (for example ``bc`` or ``bison``) already
+    # provides this name, so there is nothing to import and nothing an agent
+    # could fix: queueing it for triage would only waste sessions.
+    raise ProvidedPackageError(
+      f'{value.name}: already provided by the built-in SODS package set'
+    )
   previous = manifest.get(value.name)
   if previous is not None and previous['attr'] != attr:
     if candidate == value.name:
@@ -286,7 +295,9 @@ def _resolve_root_package(
         )
       return value, nix_module_name(value.name)
     if candidate in existing_names and candidate not in manifest:
-      raise ValueError(f'package name already exists: {candidate}')
+      raise ProvidedPackageError(
+        f'{candidate}: already provided by the built-in SODS package set'
+      )
     previous = manifest.get(candidate)
     if previous is not None and previous['attr'] != attr:
       raise ValueError(
@@ -535,6 +546,19 @@ def run_import(
         message,
         metadata,
         status='unsupported-platform',
+      )
+      results.append(ImportResult(attr=attr, queue_file=queue_file, error=message))
+    except ProvidedPackageError as error:
+      # The name is already provided by a built-in SODS package: record the
+      # outcome so the attr counts as processed, but keep it out of triage.
+      message = str(error)
+      queue_file = _write_queue(
+        output_root,
+        attr,
+        revision,
+        message,
+        metadata,
+        status='already-provided',
       )
       results.append(ImportResult(attr=attr, queue_file=queue_file, error=message))
     except (OSError, ValueError, SodsError) as error:

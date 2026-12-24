@@ -179,7 +179,7 @@ def test_unavailable_platform_package_is_queued_outside_triage(
   assert not (repo / 'src/sods_packages/imported/nix_darwin.py').exists()
 
 
-def test_core_name_collision_is_queued(
+def test_core_name_collision_is_queued_outside_triage(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
   repo = tmp_path / 'repo'
@@ -188,10 +188,38 @@ def test_core_name_collision_is_queued(
   assert _run(tool, tmp_path, targets, metadata, repo) == 0
   output = capsys.readouterr().out
   assert (
-    'queued hello -> imports/queue/nix/hello.json: package name already exists: hello'
-    in output
+    'queued hello -> imports/queue/nix/hello.json: hello: already provided by the '
+    'built-in SODS package set' in output
   )
-  assert (repo / 'imports/queue/nix/hello.json').is_file()
+  queue = json.loads(
+    (repo / 'imports/queue/nix/hello.json').read_text(encoding='utf-8')
+  )
+  assert queue['status'] == 'already-provided'
+  assert not (repo / 'src/sods_packages/imported/nix_hello.py').exists()
+
+
+def test_attribute_name_collision_with_core_package_is_already_provided(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  # An attr whose name matches a core SODS package (``bc``) must not be queued
+  # for triage even when its pname differs from the attribute name.
+  stable = _payload('demo')
+  stable['attr'] = 'demo-stable'
+  colliding = _payload('demo')
+  colliding['attr'] = 'bc'
+  tool, targets, metadata = _setup(
+    tmp_path,
+    ['demo-stable', 'bc'],
+    {'demo_stable': stable, 'bc': colliding},
+  )
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert 'queued bc -> imports/queue/nix/bc.json' in output
+  queue = json.loads((repo / 'imports/queue/nix/bc.json').read_text(encoding='utf-8'))
+  assert queue['status'] == 'already-provided'
+  assert 'already provided by the built-in SODS package set' in queue['error']
 
 
 def test_same_pname_is_imported_under_the_attribute_name(
@@ -252,7 +280,7 @@ def test_canonical_attribute_replaces_versioned_import(
   assert 'imported demo -> src/sods_packages/imported/nix_demo.py' in output
   assert 'summary: 1 imported, 0 queued' in output
   assert not queue_path.exists()
-  assert 'version=\'1.0\'' in module_path.read_text(encoding='utf-8')
+  assert "version='1.0'" in module_path.read_text(encoding='utf-8')
   manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
   assert manifest['demo']['attr'] == 'demo'
   assert manifest['demo']['module'] == 'nix_demo'
@@ -789,7 +817,6 @@ def test_dependency_graph_limit_is_queued(
   output = capsys.readouterr().out
   assert 'queued demo -> imports/queue/nix/demo.json' in output
   assert 'dependency graph has 2 packages' in output
-
 
 
 def test_existing_dependency_skips_its_large_subgraph(
