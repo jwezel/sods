@@ -57,6 +57,10 @@ Rules:
    `runScript`), write a compact manual package using the real upstream
    URL/hash, or write a `needs-human` outcome naming the missing source. Never
    invent a URL or hash and never install host packages to satisfy the build.
+9. If a queue entry is `source-unavailable`, it is not a triage target: its
+   Nixpkgs source is a local path, a `requireFile`/custom download with no URL,
+   or a VCS scheme SODS does not fetch (`lp:` Bazaar, CVS). Do not invent a URL
+   or hash; leave it for manual packaging.
 
 Useful commands:
 - Write the attr to `/tmp/triage-targets.txt` and re-run conversion:

@@ -22,9 +22,11 @@ Each queued entry contains:
   packages Nixpkgs does not provide on the import host platform,
   `already-provided` for attrs whose package name is already provided by a
   built-in SODS core package, `already-queued` for attrs of a package
-  whose repair already has a triage entry under another attribute, and
+  whose repair already has a triage entry under another attribute,
   `not-a-package` for source-less Nix build hooks and similar non-package
-  derivations (all but `needs-triage` stay out of the triage loop)
+  derivations, and `source-unavailable` for local-path sources, URL-less
+  `requireFile`/fetch derivations, and unsupported VCS schemes (all but
+  `needs-triage` stay out of the triage loop)
 - `error`: why automatic conversion failed
 - `metadata`: the raw `nix eval` JSON when evaluation succeeded, otherwise `null`
 - `canonical`: for `already-queued`, the attribute whose queue entry triages
@@ -40,14 +42,18 @@ records the sibling attributes as `already-queued` without metadata.
 
 `imports/nix/eval-package.nix` recovers a fetchable source from wrapper
 derivations by following `unwrapped`, `unresholved`, `originalSrc`, `paths`
-attrset children, and sibling attributes (`<attr>-unwrapped`,
+attrset children, nested `.src` wrapper attributes (for example
+`certificate-ripper.src.src`), and sibling attributes (`<attr>-unwrapped`,
 `<pname>-unwrapped`, suffix-stripped variants such as `-wrapped`,
 `-all-wrapped`, `-with-plugins`, `-with-packages`, `-full`, and `pname`).
-Wrappers whose final derivation contains no source and no inspectable sibling
-(FHS/binary wrappers, Ruby `bundlerApp`, packages whose source appears only in
-`runScript`) remain `missing source metadata` queue entries and are handled by
-manual triage. Source-less Nix build hooks (`*-hook` pnames) are recorded as
-`not-a-package` instead of entering triage.
+`ftp://` URLs are accepted alongside HTTP(S). Wrappers whose final derivation
+contains no source and no inspectable sibling (FHS/binary wrappers, Ruby
+`bundlerApp`, packages whose source appears only in `runScript`) remain
+`missing source metadata` queue entries and are handled by manual triage.
+Source-less Nix build hooks (`*-hook` pnames) are recorded as `not-a-package`;
+local-path sources, URL-less sources (`requireFile`, `fetchcvs`, custom
+downloads), and unsupported VCS schemes (`lp:` Bazaar) are recorded as
+`source-unavailable` and excluded from triage.
 
 ## Dependency output references
 

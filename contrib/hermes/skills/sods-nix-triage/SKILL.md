@@ -27,6 +27,10 @@ Procedure:
    `runScript`), write a compact manual package using the real upstream
    URL/hash or write a `needs-human` outcome naming the missing source. Never
    invent a URL or hash, and never install host packages to satisfy the build.
+   If a queue entry is `source-unavailable`, it is not a triage target: its
+   Nixpkgs source is a local path, a `requireFile`/custom download with no URL,
+   or a VCS scheme SODS does not fetch (`lp:` Bazaar, CVS). Do not invent a URL
+   or hash; leave it for manual packaging.
 2. If the failure is systemic (mirror URLs, recursive source hashes, multiple
    outputs, missing build system, importer heuristic), fix it in the main SODS
    repository (`src/sods/importers/nix.py`, `imports/nix/eval-package.nix`,
