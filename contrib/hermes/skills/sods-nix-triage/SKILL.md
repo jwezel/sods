@@ -18,6 +18,15 @@ Procedure:
    packages (limit 128)`, do not raise the importer limit; either build a
    compact manual package from the root source/release or write a
    `needs-human` outcome naming the graph size.
+   If the error is `missing source metadata`, first check whether the
+   importer retry converts it. If not, inspect the Nixpkgs recipe with
+   `nix eval` / `meta.position` for a wrapper source (`unwrapped`,
+   `unresholved`, `originalSrc`, `paths`, or sibling attributes such as
+   `*-unwrapped`, `-full`, `-with-plugins`). For a genuinely source-less
+   recipe (FHS/binary wrapper, Ruby `bundlerApp`, source only inside
+   `runScript`), write a compact manual package using the real upstream
+   URL/hash or write a `needs-human` outcome naming the missing source. Never
+   invent a URL or hash, and never install host packages to satisfy the build.
 2. If the failure is systemic (mirror URLs, recursive source hashes, multiple
    outputs, missing build system, importer heuristic), fix it in the main SODS
    repository (`src/sods/importers/nix.py`, `imports/nix/eval-package.nix`,

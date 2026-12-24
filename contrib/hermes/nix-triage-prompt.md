@@ -48,6 +48,15 @@ Rules:
    the importer will not expand that graph: do not raise the limit as a
    workaround. Either build a compact manual package from the root
    source/release or write a `needs-human` outcome naming the graph size.
+8. If the queued error is `missing source metadata`, first check whether the
+   importer retry now converts it. If not, inspect the Nixpkgs recipe with
+   `nix eval` / `meta.position` and look for a wrapper source:
+   `unwrapped`, `unresholved`, `originalSrc`, `paths`, or sibling attributes
+   (`*-unwrapped`, `-full`, `-with-plugins`). For a genuinely source-less
+   recipe (FHS/binary wrapper, Ruby `bundlerApp`, source only inside
+   `runScript`), write a compact manual package using the real upstream
+   URL/hash, or write a `needs-human` outcome naming the missing source. Never
+   invent a URL or hash and never install host packages to satisfy the build.
 
 Useful commands:
 - Write the attr to `/tmp/triage-targets.txt` and re-run conversion:
