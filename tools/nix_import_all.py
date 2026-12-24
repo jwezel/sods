@@ -17,6 +17,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
   sys.path.insert(0, str(TOOLS_DIR))
 
+import nix_blacklist  # noqa: E402
 import nix_import  # noqa: E402
 
 from sods.core.errors import SodsError
@@ -43,6 +44,7 @@ CODE_PATHS = (
   'src/sods',
   'tools',
   'imports/nix/eval-package.nix',
+  'imports/nix/blacklist.json',
   'imports/nix/nixpkgs.rev',
   'pyproject.toml',
 )
@@ -303,6 +305,13 @@ def _done_attrs(repo_root: Path, revision: str) -> set[str]:
         and isinstance(entry.get('attr'), str)
       ):
         done.add(entry['attr'])
+  try:
+    blacklisted = nix_blacklist.load_blacklisted(repo_root)
+  except ValueError:
+    blacklisted = {}
+  for attr, entry in blacklisted.items():
+    if isinstance(entry, dict) and entry.get('nixpkgs_rev') == revision:
+      done.add(attr)
   return done
 
 
@@ -333,6 +342,8 @@ def run_all(
   if max_batches < 0:
     raise ValueError('max_batches must not be negative')
   output_root = output_repo if output_repo is not None else repo_root
+  filters = nix_blacklist.load_filters(repo_root)
+  nix_blacklist.prune_queue(output_root, filters)
   pending = pending_attrs(output_root, attrs, revision)
   print(
     f'nix-import-all: {len(attrs)} candidates, {len(pending)} pending',
@@ -374,17 +385,25 @@ def run_all(
       nix_bin=nix_bin,
     )
     imported = sum(1 for result in results if result.imported)
-    queued = len(results) - imported
+    blacklisted = sum(1 for result in results if result.blacklisted)
+    queued = len(results) - imported - blacklisted
     batches += 1
+    batch_summary = f'{imported} imported, {queued} queued'
+    if blacklisted:
+      batch_summary += f', {blacklisted} blacklisted'
     print(
-      f'nix-import-all: batch {batches}: {imported} imported, '
-      f'{queued} queued ({len(pending)} remaining)',
+      f'nix-import-all: batch {batches}: {batch_summary} '
+      f'({len(pending)} remaining)',
       file=out,
     )
     if publisher is not None:
-      publisher.publish(
-        f'nix-import: batch {batches} ({imported} imported, {queued} queued)'
-      )
+      message = f'nix-import: batch {batches} ({imported} imported, {queued} queued)'
+      if blacklisted:
+        message = (
+          f'nix-import: batch {batches} '
+          f'({imported} imported, {queued} queued, {blacklisted} blacklisted)'
+        )
+      publisher.publish(message)
       current = publisher.revision()
       if current is not None:
         baseline = current

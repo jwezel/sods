@@ -15,6 +15,12 @@ TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
   sys.path.insert(0, str(TOOLS_DIR))
 
+from nix_blacklist import (
+  load_filters,
+  match_filter,
+  prune_queue,
+  record_blacklisted,
+)  # noqa: E402
 from nix_registry import render_registry as _render_registry  # noqa: E402
 
 from sods.core.errors import SodsError
@@ -76,10 +82,11 @@ class ImportResult:
   module: str | None = None
   queue_file: Path | None = None
   error: str | None = None
+  blacklisted: bool = False
 
   @property
   def imported(self) -> bool:
-    return self.error is None
+    return self.error is None and not self.blacklisted
 
 
 def _slug(text: str) -> str:
@@ -528,6 +535,8 @@ def run_import(
   nix_bin: str = 'nix',
 ) -> list[ImportResult]:
   output_root = output_repo if output_repo is not None else repo_root
+  filters = load_filters(repo_root)
+  prune_queue(output_root, filters)
   manifest_path = _manifest_path(output_root)
   manifest = _load_manifest(manifest_path)
   queued_identities = _load_queued_identities(output_root, revision)
@@ -538,6 +547,21 @@ def run_import(
       metadata = _load_metadata(
         attr, revision, repo_root, metadata_dir, nix_bin=nix_bin
       )
+      matched_filter = (
+        match_filter(
+          filters,
+          {'attr': attr, 'nixpkgs_rev': revision, 'metadata': metadata},
+        )
+        if filters
+        else None
+      )
+      if matched_filter is not None:
+        queue_file = _queue_path(output_root, attr)
+        if queue_file.is_file():
+          queue_file.unlink()
+        record_blacklisted(output_root, attr, revision, matched_filter)
+        results.append(ImportResult(attr=attr, blacklisted=True))
+        continue
       alias_attr = metadata.get('aliasOf')
       if isinstance(alias_attr, str) and alias_attr and alias_attr != attr:
         existing_name = next(
@@ -769,8 +793,12 @@ def main(argv: list[str] | None = None) -> int:
   )
   imported = 0
   queued = 0
+  blacklisted = 0
   for result in results:
-    if result.imported:
+    if result.blacklisted:
+      blacklisted += 1
+      print(f'blacklisted {result.attr}')
+    elif result.imported:
       imported += 1
       print(
         f'imported {result.attr} -> ' f'src/sods_packages/imported/{result.module}.py'
@@ -784,7 +812,10 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError:
           pass
       print(f'queued {result.attr} -> {queue_display}: {result.error}')
-  print(f'summary: {imported} imported, {queued} queued')
+  summary = f'summary: {imported} imported, {queued} queued'
+  if blacklisted:
+    summary += f', {blacklisted} blacklisted'
+  print(summary)
   return 0
 
 

@@ -103,6 +103,110 @@ def test_pending_attrs_skips_imported_and_current_revision_queue_entries(
   ) == ['old', 'corrupt', 'new']
 
 
+def test_pending_attrs_skips_blacklisted_current_revision(tmp_path: Path) -> None:
+  tool = _load_tool()
+  repo = tmp_path / 'repo'
+  imports = repo / 'imports' / 'nix'
+  imports.mkdir(parents=True)
+  (imports / 'blacklisted.json').write_text(
+    json.dumps(
+      {
+        'darwin': {
+          'attr': 'darwin',
+          'nixpkgs_rev': REV,
+          'filter': {'metadata.platforms': 'aarch64-darwin'},
+        },
+        'old-darwin': {
+          'attr': 'old-darwin',
+          'nixpkgs_rev': OLD_REV,
+          'filter': {'metadata.platforms': 'aarch64-darwin'},
+        },
+      }
+    ),
+    encoding='utf-8',
+  )
+  assert tool.pending_attrs(  # type: ignore[attr-defined]
+    repo, ['darwin', 'old-darwin', 'new'], REV
+  ) == ['old-darwin', 'new']
+
+
+def test_run_all_prunes_blacklisted_queue_entries(tmp_path: Path) -> None:
+  tool = _load_tool()
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  blacklist = repo / 'imports' / 'nix' / 'blacklist.json'
+  blacklist.parent.mkdir(parents=True)
+  blacklist.write_text(
+    json.dumps({'filters': [{'metadata.platforms': 'aarch64-darwin'}]}),
+    encoding='utf-8',
+  )
+  queue = repo / 'imports' / 'queue' / 'nix'
+  queue.mkdir(parents=True)
+  stale = queue / 'aerospace.json'
+  stale.write_text(
+    json.dumps(
+      {
+        'attr': 'aerospace',
+        'nixpkgs_rev': REV,
+        'status': 'unsupported-platform',
+        'error': 'aerospace: not available on host',
+        'metadata': {'platforms': ['aarch64-darwin']},
+      }
+    ),
+    encoding='utf-8',
+  )
+  metadata = _metadata_dir(tmp_path, {'demo': _payload('demo')})
+  output = io.StringIO()
+  assert (
+    tool.run_all(  # type: ignore[attr-defined]
+      repo,
+      REV,
+      ['demo'],
+      batch_size=1,
+      metadata_dir=metadata,
+      out=output,
+    )
+    == 0
+  )
+  assert not stale.exists()
+  assert (repo / 'imports/nix/blacklisted.json').is_file()
+  assert (repo / 'src/sods_packages/imported/nix_demo.py').is_file()
+
+
+def test_run_all_counts_blacklisted_packages(tmp_path: Path) -> None:
+  tool = _load_tool()
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  blacklist = repo / 'imports' / 'nix' / 'blacklist.json'
+  blacklist.parent.mkdir(parents=True)
+  blacklist.write_text(
+    json.dumps({'filters': [{'metadata.platforms': 'aarch64-darwin'}]}),
+    encoding='utf-8',
+  )
+  darwin = _payload('darwin')
+  darwin['platforms'] = ['aarch64-darwin']
+  metadata = _metadata_dir(tmp_path, {'darwin': darwin})
+  output = io.StringIO()
+  assert (
+    tool.run_all(  # type: ignore[attr-defined]
+      repo,
+      REV,
+      ['darwin'],
+      batch_size=1,
+      metadata_dir=metadata,
+      out=output,
+    )
+    == 0
+  )
+  text = output.getvalue()
+  assert (
+    'nix-import-all: batch 1: 0 imported, 0 queued, 1 blacklisted (0 remaining)' in text
+  )
+  assert not (repo / 'src/sods_packages/imported/nix_darwin.py').exists()
+  assert not (repo / 'imports/queue/nix/darwin.json').exists()
+  assert (repo / 'imports/nix/blacklisted.json').is_file()
+
+
 def test_run_all_processes_batches_and_resumes(tmp_path: Path) -> None:
   tool = _load_tool()
   repo = tmp_path / 'repo'
@@ -414,7 +518,18 @@ def test_git_publisher_detects_importer_code_changes(tmp_path: Path) -> None:
   (repo / 'src/sods/core.py').write_text('VALUE = 2\n', encoding='utf-8')
   subprocess.run(['git', '-C', str(repo), 'add', '-A'], check=True)
   subprocess.run(['git', '-C', str(repo), 'commit', '-m', 'conversion fix'], check=True)
-  assert publisher.code_changed(generated, publisher.revision()) is True
+  conversion = publisher.revision()
+  assert isinstance(conversion, str)
+  assert publisher.code_changed(generated, conversion) is True
+  (repo / 'imports/nix/blacklist.json').write_text(
+    json.dumps({'filters': [{'metadata.platforms': 'aarch64-darwin'}]}),
+    encoding='utf-8',
+  )
+  subprocess.run(['git', '-C', str(repo), 'add', '-A'], check=True)
+  subprocess.run(
+    ['git', '-C', str(repo), 'commit', '-m', 'blacklist update'], check=True
+  )
+  assert publisher.code_changed(conversion, publisher.revision()) is True
 
 
 def _publisher_repo(tmp_path: Path) -> tuple[Path, Path, ModuleType]:

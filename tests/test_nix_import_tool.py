@@ -258,6 +258,89 @@ def test_evaluation_failure_is_queued(
   assert queue['metadata'] is None
 
 
+def test_blacklisted_package_is_not_imported_and_removed_from_queue(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  blacklist = repo / 'imports/nix/blacklist.json'
+  blacklist.parent.mkdir(parents=True)
+  blacklist.write_text(
+    json.dumps({'filters': [{'metadata.platforms': 'aarch64-darwin'}]}),
+    encoding='utf-8',
+  )
+  darwin = _payload('darwin')
+  darwin['availableOnHost'] = False
+  darwin['platforms'] = ['aarch64-darwin']
+  queue_dir = repo / 'imports/queue/nix'
+  queue_dir.mkdir(parents=True)
+  (queue_dir / 'darwin.json').write_text(
+    json.dumps(
+      {
+        'attr': 'darwin',
+        'nixpkgs_rev': REV,
+        'status': 'unsupported-platform',
+        'error': 'darwin: not available on host',
+        'metadata': darwin,
+      }
+    ),
+    encoding='utf-8',
+  )
+  tool, targets, metadata = _setup(tmp_path, ['darwin'], {'darwin': darwin})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert 'blacklisted darwin' in output
+  assert 'summary: 0 imported, 0 queued, 1 blacklisted' in output
+  assert not (repo / 'src/sods_packages/imported/nix_darwin.py').exists()
+  assert not (queue_dir / 'darwin.json').exists()
+  blacklisted = json.loads(
+    (repo / 'imports/nix/blacklisted.json').read_text(encoding='utf-8')
+  )
+  assert blacklisted == {
+    'darwin': {
+      'attr': 'darwin',
+      'filter': {'metadata.platforms': 'aarch64-darwin'},
+      'nixpkgs_rev': REV,
+    }
+  }
+
+
+def test_blacklist_prunes_matching_queue_entries_for_untargeted_attrs(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  blacklist = repo / 'imports/nix/blacklist.json'
+  blacklist.parent.mkdir(parents=True)
+  blacklist.write_text(
+    json.dumps({'filters': [{'metadata.platforms': 'aarch64-darwin'}]}),
+    encoding='utf-8',
+  )
+  queue_dir = repo / 'imports/queue/nix'
+  queue_dir.mkdir(parents=True)
+  stale = queue_dir / 'stale.json'
+  stale.write_text(
+    json.dumps(
+      {
+        'attr': 'stale',
+        'nixpkgs_rev': REV,
+        'status': 'needs-triage',
+        'error': 'stale: unsupported build system',
+        'metadata': {'platforms': ['aarch64-darwin']},
+      }
+    ),
+    encoding='utf-8',
+  )
+  tool, targets, metadata = _setup(tmp_path, ['demo'], {'demo': _payload()})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  assert not stale.exists()
+  assert 'imported demo' in capsys.readouterr().out
+  blacklisted = json.loads(
+    (repo / 'imports/nix/blacklisted.json').read_text(encoding='utf-8')
+  )
+  assert set(blacklisted) == {'stale'}
+
+
 def test_unavailable_platform_package_is_queued_outside_triage(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
