@@ -9,12 +9,25 @@ require finding a valid base32 hash of a store path the producer never used.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
+from sods.core.base32 import ALPHABET
 from sods.core.storepath import StorePath
 
 HASH_PART_LENGTH = 32
+
+# A candidate hash part can only occur inside a run of base32 characters.  Use
+# a regular expression to find those runs at C speed instead of testing every
+# byte offset in Python, which is far too slow for multi-gigabyte outputs.
+_HASH_PART_RUN = re.compile(
+  b'['
+  + re.escape(ALPHABET.encode('ascii'))
+  + b']{'
+  + str(HASH_PART_LENGTH).encode('ascii')
+  + b',}'
+)
 
 
 def scan_references(
@@ -35,10 +48,12 @@ def scan_references(
     return frozenset()
   found: set[StorePath] = set()
   for blob in _scannable_blobs(Path(root)):
-    for offset in range(max(0, len(blob) - HASH_PART_LENGTH + 1)):
-      match = by_hash_part.get(blob[offset : offset + HASH_PART_LENGTH])
-      if match is not None:
-        found.add(match)
+    for run in _HASH_PART_RUN.finditer(blob):
+      text = run.group(0)
+      for offset in range(len(text) - HASH_PART_LENGTH + 1):
+        match = by_hash_part.get(text[offset : offset + HASH_PART_LENGTH])
+        if match is not None:
+          found.add(match)
   return frozenset(found)
 
 
