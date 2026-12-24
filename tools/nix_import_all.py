@@ -305,6 +305,15 @@ def _done_attrs(repo_root: Path, revision: str) -> set[str]:
         and isinstance(entry.get('attr'), str)
       ):
         done.add(entry['attr'])
+        # A Nixpkgs alias and its canonical attribute slug to the same queue
+        # file, so the importer overwrites that one entry with either name
+        # depending on which candidate ran last.  Mark the canonical name done
+        # too, otherwise the worker re-evaluates the other candidate on every
+        # batch and commits the entry flipping back and forth.
+        metadata = entry.get('metadata')
+        alias = metadata.get('aliasOf') if isinstance(metadata, dict) else None
+        if isinstance(alias, str) and alias:
+          done.add(alias)
   try:
     blacklisted = nix_blacklist.load_blacklisted(repo_root)
   except ValueError:

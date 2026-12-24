@@ -103,6 +103,33 @@ def test_pending_attrs_skips_imported_and_current_revision_queue_entries(
   ) == ['old', 'corrupt', 'new']
 
 
+def test_pending_attrs_skips_canonical_name_of_queued_alias(tmp_path: Path) -> None:
+  tool = _load_tool()
+  repo = tmp_path / 'repo'
+  imports = repo / 'imports' / 'nix'
+  queue = repo / 'imports' / 'queue' / 'nix'
+  imports.mkdir(parents=True)
+  queue.mkdir(parents=True)
+  (imports / 'imported.json').write_text('{}', encoding='utf-8')
+  (queue / 'citrix_workspace.json').write_text(
+    json.dumps(
+      {
+        'attr': 'citrix_workspace',
+        'nixpkgs_rev': REV,
+        'status': 'source-unavailable',
+        'error': 'citrix-workspace: source has no fetchable URL',
+        'metadata': {'attr': 'citrix-workspace', 'aliasOf': 'citrix-workspace'},
+      }
+    ),
+    encoding='utf-8',
+  )
+  # The alias and its canonical attribute share one queue file; neither may be
+  # pending or the worker re-evaluates one of them on every batch.
+  assert tool.pending_attrs(  # type: ignore[attr-defined]
+    repo, ['citrix-workspace', 'citrix_workspace', 'citrix'], REV
+  ) == ['citrix']
+
+
 def test_pending_attrs_skips_blacklisted_current_revision(tmp_path: Path) -> None:
   tool = _load_tool()
   repo = tmp_path / 'repo'
