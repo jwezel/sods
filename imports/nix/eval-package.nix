@@ -111,6 +111,9 @@ let
         (stripSuffix "-with-plugins" attr)
         (stripSuffix "-with-packages" attr)
         (stripSuffix "-full" attr)
+        (stripSuffix "-with-plugins" pname)
+        (stripSuffix "-with-packages" pname)
+        (stripSuffix "-full" pname)
         pname
         pnameBase
       ];
