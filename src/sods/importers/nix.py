@@ -639,7 +639,8 @@ def evaluate_nix_package(
     # Some unfree packages gate evaluation on their own license flag in
     # addition to allowUnfree; accept them so their metadata can be extracted.
     'android_sdk.accept_license = true; '
-    'nvidia.acceptLicense = true; }; }; '
+    'nvidia.acceptLicense = true; '
+    'dyalog.acceptLicense = true; }; }; '
     f'extract = import {json.dumps(str(expression_path))}; '
     f'attr = {json.dumps(attr)}; '
     f'attrPath = pkgs.lib.splitString "." {json.dumps(attr)}; '
