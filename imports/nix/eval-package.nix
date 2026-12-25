@@ -187,6 +187,16 @@ let
       || ((value.src.outputHash or "") != "")
     );
 
+  # ``wrapCC``/``wrapCCWith`` derivations (for example ``gccgo``,
+  # ``gfortran`` or ``clang``) are wrapper scripts around a compiler
+  # derivation carried in ``cc``.  The wrapper has no source of its own; the
+  # real compiler build lives in ``cc``.
+  isCompilerWrapper = value:
+    builtins.isAttrs value
+    && (value ? cc)
+    && (value ? targetPrefix)
+    && (value ? bintools);
+
   # Wrapper derivations (for example ``telegram-desktop.override``) carry the
   # metadata and outputs but leave ``src`` on their inner build.  Follow
   # wrapper and aggregated environment structures recursively, with a depth
@@ -194,6 +204,11 @@ let
   packageWithSourceDepth = depth: value:
     if depth <= 0 then value
     else if hasFetchableSource value then value
+    else if isCompilerWrapper value && builtins.isAttrs value.cc then
+      let
+        resolved = packageWithSourceDepth (depth - 1) value.cc;
+      in
+      if hasFetchableSource resolved then resolved else value
     else if value ? unwrapped then packageWithSourceDepth (depth - 1) value.unwrapped
     else if value ? unresholved then packageWithSourceDepth (depth - 1) value.unresholved
     else if value ? originalSrc then value // { src = value.originalSrc; }
@@ -286,6 +301,21 @@ let
     );
 
   metadataFor = attr: package:
+    let
+      compilerPackage =
+        if isCompilerWrapper package
+           && !(hasFetchableSource package)
+           && builtins.isAttrs package.cc
+        then
+          let
+            resolved = packageWithSourceDepth 3 package.cc;
+          in
+          if hasFetchableSource resolved then resolved else null
+        else null;
+    in
+    if compilerPackage != null
+    then metadataFor attr compilerPackage
+    else
     let
       direct = packageWithSource package;
       sibling = siblingPackage attr direct;

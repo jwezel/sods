@@ -35,6 +35,13 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
     'else if value ? unwrapped then packageWithSourceDepth (depth - 1) value.unwrapped'
     in (expression)
   )
+  assert 'isCompilerWrapper = value:' in expression
+  assert (
+    'else if isCompilerWrapper value && builtins.isAttrs value.cc then' in expression
+  )
+  assert 'if hasFetchableSource resolved then resolved else value' in expression
+  assert 'compilerPackage =' in expression
+  assert 'then metadataFor attr compilerPackage' in expression
   assert (
     'else if value ? unresholved then packageWithSourceDepth (depth - 1) value.unresholved'
     in (expression)
