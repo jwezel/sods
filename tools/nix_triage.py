@@ -32,8 +32,16 @@ HERMES_RETRY_DELAY_SECONDS = 15.0
 # collection root, so the directory only grows.  A full disk stops both the
 # importer worker and triage, so collect the cache when the filesystem runs
 # low.  Pruning on every session would discard the dependency reuse that keeps
-# later sessions inside the time budget, hence a free-space trigger.
+# later sessions inside the time budget, hence a free-space trigger.  The
+# rest of the disk can also hold free space permanently below the threshold
+# (other workloads grow), in which case every session would collect a store
+# that has barely regrown, wiping the dependency cache each time.  The last
+# collection's free-space baseline therefore gates the next one: collect
+# again only once that much space has been consumed since, so collections
+# stay bounded while consuming the disk in steps.
 STORE_MIN_FREE_BYTES = 20 * 1024**3
+STORE_GC_RETRIGGER_BYTES = 2 * 1024**3
+STORE_GC_STATE_FILENAME = 'store-gc.json'
 # The build engine removes its ``sods-build-*`` workspace in a ``finally``
 # block, so a build killed mid-flight (session timeout, agent cancel, unit
 # stop) leaves the unpacked sources and temp files behind.  These abandoned
@@ -184,6 +192,10 @@ class TriagePaths:
   @property
   def preserved_dir(self) -> Path:
     return self.root / 'preserved'
+
+  @property
+  def store_gc_state_file(self) -> Path:
+    return self.root / 'state' / STORE_GC_STATE_FILENAME
 
 
 def _split_patch_sections(patch_text: str) -> list[str]:
@@ -809,13 +821,45 @@ def _free_bytes(path: Path) -> int:
     return 0
 
 
+def _store_gc_baseline(paths: TriagePaths) -> int | None:
+  '''Return the free-space level reached by the last successful collection.'''
+  try:
+    data = json.loads(paths.store_gc_state_file.read_text(encoding='utf-8'))
+  except (OSError, ValueError):
+    return None
+  if not isinstance(data, dict):
+    return None
+  free = data.get('free_after')
+  return free if isinstance(free, int) and free > 0 else None
+
+
+def _record_store_gc_baseline(paths: TriagePaths) -> None:
+  '''Persist the free-space level of a collection for the retrigger gate.'''
+  state = {'free_after': _free_bytes(paths.store)}
+  try:
+    paths.store_gc_state_file.parent.mkdir(parents=True, exist_ok=True)
+    paths.store_gc_state_file.write_text(
+      json.dumps(state, indent=2, sort_keys=True) + '\n', encoding='utf-8'
+    )
+  except OSError:
+    return
+
+
 def _default_store_pruner(paths: TriagePaths) -> bool:
   '''Garbage-collect the triage build store when free space runs low.
 
   Returns True only when a collection was run and succeeded; a full store is
-  pure cache, so every valid path may be dropped.
+  pure cache, so every valid path may be dropped.  A collection that leaves
+  free space below the threshold again must not collect on every following
+  session: until another ``STORE_GC_RETRIGGER_BYTES`` has been consumed, the
+  store has barely regrown and collecting it only discards the dependency
+  cache the next session builds from.
   '''
-  if _free_bytes(paths.store) >= STORE_MIN_FREE_BYTES:
+  free = _free_bytes(paths.store)
+  if free >= STORE_MIN_FREE_BYTES:
+    return False
+  baseline = _store_gc_baseline(paths)
+  if baseline is not None and free > baseline - STORE_GC_RETRIGGER_BYTES:
     return False
   sods = paths.venv / 'bin' / 'sods'
   if not sods.is_file() or not paths.store.is_dir():
@@ -840,7 +884,10 @@ def _default_store_pruner(paths: TriagePaths) -> bool:
     )
   except (OSError, subprocess.TimeoutExpired):
     return False
-  return completed.returncode == 0
+  if completed.returncode != 0:
+    return False
+  _record_store_gc_baseline(paths)
+  return True
 
 
 def _workspace_newest_mtime(path: Path) -> float:

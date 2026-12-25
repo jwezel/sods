@@ -1015,6 +1015,71 @@ def test_default_store_pruner_reports_failed_collection(
   assert tool._default_store_pruner(paths) is False  # type: ignore[attr-defined]
 
 
+def _store_pruner_fixture(tmp_path: Path) -> Any:
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  sods = paths.venv / 'bin' / 'sods'
+  sods.parent.mkdir(parents=True)
+  sods.write_text('', encoding='utf-8')
+  paths.store.mkdir(parents=True)
+  return tool, paths
+
+
+def test_default_store_pruner_skips_until_store_has_regrown(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  tool, paths = _store_pruner_fixture(tmp_path)
+  free = 18 * 1024**3
+  calls: list[list[str]] = []
+
+  def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    calls.append(list(command))
+    return subprocess.CompletedProcess(command, 0, '', '')
+
+  monkeypatch.setattr(tool, '_free_bytes', lambda path: free)  # type: ignore[attr-defined]
+  monkeypatch.setattr(tool.subprocess, 'run', fake_run)  # type: ignore[attr-defined]
+  assert tool._default_store_pruner(paths) is True  # type: ignore[attr-defined]
+  assert len(calls) == 1
+  state = json.loads(
+    paths.store_gc_state_file.read_text(encoding='utf-8')  # type: ignore[attr-defined]
+  )
+  assert state == {'free_after': free}
+  # A later session with the same free space must reuse the warm cache.
+  assert tool._default_store_pruner(paths) is False  # type: ignore[attr-defined]
+  assert len(calls) == 1
+  # Space consumed by other workloads within the step still skips.
+  free = 18 * 1024**3 - (tool.STORE_GC_RETRIGGER_BYTES - 1)  # type: ignore[attr-defined]
+  assert tool._default_store_pruner(paths) is False  # type: ignore[attr-defined]
+  assert len(calls) == 1
+  # Once another full step was consumed, collect again.
+  free = 18 * 1024**3 - tool.STORE_GC_RETRIGGER_BYTES  # type: ignore[attr-defined]
+  assert tool._default_store_pruner(paths) is True  # type: ignore[attr-defined]
+  assert len(calls) == 2
+
+
+def test_default_store_pruner_failed_collection_keeps_baseline(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  tool, paths = _store_pruner_fixture(tmp_path)
+  paths.store_gc_state_file.parent.mkdir(parents=True)  # type: ignore[attr-defined]
+  paths.store_gc_state_file.write_text(  # type: ignore[attr-defined]
+    json.dumps({'free_after': 18 * 1024**3}), encoding='utf-8'
+  )
+  monkeypatch.setattr(  # type: ignore[attr-defined]
+    tool, '_free_bytes', lambda path: 16 * 1024**3
+  )
+  monkeypatch.setattr(  # type: ignore[attr-defined]
+    tool.subprocess,
+    'run',
+    lambda command, **kwargs: subprocess.CompletedProcess(command, 1, '', 'denied'),
+  )
+  assert tool._default_store_pruner(paths) is False  # type: ignore[attr-defined]
+  state = json.loads(
+    paths.store_gc_state_file.read_text(encoding='utf-8')  # type: ignore[attr-defined]
+  )
+  assert state == {'free_after': 18 * 1024**3}
+
+
 def test_free_bytes_walks_up_to_existing_parent(tmp_path: Path) -> None:
   tool = _load_tool()
   assert tool._free_bytes(tmp_path / 'missing' / 'store') > 0  # type: ignore[attr-defined]
