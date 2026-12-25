@@ -134,15 +134,36 @@ def nix_module_name(name: str) -> str:
   return f'nix_{slug}'
 
 
+def _store_safe_name(value: str) -> str:
+  '''Return a store-path-safe package name derived from ``value``.'''
+  if valid_name(value):
+    return value
+  cleaned = re.sub(r'[^A-Za-z0-9+._?=-]+', '-', value).strip('-')
+  return cleaned if valid_name(cleaned) else ''
+
+
 def _package_name(payload: dict[str, Any], attr: str) -> str:
+  '''Return the package name from ``pname``, the derivation name, or the attr.'''
   pname = _text(payload.get('pname'))
-  if pname:
-    return pname
   name = _text(payload.get('name'))
   version = _text(payload.get('version'))
+  if pname and valid_name(pname):
+    return pname
+  stripped = ''
   if name and version and name.endswith(f'-{version}'):
-    return name[: -len(version) - 1]
-  return name or attr.rsplit('.', 1)[-1]
+    stripped = name[: -len(version) - 1]
+  if stripped and valid_name(stripped):
+    return stripped
+  # Nixpkgs overlays occasionally expose a package whose ``pname`` carries
+  # characters a store path cannot hold (for example the flake attribute path
+  # ``nix-community/composer-local-repo-plugin``).  The derivation ``name`` is
+  # what Nix actually built, so its store-safe spelling wins; fall back to the
+  # sanitized attribute path only when no usable derivation name exists.
+  for candidate in (stripped, pname, name, attr.rsplit('.', 1)[-1]):
+    safe = _store_safe_name(candidate)
+    if safe:
+      return safe
+  return ''
 
 
 def _package_version(payload: dict[str, Any], name: str) -> str:

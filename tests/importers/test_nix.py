@@ -165,6 +165,21 @@ def test_package_from_nix_uses_derivation_name_for_store_unsafe_version() -> Non
   assert value.store_name == 'dediprog-sf100-linux-1.14.21-x'
 
 
+def test_package_from_nix_uses_derivation_name_for_store_unsafe_pname() -> None:
+  '''A flake-style ``pname`` with a slash falls back to the derivation name.'''
+  value = package_from_nix(
+    payload(
+      attr='nix-community/composer-local-repo-plugin',
+      name='nix-community-composer-local-repo-plugin-1.1.0',
+      pname='nix-community/composer-local-repo-plugin',
+      version='1.1.0',
+    )
+  )
+  assert value.name == 'nix-community-composer-local-repo-plugin'
+  assert value.version == '1.1.0'
+  assert value.store_name == 'nix-community-composer-local-repo-plugin-1.1.0'
+
+
 def test_package_from_nix_builds_a_url_fetch_package() -> None:
   value = package_from_nix(payload())
   assert value.name == 'hello'
