@@ -58,6 +58,8 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'if hasInput "cmake" then "cmake"' in expression
   assert 'else if (effective ? cargoDeps) then "cargo"' in expression
   assert 'else if hasInput "meson" || hasInput "ninja" then "meson"' in expression
+  assert 'hasInput "installFonts"' in expression
+  assert 'hasInput "install-fonts-hook" then "fonts"' in expression
   assert 'hasInput "python3"' in expression
   assert 'hasInput "setuptools"' in expression
   assert 'buildSystemInputs =' in expression
@@ -666,6 +668,7 @@ def test_package_from_nix_uses_nix_resolved_mirror_urls() -> None:
   [
     ('gnu', 'gnu_build_system'),
     ('cmake', 'cmake_build_system'),
+    ('fonts', 'font_build_system'),
     ('cargo', 'cargo_build_system'),
     ('meson', 'meson_build_system'),
     ('pyproject', 'pyproject_build_system'),

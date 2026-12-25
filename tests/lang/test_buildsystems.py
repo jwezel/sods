@@ -7,12 +7,14 @@ from sods.pkgs.buildsystems import (
   CMAKE_CONFIGURE_SCRIPT,
   CMAKE_ENVIRONMENT_SCRIPT,
   COMPRESS_DOCUMENTATION_SCRIPT,
+  FONT_INSTALL_SCRIPT,
   GNU_ENVIRONMENT_SCRIPT,
   MESON_CONFIGURE_SCRIPT,
   MESON_ENVIRONMENT_SCRIPT,
   PYTHON_BUILD_SCRIPT,
   UNPACK_SCRIPT,
   cmake_build_system,
+  font_build_system,
   gnu_build_system,
   meson_build_system,
   setuptools_build_system,
@@ -126,3 +128,15 @@ def test_zlib_and_sqlite_split_their_static_libraries() -> None:
     assert isinstance(steps[0], Shell)
     assert library in steps[0].script.value
     assert '$static' in steps[0].script.value
+
+
+def test_font_build_system_installs_fonts_and_webfonts() -> None:
+  assert font_build_system.phases.names() == ('unpack', 'install')
+  script = FONT_INSTALL_SCRIPT.value
+  assert 'share/fonts/truetype' in script
+  assert 'share/fonts/opentype' in script
+  assert '$webfont/share/fonts/woff' in script
+  assert 'rm -rf __MACOSX' in script
+  steps = font_build_system.phases.get('install').steps
+  assert isinstance(steps[0], Shell)
+  assert steps[0].script is FONT_INSTALL_SCRIPT

@@ -381,6 +381,7 @@ let
         else if hasInput "cmake" then "cmake"
         else if (effective ? cargoDeps) then "cargo"
         else if hasInput "meson" || hasInput "ninja" then "meson"
+        else if hasInput "installFonts" || hasInput "install-fonts-hook" then "fonts"
         else if hasInput "python3" && (
           hasInput "setuptools"
           || hasInput "flit-core"

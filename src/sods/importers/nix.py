@@ -18,6 +18,7 @@ from sods.pkgs.buildsystems import (
   BuildSystem,
   cargo_build_system,
   cmake_build_system,
+  font_build_system,
   gnu_build_system,
   meson_build_system,
   pyproject_build_system,
@@ -51,6 +52,7 @@ class NixSourceUnavailableError(NixConversionError):
 _BUILD_SYSTEMS: dict[str, tuple[str, BuildSystem]] = {
   'gnu': ('gnu_build_system', gnu_build_system),
   'cmake': ('cmake_build_system', cmake_build_system),
+  'fonts': ('font_build_system', font_build_system),
   'cargo': ('cargo_build_system', cargo_build_system),
   'meson': ('meson_build_system', meson_build_system),
   'pyproject': ('pyproject_build_system', pyproject_build_system),

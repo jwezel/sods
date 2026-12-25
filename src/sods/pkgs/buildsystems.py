@@ -197,6 +197,38 @@ for directory in ${SODS_OUTPUTS:-}; do
 done''')
 
 
+# Copy font files from the unpacked source into the same share/fonts layout as
+# Nixpkgs' ``installFonts`` setup hook.  Font recipes carry no build system;
+# their ``preInstall`` hook is the whole installation step.
+FONT_INSTALL_SCRIPT = Text('''rm -rf __MACOSX
+install_font() {
+  extension=$1
+  destination=$2
+  find . -iname "*.$extension" -print0 | xargs -0 -r install -m644 -D -t "$destination"
+}
+install_font ttf "$out/share/fonts/truetype"
+install_font ttc "$out/share/fonts/truetype"
+install_font otf "$out/share/fonts/opentype"
+install_font otc "$out/share/fonts/opentype"
+install_font pfa "$out/share/fonts/type1"
+install_font pfb "$out/share/fonts/type1"
+install_font pfm "$out/share/fonts/type1"
+install_font afm "$out/share/fonts/type1"
+install_font bdf "$out/share/fonts/misc"
+install_font pcf "$out/share/fonts/misc"
+install_font otb "$out/share/fonts/misc"
+install_font pcf.gz "$out/share/fonts/misc"
+install_font psf "$out/share/consolefonts"
+install_font psfu "$out/share/consolefonts"
+if [ -n "${webfont:-}" ]; then
+  install_font woff "$webfont/share/fonts/woff"
+  install_font woff2 "$webfont/share/fonts/woff2"
+elif find . \\( -iname "*.woff" -o -iname "*.woff2" \\) -print | grep -q .; then
+  echo "font-build-system: webfont output missing for web fonts" >&2
+  exit 1
+fi''')
+
+
 @record
 class BuildSystem:
   '''A named phase list plus default configure/make flags.'''
@@ -264,6 +296,14 @@ copy_build_system = BuildSystem(
       'install',
       (Shell(Text('mkdir -p "$out"\n' 'cp -a . "$out/"\n' 'chmod -R u+w "$out"')),),
     ),
+  ),
+)
+
+font_build_system = BuildSystem(
+  'font-build-system',
+  Phases.of(
+    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+    Phase('install', (Shell(FONT_INSTALL_SCRIPT),)),
   ),
 )
 
@@ -542,9 +582,11 @@ haskell_build_system = BuildSystem(
 
 __all__ = [
   'BuildSystem',
+  'FONT_INSTALL_SCRIPT',
   'cargo_build_system',
   'cmake_build_system',
   'copy_build_system',
+  'font_build_system',
   'gnu_build_system',
   'haskell_build_system',
   'meson_build_system',
