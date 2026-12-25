@@ -101,6 +101,38 @@ def _render_registry(manifest: dict[str, Any]) -> str:
   return nix_registry.render_registry(manifest)
 
 
+def _record_target_alias(packages_repo: Path, attr: str, package: str) -> bool:
+  '''Record a triaged attr as an alias of the package that provides it.
+
+  A triage session can resolve a queued attr to a package that is already in
+  the manifest under another attribute (for example ``electron`` building the
+  already-imported ``electron-bin`` package).  The importer marks an attr as
+  done only when it is a manifest attribute or alias, so without this alias
+  the worker queues the attr again after every successful session and triage
+  resolves it forever.
+  '''
+  manifest_path = packages_repo / GENERATED_MANIFEST
+  try:
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  except (OSError, ValueError):
+    return False
+  if not isinstance(manifest, dict):
+    return False
+  entry = manifest.get(package)
+  if not isinstance(entry, dict) or entry.get('attr') == attr:
+    return False
+  aliases = entry.get('aliases')
+  if not isinstance(aliases, list):
+    aliases = []
+  if attr in aliases:
+    return False
+  entry['aliases'] = sorted([*aliases, attr])
+  manifest_path.write_text(
+    json.dumps(manifest, indent=2, sort_keys=True) + '\n', encoding='utf-8'
+  )
+  return True
+
+
 @dataclass
 class QueueEntry:
   path: Path
@@ -1076,6 +1108,8 @@ def run_one(
   )
   if build_ok:
     assert package is not None
+    if _record_target_alias(paths.packages_repo, entry.attr, package):
+      print(f'triage: recorded {entry.attr} as an alias of {package}')
     if entry.path.is_file():
       entry.path.unlink()
     _clear_preserved_changes(paths, entry.attr)

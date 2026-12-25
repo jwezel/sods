@@ -367,6 +367,71 @@ def test_import_retry_success_skips_hermes_session(tmp_path: Path) -> None:
   assert ('packages', 'nix-triage: buildable stale (stale)') in pushed
 
 
+def test_buildable_package_records_target_attr_as_manifest_alias(
+  tmp_path: Path,
+) -> None:
+  '''A triaged attr resolved to an already-imported package must be aliased.
+
+  The importer marks an attr as done only when it is a manifest attribute or
+  alias.  A session that builds the existing package under a different
+  attribute (for example ``electron`` via the imported ``electron-bin``)
+  otherwise leaves the attr pending and the worker re-queues it after every
+  success.
+  '''
+  tool = _load_tool()  # type: ignore[attr-defined]
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  manifest_path = paths.packages_repo / 'imports' / 'nix' / 'imported.json'
+  manifest_path.parent.mkdir(parents=True)
+  manifest_path.write_text(
+    json.dumps(
+      {
+        'electron': {
+          'aliases': ['electron_41-bin'],
+          'attr': 'electron-bin',
+          'module': 'nix_electron',
+          'nixpkgs_rev': 'a' * 40,
+          'variable': 'nix_electron',
+        }
+      },
+      indent=2,
+      sort_keys=True,
+    )
+    + '\n',
+    encoding='utf-8',
+  )
+  path = _entry(queue_dir / 'electron.json', 'electron')
+  pushed: list[tuple[str, str]] = []
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    paths.outcome_file.write_text(
+      json.dumps({'status': 'built', 'package': 'electron', 'summary': 'ok'}),
+      encoding='utf-8',
+    )
+    return 0
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      hermes_bin='hermes',
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_FakePublisher('packages', pushed),
+    )
+    == 0
+  )
+  assert not path.exists()
+  manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  assert manifest['electron']['attr'] == 'electron-bin'
+  assert manifest['electron']['aliases'] == ['electron', 'electron_41-bin']
+  assert ('packages', 'nix-triage: buildable electron (electron)') in pushed
+
+
 def test_import_retry_build_failure_restores_queue_entry(tmp_path: Path) -> None:
   tool = _load_tool()
   paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
