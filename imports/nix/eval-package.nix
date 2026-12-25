@@ -484,13 +484,30 @@ let
         (effective.nativeBuildInputs or [ ])
         ++ (effective.buildInputs or [ ])
         ++ (effective.propagatedBuildInputs or [ ]);
+      # A dependency's source is fetchable when it names a URL and a hash, or
+      # when it is a runCommand wrapper around a fixed-output fetch (LLVM's
+      # ``clang-src``/``llvm-src``, which copy the upstream tarball).  Resolve
+      # wrapped sources exactly like ``metadataFor`` does for the root so those
+      # derivations stay in the graph instead of being dropped silently.
       fetchable = value:
         let
           rawSrc = value.src or null;
           src = if builtins.isList rawSrc then selectFetchableSource rawSrc else rawSrc;
-        in src != null
-        && ((src ? url) || (src.urls or [ ]) != [ ])
-        && ((src.outputHash or "") != "");
+          directed =
+            src != null
+            && ((src ? url) || (src.urls or [ ]) != [ ])
+            && ((src.outputHash or "") != "");
+          wrapped = if src == null then null else sourceLeaf src 4;
+          wrappedHash =
+            if wrapped == null then null
+            else if (wrapped.outputHash or "") != "" then wrapped.outputHash
+            else wrapperSourceHash wrapped;
+        in directed
+        || (
+          wrapped != null
+          && wrappedHash != null
+          && ((wrapped ? url && wrapped.url != null) || (wrapped.urls or [ ]) != [ ])
+        );
       usable = value:
         builtins.isAttrs value
         && (value.type or "") == "derivation"

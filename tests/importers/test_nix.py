@@ -84,6 +84,9 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'fetchable = value:' in expression
   assert '((src ? url) || (src.urls or [ ]) != [ ])' in expression
   assert '((src.outputHash or "") != "")' in expression
+  assert 'wrapped = if src == null then null else sourceLeaf src 4;' in expression
+  assert 'else wrapperSourceHash wrapped;' in expression
+  assert 'wrappedHash != null' in expression
   assert 'platforms = builtins.filter builtins.isString (meta.platforms or [ ]);' in (
     expression
   )
