@@ -37,13 +37,17 @@ BOOTSTRAP_SCRIPT = Text('''if [ ! -x ./configure ] && [ -f configure.ac ]; then
   autoreconf -vif
 fi''')
 
-CONFIGURE_SCRIPT = Text('''set --
-while IFS= read -r flag; do
-  if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
-done <<EOF
+# Plain Makefile packages have no configure script; match Nixpkgs' configure
+# phase, which only runs configure when one exists.
+CONFIGURE_SCRIPT = Text('''if [ -x ./configure ]; then
+  set --
+  while IFS= read -r flag; do
+    if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+  done <<EOF
 $SODS_CONFIGURE_FLAGS
 EOF
-./configure --prefix="$out" "$@"''')
+  ./configure --prefix="$out" "$@"
+fi''')
 
 BUILD_SCRIPT = Text('''set --
 while IFS= read -r flag; do

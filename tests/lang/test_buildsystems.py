@@ -68,6 +68,15 @@ def test_gnu_phases_configure_with_input_paths() -> None:
   assert steps[0].script is GNU_ENVIRONMENT_SCRIPT
 
 
+def test_gnu_phases_configure_skips_missing_configure_script() -> None:
+  steps = gnu_build_system.phases.get('configure').steps
+  assert isinstance(steps[1], Shell)
+  script = steps[1].script.value
+  assert script.startswith('if [ -x ./configure ]; then\n')
+  assert script.endswith('\nfi')
+  assert './configure --prefix="$out"' in script
+
+
 def test_setuptools_phases_install_without_pip_and_build_dist() -> None:
   assert setuptools_build_system.phases.names() == ('unpack', 'build')
   assert 'import pip' in PYTHON_BUILD_SCRIPT.value
