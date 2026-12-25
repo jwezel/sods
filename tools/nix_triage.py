@@ -44,6 +44,15 @@ STORE_MIN_FREE_BYTES = 20 * 1024**3
 # session, so no running build is touched.
 STALE_BUILD_DIR_AGE_SECONDS = 2 * 3600
 BUILD_DIR_PREFIX = 'sods-build-'
+# A killed build also leaks the ``sods-origin-*`` temp tree of an unpacked
+# download origin, and a killed validation test run leaks the ``garbage-*``
+# bases pytest renames aside (it only deletes them when the run completes).
+# Neither tool ever collects those leftovers, so they grow by gigabytes per
+# day and starve the build store the same way abandoned workspaces do.  The
+# same age threshold protects any live run.
+ORIGIN_DIR_PREFIX = 'sods-origin-'
+PYTEST_TEMP_PREFIX = 'pytest-of-'
+PYTEST_GARBAGE_PREFIX = 'garbage-'
 # A failed triage session leaves its main-repo and package fixes uncommitted
 # in the working tree while the failure path resets both checkouts to upstream
 # main.  Preserving those changes as a patch lets the next attempt for the same
@@ -877,24 +886,42 @@ def _remove_tree(path: Path) -> bool:
   return not path.exists()
 
 
+def _stale_tree(path: Path, cutoff: float) -> bool:
+  '''Return True when ``path`` is a real directory untouched since ``cutoff``.'''
+  if path.is_symlink() or not path.is_dir():
+    return False
+  return _workspace_newest_mtime(path) < cutoff
+
+
 def _remove_stale_build_dirs(
   temp_root: Path,
   *,
   max_age_seconds: float = STALE_BUILD_DIR_AGE_SECONDS,
   now: float | None = None,
 ) -> list[str]:
-  '''Remove abandoned build workspaces from ``temp_root``; return their names.'''
+  '''Remove abandoned build workspaces and test temp trees; return their names.'''
   if not temp_root.is_dir():
     return []
   cutoff = (time.time() if now is None else now) - max_age_seconds
   removed: list[str] = []
-  for path in sorted(temp_root.glob(f'{BUILD_DIR_PREFIX}*')):
-    if path.is_symlink() or not path.is_dir():
-      continue
-    if _workspace_newest_mtime(path) >= cutoff:
+  candidates = sorted(temp_root.glob(f'{BUILD_DIR_PREFIX}*')) + sorted(
+    temp_root.glob(f'{ORIGIN_DIR_PREFIX}*')
+  )
+  for path in candidates:
+    if not _stale_tree(path, cutoff):
       continue
     if _remove_tree(path):
       removed.append(path.name)
+  for pytest_root in sorted(temp_root.glob(f'{PYTEST_TEMP_PREFIX}*')):
+    if pytest_root.is_symlink() or not pytest_root.is_dir():
+      continue
+    # The live ``pytest-N`` bases are pytest's own rotation; only the
+    # ``garbage-*`` bases abandoned by killed runs are collected here.
+    for garbage in sorted(pytest_root.glob(f'{PYTEST_GARBAGE_PREFIX}*')):
+      if not _stale_tree(garbage, cutoff):
+        continue
+      if _remove_tree(garbage):
+        removed.append(f'{pytest_root.name}/{garbage.name}')
   return removed
 
 

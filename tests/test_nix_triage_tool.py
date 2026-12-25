@@ -1115,6 +1115,35 @@ def test_remove_stale_build_dirs_ignores_other_entries(tmp_path: Path) -> None:
   assert link.is_symlink()
 
 
+def test_remove_stale_build_dirs_removes_stale_origin_trees(tmp_path: Path) -> None:
+  '''A killed build leaks the unpacked download origin next to its workspace.'''
+  tool = _load_tool()
+  stale = _workspace(tmp_path, 'sods-origin-stale', age_seconds=3 * 3600)
+  fresh = _workspace(tmp_path, 'sods-origin-fresh', age_seconds=60)
+  removed = tool._remove_stale_build_dirs(  # type: ignore[attr-defined]
+    tmp_path, now=1_000_000_000.0
+  )
+  assert removed == ['sods-origin-stale']
+  assert not stale.exists()
+  assert (fresh / 'source' / 'archive.tar.gz').is_file()
+
+
+def test_remove_stale_build_dirs_removes_stale_pytest_garbage(tmp_path: Path) -> None:
+  '''A killed pytest run leaves ``garbage-*`` bases it never collects.'''
+  tool = _load_tool()
+  pytest_root = tmp_path / 'pytest-of-j'
+  garbage = _workspace(pytest_root, 'garbage-old', age_seconds=3 * 3600)
+  fresh_garbage = _workspace(pytest_root, 'garbage-new', age_seconds=60)
+  live = _workspace(pytest_root, 'pytest-7', age_seconds=3 * 3600)
+  removed = tool._remove_stale_build_dirs(  # type: ignore[attr-defined]
+    tmp_path, now=1_000_000_000.0
+  )
+  assert removed == ['pytest-of-j/garbage-old']
+  assert not garbage.exists()
+  assert (fresh_garbage / 'source').is_dir()
+  assert (live / 'source' / 'archive.tar.gz').is_file()
+
+
 def test_remove_stale_build_dirs_removes_read_only_trees(tmp_path: Path) -> None:
   '''Unpacked dependency caches keep directories read-only.'''
   tool = _load_tool()
