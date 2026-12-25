@@ -420,6 +420,83 @@ def test_git_publisher_recovers_from_conflicted_pull(tmp_path: Path) -> None:
   assert head == upstream
 
 
+def _scripted_publisher(
+  tool: ModuleType, repo_root: Path, responses: list[tuple[str, str, int]]
+) -> tuple[Any, list[tuple[str, ...]], list[tuple[str, str, int]]]:
+  '''Publishers whose git calls return scripted (stdout, stderr, code) results.'''
+  calls: list[tuple[str, ...]] = []
+  scripted = list(responses)
+
+  class ScriptedPublisher(tool.GitPublisher):  # type: ignore[misc]
+    def _raw_git(self, *arguments: str) -> subprocess.CompletedProcess[str]:
+      calls.append(tuple(arguments))
+      stdout, stderr, code = scripted.pop(0)
+      return subprocess.CompletedProcess(['git', *arguments], code, stdout, stderr)
+
+  return ScriptedPublisher(repo_root), calls, scripted
+
+
+def test_git_publisher_retries_pull_after_stale_fetch_head(tmp_path: Path) -> None:
+  tool = _load_tool()
+  multiple = (
+    'From github.com:sods-packages\n'
+    ' * branch            main       -> FETCH_HEAD\n'
+    'fatal: Cannot rebase onto multiple branches.\n'
+  )
+  publisher, calls, scripted = _scripted_publisher(
+    tool,
+    tmp_path,
+    [('', multiple, 1), ('', '', 0), ('', '', 0), ('', '', 0)],
+  )
+  publisher.pull_rebase()
+  assert not scripted
+  assert [call[0] for call in calls] == ['pull', 'diff', 'fetch', 'pull']
+  assert calls[2] == ('fetch', 'origin', 'main')
+
+
+def test_git_publisher_reports_pull_failure_after_stale_fetch_head_retry(
+  tmp_path: Path,
+) -> None:
+  tool = _load_tool()
+  multiple = 'fatal: Cannot rebase onto multiple branches.\n'
+  publisher, calls, scripted = _scripted_publisher(
+    tool,
+    tmp_path,
+    [
+      ('', multiple, 1),
+      ('', '', 0),
+      ('', '', 0),
+      ('', multiple, 1),
+      ('', '', 0),
+      ('', '', 0),
+    ],
+  )
+  with pytest.raises(RuntimeError, match='git pull failed'):
+    publisher.pull_rebase()
+  assert not scripted
+  assert [call[0] for call in calls] == [
+    'pull',
+    'diff',
+    'fetch',
+    'pull',
+    'diff',
+    'diff',
+  ]
+
+
+def test_git_publisher_does_not_retry_other_pull_failures(tmp_path: Path) -> None:
+  tool = _load_tool()
+  publisher, calls, scripted = _scripted_publisher(
+    tool,
+    tmp_path,
+    [('', 'fatal: unable to access remote\n', 1), ('', '', 0), ('', '', 0)],
+  )
+  with pytest.raises(RuntimeError, match='git pull failed'):
+    publisher.pull_rebase()
+  assert not scripted
+  assert [call[0] for call in calls] == ['pull', 'diff', 'diff']
+
+
 def test_git_publisher_rebases_over_concurrent_triage_manifest_updates(
   tmp_path: Path,
 ) -> None:

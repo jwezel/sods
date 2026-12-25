@@ -73,6 +73,22 @@ def _is_lock_error(text: str) -> bool:
   return 'index.lock' in lowered or 'another git process seems to be running' in lowered
 
 
+# ``git pull --rebase`` refuses to start when .git/FETCH_HEAD holds more than
+# one merge candidate.  Fetch appends to that file, so a pull racing another
+# fetch in the same checkout (an operator command, a status refresh) can leave
+# a second entry behind and abort the whole worker.  A fresh fetch rewrites
+# FETCH_HEAD with a single entry, so the pull can simply be retried once.
+MULTIPLE_MERGE_HEAD_ERRORS = (
+  'Cannot rebase onto multiple branches.',
+  'Cannot merge multiple branches into empty head.',
+  'Cannot fast-forward to multiple branches.',
+)
+
+
+def _is_multiple_merge_head_error(text: str) -> bool:
+  return any(message in text for message in MULTIPLE_MERGE_HEAD_ERRORS)
+
+
 def _valid_manifest(manifest: object) -> bool:
   if not isinstance(manifest, dict):
     return False
@@ -150,10 +166,20 @@ class GitPublisher:
 
   def pull_rebase(self) -> None:
     completed = self._git('pull', '--rebase', '--autostash', self.remote, self.branch)
-    if completed.returncode != 0 and not self._resolve_index_conflicts():
-      detail = completed.stderr.strip() or completed.stdout.strip()
-      self._recover_conflict()
-      raise RuntimeError(f'git pull failed: {detail}')
+    if completed.returncode == 0 or self._resolve_index_conflicts():
+      return
+    detail = completed.stderr.strip() or completed.stdout.strip()
+    if _is_multiple_merge_head_error(detail):
+      refreshed = self._git('fetch', self.remote, self.branch)
+      if refreshed.returncode == 0:
+        completed = self._git(
+          'pull', '--rebase', '--autostash', self.remote, self.branch
+        )
+        if completed.returncode == 0 or self._resolve_index_conflicts():
+          return
+        detail = completed.stderr.strip() or completed.stdout.strip()
+    self._recover_conflict()
+    raise RuntimeError(f'git pull failed: {detail}')
 
   def pull_fast_forward(self) -> None:
     '''Fast-forward the checkout to upstream without touching local work.
