@@ -41,7 +41,7 @@ poetry run pre-commit install
 
 ```sh
 poetry run pre-commit run --all-files
-poetry run pytest -m "not network"
+poetry run pytest -m "not network and not slow"
 ```
 
 Network tests (`poetry run pytest -m network`) use external mirrors,

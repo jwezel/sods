@@ -33,7 +33,7 @@ jobs:
       - name: Check import contracts
         run: lint-imports
       - name: Run offline suite
-        run: python -m pytest -m "not network"
+        run: python -m pytest -m "not network and not slow"
       - name: Verify the public cache
         run: python -m pytest -m network tests/network/test_public_cache.py
       - name: Install build backend

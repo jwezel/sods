@@ -29,7 +29,7 @@ and add links for the new tag.
    ```sh
    poetry run python tools/check_release.py vX.Y.Z
    poetry run pre-commit run --all-files
-   poetry run pytest -m "not network"
+   poetry run pytest -m "not network and not slow"
    poetry run pytest -m network tests/network/test_public_cache.py
    ```
 

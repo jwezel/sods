@@ -64,5 +64,6 @@ def test_hashseed_seed_processes_run_concurrently(
   assert sorted(seen) == ['1', '2', '3']
 
 
+@pytest.mark.slow
 def test_package_set_is_independent_of_hash_randomisation() -> None:
   assert len(_seed_digests(('1', '2', '3'))) == 1

@@ -49,7 +49,7 @@ jobs:
           bwrap --unshare-all --die-with-parent --bind / / true
           echo nested-bwrap-ok
       - name: Run offline suite
-        run: .venv/bin/pytest -m "not network"
+        run: .venv/bin/pytest -m "not network and not slow"
       - name: Show daemon build logs
         if: failure()
         run: |

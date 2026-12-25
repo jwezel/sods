@@ -187,13 +187,18 @@ installed from a release, run `sods` directly.
 Run the offline test suite and inspect the package registry:
 
 ```sh
-poetry run pytest -m "not network"
+poetry run pytest -m "not network and not slow"
 poetry run sods describe stage4-base
 ```
 
 The offline test suite covers the core, store, planner, engine, profiles,
 daemon, and CLI. Additional network-backed conformance checks are available
 through `poetry run pytest -m network`.
+
+The slow package-set hash-seed determinism check is excluded from the default
+offline suite. Run it explicitly with
+`poetry run pytest -m slow tests/lang/test_hashseed.py`; it is also scheduled as
+a periodic Hermes cron check.
 
 Create and verify a small temporary store without building packages:
 
@@ -427,7 +432,7 @@ are in [`contrib/systemd`](contrib/systemd).
 Useful checks:
 
 ```sh
-poetry run pytest -m "not network"
+poetry run pytest -m "not network and not slow"
 poetry run pytest -m network
 poetry run basedpyright
 poetry run black --check src tests tools
@@ -524,7 +529,7 @@ Before submitting a pull request:
 
 ```sh
 poetry run pre-commit run --all-files
-poetry run pytest -m "not network"
+poetry run pytest -m "not network and not slow"
 ```
 
 For changes affecting hashing, the sandbox, profiles, substitutes, or CI, also
