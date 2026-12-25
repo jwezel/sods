@@ -39,6 +39,24 @@ from sods.store.store import Store
 
 _USER_AGENT = 'sods/0.2'
 
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _local_origin_path(path: Path | str) -> Path:
+  '''Resolve a local origin path, falling back to the repository root.
+
+  Built-in recipes name their patch files relative to the repository root
+  (``src/sods/pkgs/patches/...``), which breaks when the build runs from any
+  other directory.  User origins stay relative to the working directory; the
+  repository candidate is only tried when the path does not exist there.
+  '''
+  candidate = Path(path)
+  if not candidate.is_absolute() and not candidate.exists():
+    repository_candidate = _REPOSITORY_ROOT / candidate
+    if repository_candidate.exists():
+      return repository_candidate
+  return candidate
+
 
 def _extract_zip(archive: Path, destination: Path) -> None:
   '''Extract a zip archive, preserving executable bits and symlinks.'''
@@ -172,7 +190,7 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
   temporary: Path | None = None
   try:
     if origin.path is not None:
-      source = Path(origin.path)
+      source = _local_origin_path(origin.path)
     elif origin.method == 'url-fetch':
       endpoints = origin.endpoints()
       if not endpoints:

@@ -92,6 +92,41 @@ def test_missing_local_source_is_an_origin_error(
     ensure_origin(store, value)
 
 
+def test_relative_local_origin_resolves_against_repository_root(
+  store: LocalStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  '''Built-in patch paths resolve when the build runs outside the checkout.'''
+  relative = 'src/sods/pkgs/patches/readline-8.2/readline82-001'
+  payload = (Path(__file__).resolve().parents[2] / relative).read_bytes()
+  value = origin(
+    'readline82-001',
+    sha256(payload),
+    method='local',
+    path=relative,
+  )
+  monkeypatch.chdir(tmp_path)
+  path = ensure_origin(store, value)
+  assert Path(path.path).read_bytes() == payload
+
+
+def test_relative_local_origin_stays_relative_to_the_working_directory(
+  store: LocalStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  '''A user file in the working directory wins over a repository path.'''
+  monkeypatch.chdir(tmp_path)
+  payload = b'local user patch\n'
+  (tmp_path / 'src').mkdir()
+  (tmp_path / 'src' / 'local.patch').write_bytes(payload)
+  value = origin(
+    'local-patch-1.0',
+    sha256(payload),
+    method='local',
+    path='src/local.patch',
+  )
+  path = ensure_origin(store, value)
+  assert Path(path.path).read_bytes() == payload
+
+
 def test_origin_falls_back_to_a_substitute_nar(
   store: LocalStore, tmp_path: Path
 ) -> None:
