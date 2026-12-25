@@ -45,6 +45,19 @@ def test_plan_can_select_a_seed_compiler(store: LocalStore) -> None:
   assert derivation.env['CC'].value == '/seed/bin/gcc'
 
 
+def test_plan_exports_source_root(store: LocalStore) -> None:
+  package = Package(
+    'source-root-demo',
+    '1.0',
+    source_root='server',
+    build_system=trivial_build_system,
+    impure_host_toolchain=True,
+  )
+  plan = PackagePlan(store, system=SYSTEM)
+  derivation = plan.derivation(package)
+  assert derivation.env['SODS_SOURCE_ROOT'].value == 'server'
+
+
 def test_trivial_package_builds(store: LocalStore, tmp_path: Path) -> None:
   package = Package(
     'trivial-demo',

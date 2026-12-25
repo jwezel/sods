@@ -241,20 +241,34 @@ let
         pname
         pnameBase
       ];
-    in builtins.filter (name: name != "" && name != attr) names;
+    in builtins.filter (name: name != "") names;
+
+  # Thin top-level wrappers (for example a ``runCommand`` that links binaries
+  # out of ``python3.withPackages``) carry metadata but no source; the real
+  # package lives in a language package set such as ``python3Packages``.
+  siblingPackageSets = [ pkgs.python3Packages ];
+
+  loadSibling = set: name:
+    if !(builtins.hasAttr name set) then null
+    else
+      let result = builtins.tryEval (packageWithSource set.${name});
+      in if result.success && hasFetchableSource result.value
+         then result.value else null;
 
   siblingPackage = attr: value:
     let
       pname = value.pname or value.name or "";
-      load = name:
-        if !(builtins.hasAttr name pkgs) then null
-        else
-          let result = builtins.tryEval (packageWithSource pkgs.${name});
-          in if result.success && hasFetchableSource result.value
-             then result.value else null;
-      found = builtins.filter (item: item != null) (
-        map load (siblingCandidates attr pname)
-      );
+      names = siblingCandidates attr pname;
+      loadTop = name:
+        if name == attr then null else loadSibling pkgs name;
+      loadSet = name:
+        let found = builtins.filter (item: item != null) (
+          map (set: loadSibling set name) siblingPackageSets
+        );
+        in if found == [ ] then null else builtins.head found;
+      foundTop = builtins.filter (item: item != null) (map loadTop names);
+      foundSet = builtins.filter (item: item != null) (map loadSet names);
+      found = if foundTop != [ ] then foundTop else foundSet;
     in
     if attr == "" || hasFetchableSource value then null
     else if found == [ ] then null
@@ -275,9 +289,17 @@ let
     let
       direct = packageWithSource package;
       sibling = siblingPackage attr direct;
+      # A script wrapper with no build inputs carries none of the wrapper's
+      # build metadata: use the sibling package that owns the source instead.
+      wrapperSibling =
+        sibling != null
+        && (direct ? buildCommand)
+        && (direct.nativeBuildInputs or [ ]) == [ ]
+        && (direct.buildInputs or [ ]) == [ ];
       effective =
         if hasFetchableSource direct then direct
         else if sibling == null then direct
+        else if wrapperSibling then sibling
         else direct // { src = sibling.src; };
       nativeInputs = effective.nativeBuildInputs or [ ];
       inputNames = map (x: x.pname or x.name or "") nativeInputs;
@@ -363,8 +385,11 @@ let
           || hasInput "poetry-core"
           || hasInput "uv-build"
           || buildSystemNames != [ ]
+          || (effective.pyproject or false)
         ) then
-          (if builtins.isString formatValue && formatValue == "pyproject" then "pyproject" else "setuptools")
+          (if (builtins.isString formatValue && formatValue == "pyproject")
+              || (effective.pyproject or false)
+           then "pyproject" else "setuptools")
         else if builtins.isString formatValue && formatValue == "pyproject" then "pyproject"
         else if (effective ? configureFlags) || hasInput "autoconf" || hasInput "automake" || hasInput "gnu-config" then "gnu"
         else "unknown";
@@ -397,6 +422,7 @@ let
       availableOnHost = availableOnHost;
       doCheck = effective.doCheck or true;
       outputs = package.outputs or [ "out" ];
+      sourceRoot = effective.sourceRoot or "";
       sourceReason = sourceReason;
       source =
         if sourceMetadata == null then null

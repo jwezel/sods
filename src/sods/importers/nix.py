@@ -367,6 +367,45 @@ def _nix_source(payload: dict[str, Any], name: str, version: str) -> Origin:
     raise NixConversionError(f'{name}: invalid source: {error}') from error
 
 
+def _strip_archive_suffix(name: str) -> str:
+  '''Return ``name`` without a trailing archive extension.'''
+  lower = name.lower()
+  for suffix in sorted(_ARCHIVE_SUFFIXES, key=len, reverse=True):
+    if lower.endswith(suffix):
+      return name[: -len(suffix)]
+  return name
+
+
+def _source_root(
+  payload: dict[str, Any], package_name: str, version: str, source: Origin
+) -> str:
+  '''Return the subdirectory Nix's ``sourceRoot`` selects inside the source.'''
+  raw = _text(payload.get('sourceRoot')).strip()
+  if not raw or raw in ('.', '/'):
+    return ''
+  parts = [part for part in raw.split('/') if part and part != '.']
+  if not parts:
+    return ''
+  if raw.startswith('/') or any(part == '..' for part in parts):
+    raise NixConversionError(f'{package_name}: invalid sourceRoot: {raw!r}')
+  # Nix paths start with the unpacked archive directory, which SODS already
+  # strips from directory origins and tarballs.
+  unpack_roots = {
+    'source',
+    f'{package_name}-{version}',
+    _text(payload.get('name')),
+  }
+  if source.name:
+    unpack_roots.add(source.name)
+    unpack_roots.add(_strip_archive_suffix(source.name))
+  unpack_roots.discard('')
+  if len(parts) == 1:
+    return '' if parts[0] in unpack_roots else parts[0]
+  if parts[0] in unpack_roots:
+    return '/'.join(parts[1:])
+  return '/'.join(parts)
+
+
 def package_from_nix(
   payload: dict[str, Any],
   *,
@@ -431,6 +470,7 @@ def package_from_nix(
   if payload.get('doCheck') is False and 'check' in build_system.phases.names():
     phases = build_system.phases.skip('check')
   source = _nix_source(payload, package_name, version)
+  source_root = _source_root(payload, package_name, version, source)
   try:
     return package(
       name=package_name,
@@ -439,6 +479,7 @@ def package_from_nix(
       build_system=build_system,
       phases=phases,
       outputs=outputs,
+      source_root=source_root,
       inputs=dependencies,
       impure_host_toolchain=True,
       synopsis=_text(payload.get('description')),
@@ -554,6 +595,8 @@ def render_package(
     lines.append(f"  phases={symbol}.phases.skip('check'),")
   if value.outputs != ('out',):
     lines.append(f'  outputs={value.outputs!r},')
+  if value.source_root:
+    lines.append(f'  source_root={value.source_root!r},')
   if input_variables:
     lines.extend(
       ['  inputs=(', *(f'    {module},' for module in input_variables), '  ),']

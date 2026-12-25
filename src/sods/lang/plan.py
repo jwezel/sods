@@ -511,6 +511,8 @@ class PackagePlan:
         if package.source is not None and package.source.directory
         else 'tarball'
       )
+      if package.source_root:
+        environment['SODS_SOURCE_ROOT'] = Text(package.source_root)
       environment['SODS_CONFIGURE_FLAGS'] = _flags_text(configure_flags)
       environment['SODS_MAKE_FLAGS'] = _flags_text(make_flags)
       environment['SODS_PACKAGE'] = Text(package.store_name)

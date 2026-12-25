@@ -89,6 +89,8 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'sourceLeaf = value: depth:' in expression
   assert 'isTransformedSource = value:' in expression
   assert 'sourceTransformed rawSrc 4 then "patched"' in expression
+  assert 'sourceRoot = effective.sourceRoot or "";' in expression
+  assert '(effective.pyproject or false)' in expression
   assert 'fixedOutputHashFromDrv = drvPath:' in expression
   assert 'fixedOutputUrlsFromDrv = drvPath:' in expression
   assert 'wrapperSource = value:' in expression
@@ -110,6 +112,8 @@ def test_eval_package_nix_resolves_sibling_wrapper_sources() -> None:
   assert '(stripSuffix "-with-extensions" attr)' in expression
   assert '(stripSuffix "-with-extensions" pname)' in expression
   assert 'siblingPackage = attr: value:' in expression
+  assert 'siblingPackageSets = [ pkgs.python3Packages ];' in expression
+  assert 'loadSibling = set: name:' in expression
   assert 'metadataFor = attr: package:' in expression
 
 
@@ -232,6 +236,23 @@ def test_package_from_nix_preserves_multiple_outputs() -> None:
   value = package_from_nix(payload(outputs=['out', 'doc']))
   assert value.outputs == ('out', 'doc')
   assert "  outputs=('out', 'doc')," in render_package(value)
+
+
+def test_package_from_nix_applies_source_root() -> None:
+  value = package_from_nix(payload(sourceRoot='source/server'))
+  assert value.source_root == 'server'
+  assert "  source_root='server'," in render_package(value)
+
+
+def test_package_from_nix_strips_default_source_root() -> None:
+  value = package_from_nix(payload(sourceRoot='hello-2.12.3'))
+  assert value.source_root == ''
+  assert 'source_root=' not in render_package(value)
+
+
+def test_package_from_nix_rejects_parent_source_root() -> None:
+  with pytest.raises(NixConversionError, match='sourceRoot'):
+    package_from_nix(payload(sourceRoot='source/../escape'))
 
 
 def test_package_from_nix_skips_check_when_nix_disables_it() -> None:

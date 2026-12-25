@@ -38,6 +38,7 @@ class Package:
   inputs: tuple[Package, ...] = ()
   native_inputs: tuple[Package, ...] = ()
   outputs: tuple[str, ...] = ('out',)
+  source_root: str = ''
   env: Map[str, Text] = Map()
   synopsis: str = ''
   description: str = ''

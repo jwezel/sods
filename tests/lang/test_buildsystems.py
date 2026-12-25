@@ -51,6 +51,12 @@ def test_unpack_phase_handles_zip_archives() -> None:
   assert 'unzip -q "$src"' in script
 
 
+def test_unpack_phase_enters_source_root() -> None:
+  script = UNPACK_SCRIPT.value
+  assert 'SODS_SOURCE_ROOT' in script
+  assert 'cd "$SODS_SOURCE_ROOT"' in script
+
+
 def test_gnu_phases_configure_with_input_paths() -> None:
   assert 'PKG_CONFIG_PATH' in GNU_ENVIRONMENT_SCRIPT.value
   assert 'CPATH' in GNU_ENVIRONMENT_SCRIPT.value

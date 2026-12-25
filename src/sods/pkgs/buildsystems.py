@@ -26,6 +26,9 @@ else
       ;;
     *) tar xf "$src" --strip-components=1 ;;
   esac
+fi
+if [ -n "${SODS_SOURCE_ROOT:-}" ]; then
+  cd "$SODS_SOURCE_ROOT"
 fi''')
 
 # Regenerate the autotools build files when the source checkout ships only
