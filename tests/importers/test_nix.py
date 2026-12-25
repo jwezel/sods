@@ -90,7 +90,8 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'isTransformedSource = value:' in expression
   assert 'sourceTransformed rawSrc 4 then "patched"' in expression
   assert 'sourceRoot = effective.sourceRoot or "";' in expression
-  assert '(effective.pyproject or false)' in expression
+  assert 'hasPyproject = (effective.pyproject or false) == true;' in expression
+  assert '|| hasPyproject' in expression
   assert 'fixedOutputHashFromDrv = drvPath:' in expression
   assert 'fixedOutputUrlsFromDrv = drvPath:' in expression
   assert 'wrapperSource = value:' in expression

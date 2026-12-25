@@ -312,6 +312,9 @@ let
         then effective.build-system
         else [ ];
       buildSystemNames = map (x: x.pname or x.name or "") buildSystemInputs;
+      # Recipes may explicitly set ``pyproject = null``; treat only a true
+      # boolean as opting into the pyproject build path.
+      hasPyproject = (effective.pyproject or false) == true;
       # Some derivations (for example stdenv builds using ``srcs``) provide a
       # list of sources instead of a single ``src``.  Select the first
       # fetchable source so it can still be described as an origin.
@@ -385,10 +388,10 @@ let
           || hasInput "poetry-core"
           || hasInput "uv-build"
           || buildSystemNames != [ ]
-          || (effective.pyproject or false)
+          || hasPyproject
         ) then
           (if (builtins.isString formatValue && formatValue == "pyproject")
-              || (effective.pyproject or false)
+              || hasPyproject
            then "pyproject" else "setuptools")
         else if builtins.isString formatValue && formatValue == "pyproject" then "pyproject"
         else if (effective ? configureFlags) || hasInput "autoconf" || hasInput "automake" || hasInput "gnu-config" then "gnu"
