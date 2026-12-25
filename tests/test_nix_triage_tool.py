@@ -393,7 +393,7 @@ def test_import_retry_build_failure_restores_queue_entry(tmp_path: Path) -> None
     tool.run_one(  # type: ignore[attr-defined]
       paths,
       max_attempts=3,
-      template='attr={{ATTR}}',
+      template='attr={{ATTR}}\n{{QUEUE_JSON}}',
       hermes_runner=fake_hermes,
       validator=lambda package: False,
       test_validator=lambda: True,
@@ -404,9 +404,14 @@ def test_import_retry_build_failure_restores_queue_entry(tmp_path: Path) -> None
     == 0
   )
   assert hermes_calls == ['called']
+  prompt = paths.prompt_file.read_text(encoding='utf-8')
+  assert 'but build validation failed' in prompt
+  assert 'demo: failed' not in prompt
   saved = json.loads(path.read_text(encoding='utf-8'))
   assert saved['attempts'] == 1
-  assert saved['error'] == 'demo: failed'
+  assert saved['error'] == (
+    'demo: importer retry converts it to demo, but build validation failed'
+  )
   assert saved['metadata'] is None
   assert original.startswith('{\n  "attr": "demo"')
 
@@ -453,7 +458,65 @@ def test_import_retry_failure_restores_queue_entry_state(tmp_path: Path) -> None
   )
   saved = json.loads(path.read_text(encoding='utf-8'))
   assert saved['attempts'] == 2
-  assert saved['error'] == 'bad: failed'
+  assert saved['error'] == 'bad: still failing'
+  assert saved['nixpkgs_rev'] == 'a' * 40
+
+
+def test_import_retry_failure_prompts_with_refreshed_queue_error(
+  tmp_path: Path,
+) -> None:
+  '''A stale queued error must not reach the session after the retry.
+
+  The retry re-evaluates the attr with the current importer, so its rewritten
+  queue entry describes the failure that remains.  Restoring the pre-fix error
+  would send the session after a bug that is already fixed.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  path = _entry(queue_dir / 'stale.json', 'stale')
+  pushed: list[tuple[str, str]] = []
+
+  def fake_retrier(triage_paths: object, attr: str) -> str | None:
+    path.write_text(
+      json.dumps(
+        {
+          'attr': 'stale',
+          'error': 'stale: missing source metadata',
+          'metadata': {'buildSystem': 'gnu'},
+          'nixpkgs_rev': 'a' * 40,
+          'status': 'needs-triage',
+        }
+      ),
+      encoding='utf-8',
+    )
+    return None
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    return 1
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      max_attempts=3,
+      template='attr={{ATTR}}\n{{QUEUE_JSON}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      import_retrier=fake_retrier,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_FakePublisher('packages', pushed),
+    )
+    == 0
+  )
+  prompt = paths.prompt_file.read_text(encoding='utf-8')
+  assert 'stale: missing source metadata' in prompt
+  assert 'stale: failed' not in prompt
+  saved = json.loads(path.read_text(encoding='utf-8'))
+  assert saved['error'] == 'stale: missing source metadata'
+  assert saved['metadata'] == {'buildSystem': 'gnu'}
+  assert saved['attempts'] == 1
   assert saved['nixpkgs_rev'] == 'a' * 40
 
 

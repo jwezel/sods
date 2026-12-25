@@ -27,6 +27,10 @@ Procedure:
    `runScript`), write a compact manual package using the real upstream
    URL/hash or write a `needs-human` outcome naming the missing source. Never
    invent a URL or hash, and never install host packages to satisfy the build.
+   An error of the form `<attr>: importer retry converts it to <package>, but
+   build validation failed` means the importer already converts the attr with
+   the current code and the package is in the packages repository's manifest:
+   fix its build instead of chasing the outdated failure that queued it.
    If a queue entry is `source-unavailable`, it is not a triage target: its
    Nixpkgs source is a local path, a `requireFile`/custom download with no URL,
    an `applyPatches` wrapper whose patches SODS cannot represent, or a VCS

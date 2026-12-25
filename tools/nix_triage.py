@@ -476,6 +476,53 @@ def _queue_reclassification(path: Path, original_queue: str) -> str | None:
   return status
 
 
+def _queue_entry_text(data: dict[str, Any]) -> str:
+  return json.dumps(data, indent=2, sort_keys=True) + '\n'
+
+
+def _read_queue_entry(path: Path) -> dict[str, Any] | None:
+  try:
+    data = json.loads(path.read_text(encoding='utf-8'))
+  except (OSError, ValueError):
+    return None
+  return data if isinstance(data, dict) else None
+
+
+def _entry_after_import_retry(
+  original: dict[str, Any],
+  *,
+  retried_package: str | None,
+  refreshed: dict[str, Any] | None,
+) -> dict[str, Any]:
+  '''Carry the importer retry's outcome into the restored queue entry.
+
+  The queued error describes the failure that queued the attr, which goes
+  stale once a systemic importer fix lands: the retry re-evaluates the attr
+  with the current importer and either converts it (so only the build fails)
+  or reports a different failure.  Restoring the original entry verbatim
+  would hand that outdated error to the triage session, sending it after an
+  already-fixed bug.  Keep the harness bookkeeping (attempts,
+  last_triage_error, revision) and adopt the fresh error and metadata.
+  '''
+  data = dict(original)
+  if retried_package:
+    attr = original.get('attr')
+    label = attr if isinstance(attr, str) and attr else 'package'
+    data['error'] = (
+      f'{label}: importer retry converts it to {retried_package}, '
+      'but build validation failed'
+    )
+    return data
+  if not isinstance(refreshed, dict):
+    return data
+  error = refreshed.get('error')
+  if isinstance(error, str) and error:
+    data['error'] = error
+  if 'metadata' in refreshed:
+    data['metadata'] = refreshed['metadata']
+  return data
+
+
 def _import_retry_can_help(data: dict[str, Any]) -> bool:
   '''Return False when re-running the importer cannot clear the queued error.
 
@@ -962,6 +1009,7 @@ def run_one(
   original_queue = (
     entry.path.read_text(encoding='utf-8') if entry.path.is_file() else None
   )
+  original_entry = dict(entry.data)
   retried: str | None = None
   if _import_retry_can_help(entry.data):
     retried = (import_retrier or _default_import_retrier)(paths, entry.attr)
@@ -980,7 +1028,10 @@ def run_one(
     if original_queue is not None and not entry.path.is_file():
       # The importer now converts the attr but the package does not build yet;
       # keep the queue entry so triage and failure accounting still see it.
-      entry.path.write_text(original_queue, encoding='utf-8')
+      entry.data = _entry_after_import_retry(
+        original_entry, retried_package=retried, refreshed=None
+      )
+      entry.path.write_text(_queue_entry_text(entry.data), encoding='utf-8')
   elif original_queue is not None and entry.path.is_file():
     reclassified = _queue_reclassification(entry.path, original_queue)
     if reclassified is not None:
@@ -991,8 +1042,12 @@ def run_one(
       )
       print(f'triage: importer reclassified {entry.attr} as {reclassified}')
       return 0
-    if entry.path.read_text(encoding='utf-8') != original_queue:
-      entry.path.write_text(original_queue, encoding='utf-8')
+    entry.data = _entry_after_import_retry(
+      original_entry,
+      retried_package=None,
+      refreshed=_read_queue_entry(entry.path),
+    )
+    entry.path.write_text(_queue_entry_text(entry.data), encoding='utf-8')
   prompt_text = build_prompt(entry, paths.root, template)
   if restored:
     # The session must know its working tree is not pristine main, otherwise it
