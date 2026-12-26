@@ -345,6 +345,17 @@ let
       # Recipes may explicitly set ``pyproject = null``; treat only a true
       # boolean as opting into the pyproject build path.
       hasPyproject = (effective.pyproject or false) == true;
+      # Font recipes without the ``installFonts`` setup hook install their
+      # files directly from a custom ``installPhase`` (for example
+      # ``install -D -t $out/share/fonts/truetype $src/*.ttf``).  Treat that
+      # phase as the font build system instead of falling through to the
+      # autotools default, which would try to run ``make``.
+      fontInstallPhase =
+        builtins.isString (effective.installPhase or "")
+        && builtins.length (
+             builtins.split "share/fonts" (effective.installPhase or "")
+           )
+           > 1;
       # OpenSSL-style recipes ship a perl ``Configure`` script (capital C)
       # instead of an autotools ``configure``; they need a build system that
       # passes the host target and installs with ``make install_sw``.  The
@@ -437,7 +448,7 @@ let
         else if hasInput "cmake" then "cmake"
         else if (effective ? cargoDeps) then "cargo"
         else if hasInput "meson" || hasInput "ninja" then "meson"
-        else if hasInput "installFonts" || hasInput "install-fonts-hook" then "fonts"
+        else if hasInput "installFonts" || hasInput "install-fonts-hook" || fontInstallPhase then "fonts"
         else if hasInput "python3" && (
           hasInput "setuptools"
           || hasInput "flit-core"

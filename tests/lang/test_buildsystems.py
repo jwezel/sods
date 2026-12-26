@@ -228,6 +228,7 @@ def test_font_build_system_installs_fonts_and_webfonts() -> None:
   assert 'share/fonts/truetype' in script
   assert 'share/fonts/opentype' in script
   assert '$webfont/share/fonts/woff' in script
+  assert 'webfont output missing' not in script
   assert 'rm -rf __MACOSX' in script
   steps = font_build_system.phases.get('install').steps
   assert isinstance(steps[0], Shell)

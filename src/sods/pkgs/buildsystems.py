@@ -236,12 +236,12 @@ install_font otb "$out/share/fonts/misc"
 install_font pcf.gz "$out/share/fonts/misc"
 install_font psf "$out/share/consolefonts"
 install_font psfu "$out/share/consolefonts"
+# Only install web fonts when the package declares a ``webfont`` output.
+# Recipes without that output ship web fonts in the source archive but
+# install only the desktop font files (for example league-gothic).
 if [ -n "${webfont:-}" ]; then
   install_font woff "$webfont/share/fonts/woff"
   install_font woff2 "$webfont/share/fonts/woff2"
-elif find . \\( -iname "*.woff" -o -iname "*.woff2" \\) -print | grep -q .; then
-  echo "font-build-system: webfont output missing for web fonts" >&2
-  exit 1
 fi''')
 
 

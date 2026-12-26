@@ -73,7 +73,11 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'else if (effective ? cargoDeps) then "cargo"' in expression
   assert 'else if hasInput "meson" || hasInput "ninja" then "meson"' in expression
   assert 'hasInput "installFonts"' in expression
-  assert 'hasInput "install-fonts-hook" then "fonts"' in expression
+  assert 'hasInput "install-fonts-hook" || fontInstallPhase then "fonts"' in (
+    expression
+  )
+  assert 'fontInstallPhase =' in expression
+  assert 'builtins.split "share/fonts"' in expression
   assert 'hasInput "python3"' in expression
   assert 'hasInput "setuptools"' in expression
   assert 'buildSystemInputs =' in expression
