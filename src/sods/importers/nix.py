@@ -650,6 +650,12 @@ def evaluate_nix_package(
   if not _REV_RE.fullmatch(nixpkgs_rev):
     raise NixImportError(f'invalid nixpkgs revision: {nixpkgs_rev!r}')
   expression_path = (repo_root / 'imports' / 'nix' / 'eval-package.nix').resolve()
+  config_root = attr.split('.', 1)[0]
+  target_license_flag = (
+    ''
+    if config_root in {'android_sdk', 'nvidia', 'dyalog'}
+    else f'{json.dumps(config_root)} = {{ acceptLicense = true; }}; '
+  )
   expression = (
     'let pkgs = import (builtins.getFlake '
     f'"github:NixOS/nixpkgs/{nixpkgs_rev}") '
@@ -663,7 +669,8 @@ def evaluate_nix_package(
     # addition to allowUnfree; accept them so their metadata can be extracted.
     'android_sdk.accept_license = true; '
     'nvidia.acceptLicense = true; '
-    'dyalog.acceptLicense = true; }; }; '
+    'dyalog.acceptLicense = true; '
+    f'{target_license_flag}}}; }}; '
     f'extract = import {json.dumps(str(expression_path))}; '
     f'attr = {json.dumps(attr)}; '
     f'attrPath = pkgs.lib.splitString "." {json.dumps(attr)}; '
