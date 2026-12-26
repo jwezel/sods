@@ -559,6 +559,19 @@ def _is_bridge_dependency(node: dict[str, Any]) -> bool:
   return not (has_url and has_hash)
 
 
+def _is_non_package_dependency(node: dict[str, Any]) -> bool:
+  '''Return whether a dependency graph node is a Nix hook or stdenv helper.
+
+  Nixpkgs setup hooks (``packageKind`` ``hook``) and stdenv environments only
+  exist inside a Nix build.  They are not standalone packages and SODS does
+  not install them, so a dependency node of that kind must be skipped: a real
+  package whose closure lists one (for example a Haskell application with
+  ``cabal-pkg-config-version-hook``) otherwise fails to import with
+  ``not-a-package`` even though the root package is convertible.
+  '''
+  return node.get('packageKind') in ('hook', 'stdenv')
+
+
 def _resolve_root_package(
   attr: str,
   metadata: dict[str, Any],
@@ -741,6 +754,9 @@ def _plan_graph_import(
       planned_by_key[key] = None
       return None
     if key != root_key and _is_host_toolchain_tool(node):
+      planned_by_key[key] = None
+      return None
+    if key != root_key and _is_non_package_dependency(node):
       planned_by_key[key] = None
       return None
     raw_dependencies = node.get('dependencies', [])

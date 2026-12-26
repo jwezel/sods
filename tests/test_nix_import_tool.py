@@ -1038,6 +1038,41 @@ def test_host_toolchain_dependency_is_skipped(
   assert 'cmake' not in manifest
 
 
+def test_build_hook_dependency_is_skipped(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  '''A setup hook in the closure must not retire a real package.'''
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  hook = dict(_payload('cabal-pkg-config-version-hook'))
+  hook['packageKind'] = 'hook'
+  hook['drvPath'] = 'cabal-hook.drv'
+  hook['dependencies'] = []
+  graph['cabal-hook.drv'] = hook
+  root = graph['root.drv']
+  assert isinstance(root, dict)
+  root['dependencies'] = ['depdemo.drv', 'cabal-hook.drv']
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  root_module = (repo / 'src/sods_packages/imported/nix_demo.py').read_text(
+    encoding='utf-8'
+  )
+  assert '  inputs=(\n    nix_depdemo,\n  ),' in root_module
+  assert 'cabal' not in root_module
+  assert not (
+    repo / 'src/sods_packages/imported/nix_cabal_pkg_config_version_hook.py'
+  ).exists()
+  manifest = json.loads(
+    (repo / 'imports/nix/imported.json').read_text(encoding='utf-8')
+  )
+  assert 'cabal-pkg-config-version-hook' not in manifest
+  assert not (repo / 'imports/queue/nix/demo.json').exists()
+
+
 def test_dependency_with_different_version_gets_versioned_name(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
