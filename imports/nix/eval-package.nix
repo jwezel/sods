@@ -435,9 +435,20 @@ let
         builtins.isAttrs package
         && (package ? mkDerivation)
         && (package ? hostPlatform);
+      # Setup hooks built with ``makeSetupHook`` (for example
+      # installShellFiles) install their script as ``nix-support/setup-hook``
+      # even when their pname does not end in ``-hook``.  They are build hooks,
+      # not packages, and must stay out of triage.
+      isSetupHook =
+        builtins.isString (package.buildCommand or null)
+        && builtins.length (
+             builtins.split "nix-support/setup-hook" package.buildCommand
+           )
+           > 1;
       packageKind =
         if isStdenv then "stdenv"
-        else if builtins.match ".*-hook$" (package.pname or "") != null
+        else if isSetupHook
+           || builtins.match ".*-hook$" (package.pname or "") != null
            || builtins.match ".*Hook$" (package.name or "") != null
         then "hook"
         else "package";

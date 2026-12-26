@@ -98,6 +98,9 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'packageKind = packageKind;' in expression
   assert 'isStdenv =' in expression
   assert 'if isStdenv then "stdenv"' in expression
+  assert 'isSetupHook =' in expression
+  assert 'nix-support/setup-hook' in expression
+  assert 'else if isSetupHook' in expression
   assert 'sourceLeaf = value: depth:' in expression
   assert 'isTransformedSource = value:' in expression
   assert 'sourceTransformed rawSrc 4 then "patched"' in expression
