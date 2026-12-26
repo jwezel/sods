@@ -13,6 +13,7 @@ from sods.importers.nix import (
   NixNotAPackageError,
   NixSourceUnavailableError,
   NixUnavailableError,
+  NixUnknownAttributeError,
   evaluate_nix_package,
   list_nixpkgs_packages,
   package_from_nix,
@@ -883,6 +884,29 @@ def test_evaluate_nix_package_reports_evaluation_failure(
 
   monkeypatch.setattr('sods.importers.nix.subprocess.run', fake_run)
   with pytest.raises(NixImportError, match='nix eval failed for hello'):
+    evaluate_nix_package('hello', REV, repo_root=tmp_path)
+
+
+def test_evaluate_nix_package_reports_a_missing_attribute(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  # ``evaluate_nix_package`` throws this message from its generated expression
+  # when the pinned Nixpkgs has no such attribute path.  The importer records
+  # that terminal outcome instead of queueing the attr for triage.
+  def fake_run(
+    command: list[str], **kwargs: object
+  ) -> subprocess.CompletedProcess[bytes]:
+    raise subprocess.CalledProcessError(
+      1,
+      command,
+      b'',
+      b'error: nix package not found: hello',
+    )
+
+  monkeypatch.setattr('sods.importers.nix.subprocess.run', fake_run)
+  with pytest.raises(
+    NixUnknownAttributeError, match='hello: attribute not found in pinned Nixpkgs'
+  ):
     evaluate_nix_package('hello', REV, repo_root=tmp_path)
 
 

@@ -51,6 +51,25 @@ class NixSourceUnavailableError(NixConversionError):
   '''The source is local, has no URL, or uses an unsupported fetch scheme.'''
 
 
+class NixUnknownAttributeError(NixConversionError):
+  '''The attribute is not defined in the pinned Nixpkgs.'''
+
+
+def unknown_attribute_failure(attr: str, detail: str) -> str | None:
+  '''Return the terminal queue error when ``detail`` says ``attr`` is absent.
+
+  ``evaluate_nix_package`` throws ``nix package not found: <attr>`` from its
+  generated expression when Nixpkgs has no such attribute path.  That is
+  deterministic (the pinned Nixpkgs will never gain the attribute), so the
+  attribute must be recorded as a terminal outcome instead of a triage target:
+  no Hermes session can add a Nixpkgs attribute.  Returns ``None`` for any
+  other evaluation failure, which may still be transient.
+  '''
+  if f'nix package not found: {attr}' in detail:
+    return f'{attr}: attribute not found in pinned Nixpkgs'
+  return None
+
+
 _BUILD_SYSTEMS: dict[str, tuple[str, BuildSystem]] = {
   'gnu': ('gnu_build_system', gnu_build_system),
   'openssl': ('openssl_build_system', openssl_build_system),
@@ -712,6 +731,9 @@ def evaluate_nix_package(
     raise NixImportError(f'nix eval timed out for {attr}') from error
   except subprocess.CalledProcessError as error:
     detail = error.stderr.decode('utf-8', 'replace').strip()
+    missing = unknown_attribute_failure(attr, detail)
+    if missing is not None:
+      raise NixUnknownAttributeError(missing) from error
     raise NixImportError(
       f'nix eval failed for {attr}: {detail or error.returncode}'
     ) from error

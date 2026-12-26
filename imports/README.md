@@ -25,7 +25,9 @@ Each queued entry contains:
   whose repair already has a triage entry under another attribute,
   `not-a-package` for source-less Nix build hooks, stdenv environments
   (`stdenv` and `*Stdenv` variants), and similar non-package
-  derivations, and `source-unavailable` for local-path sources, URL-less
+  derivations, `unknown-attribute` for attributes the pinned Nixpkgs does not
+  define (no triage session can add them), and `source-unavailable` for
+  local-path sources, URL-less
   `requireFile`/fetch derivations, `applyPatches`-style patched source
   wrappers (whose passthru hash belongs to the unpatched fetch), and
   unsupported VCS schemes (all but `needs-triage` stay out of the triage loop)

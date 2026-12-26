@@ -241,7 +241,7 @@ def test_queue_entry_from_another_revision_does_not_dedupe(
   assert queue['metadata'] == versioned
 
 
-def test_evaluation_failure_is_queued(
+def test_unknown_attribute_is_recorded_as_terminal(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
   repo = tmp_path / 'repo'
@@ -255,7 +255,27 @@ def test_evaluation_failure_is_queued(
   queue = json.loads(
     (repo / 'imports/queue/nix/broken.json').read_text(encoding='utf-8')
   )
-  assert queue['error'] == 'nix package not found: broken'
+  assert queue['status'] == 'unknown-attribute'
+  assert queue['error'] == 'broken: attribute not found in pinned Nixpkgs'
+  assert queue['metadata'] is None
+
+
+def test_evaluation_failure_is_queued(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  tool, targets, metadata = _setup(
+    tmp_path, ['broken'], {'broken': 'nix eval failed for broken: unpack failed'}
+  )
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert 'queued broken -> imports/queue/nix/broken.json' in output
+  queue = json.loads(
+    (repo / 'imports/queue/nix/broken.json').read_text(encoding='utf-8')
+  )
+  assert queue['status'] == 'needs-triage'
+  assert queue['error'] == 'nix eval failed for broken: unpack failed'
   assert queue['metadata'] is None
 
 

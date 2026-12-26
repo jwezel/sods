@@ -35,11 +35,13 @@ from sods.importers.nix import (
   NixNotAPackageError,
   NixSourceUnavailableError,
   NixUnavailableError,
+  NixUnknownAttributeError,
   build_system_symbol,
   evaluate_nix_package,
   nix_module_name,
   package_from_nix,
   render_package,
+  unknown_attribute_failure,
 )
 from sods import pkgs as sods_pkgs
 from sods.pkgs import PACKAGES
@@ -476,6 +478,9 @@ def _load_metadata(
   error_path = metadata_dir / f'{slug}.err'
   if error_path.is_file():
     message = error_path.read_text(encoding='utf-8').strip()
+    missing = unknown_attribute_failure(attr, message)
+    if missing is not None:
+      raise NixUnknownAttributeError(missing)
     raise NixImportError(message or f'nix eval failed for {attr}')
   path = metadata_dir / f'{slug}.json'
   if not path.is_file():
@@ -1020,6 +1025,21 @@ def run_import(
         message,
         metadata,
         status='not-a-package',
+      )
+      results.append(ImportResult(attr=attr, queue_file=queue_file, error=message))
+    except NixUnknownAttributeError as error:
+      # The attribute does not exist in the pinned Nixpkgs (for example a
+      # manual package naming an attribute path Nixpkgs never defined, or a
+      # stale target list).  Re-evaluating will always fail the same way, so
+      # record the terminal outcome instead of sending it to triage.
+      message = str(error)
+      queue_file = _write_queue(
+        output_root,
+        attr,
+        revision,
+        message,
+        metadata,
+        status='unknown-attribute',
       )
       results.append(ImportResult(attr=attr, queue_file=queue_file, error=message))
     except NixSourceUnavailableError as error:
