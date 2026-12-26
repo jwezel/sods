@@ -9,6 +9,7 @@ from sods.pkgs.buildsystems import (
   COMPRESS_DOCUMENTATION_SCRIPT,
   FONT_INSTALL_SCRIPT,
   GNU_ENVIRONMENT_SCRIPT,
+  JAR_INSTALL_SCRIPT,
   MESON_CONFIGURE_SCRIPT,
   MESON_ENVIRONMENT_SCRIPT,
   PYTHON_BUILD_SCRIPT,
@@ -16,6 +17,7 @@ from sods.pkgs.buildsystems import (
   cmake_build_system,
   font_build_system,
   gnu_build_system,
+  jar_build_system,
   meson_build_system,
   openssl_build_system,
   setuptools_build_system,
@@ -179,3 +181,13 @@ def test_font_build_system_installs_fonts_and_webfonts() -> None:
   steps = font_build_system.phases.get('install').steps
   assert isinstance(steps[0], Shell)
   assert steps[0].script is FONT_INSTALL_SCRIPT
+
+
+def test_jar_build_system_installs_prebuilt_jar() -> None:
+  assert jar_build_system.phases.names() == ('install',)
+  script = JAR_INSTALL_SCRIPT.value
+  assert 'mkdir -p "$out/share/java"' in script
+  assert 'ln -s "$src"' in script
+  steps = jar_build_system.phases.get('install').steps
+  assert isinstance(steps[0], Shell)
+  assert steps[0].script is JAR_INSTALL_SCRIPT

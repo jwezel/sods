@@ -52,7 +52,7 @@ REV_RE = re.compile(r'^[0-9a-f]{40}$')
 # These build systems run through the host toolchain bridge; their Nix
 # dependency graphs contain compiler toolchains and test-only packages, which
 # are not separate SODS inputs.
-HOST_TOOLCHAIN_BUILD_SYSTEMS = frozenset({'pyproject', 'setuptools', 'cargo'})
+HOST_TOOLCHAIN_BUILD_SYSTEMS = frozenset({'pyproject', 'setuptools', 'cargo', 'jar'})
 
 # Fixed-output ``fetchurl`` packages are fetched by the host; their Nix graph
 # only contains download tooling such as curl, which is not a SODS build input.

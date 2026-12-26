@@ -59,9 +59,15 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
     in (expression)
   )
   assert 'isFixedOutputFetch = value:' in expression
+  assert 'jarSource =' in expression
+  assert 'isJarPackage = jarSource != null && (effective.dontUnpack or false);' in (
+    expression
+  )
+  assert 'else jarSource;' in expression
   assert 'isFetchOnly = src == null && isFixedOutputFetch effective;' in expression
   assert 'submodules = sourceMetadata.fetchSubmodules or false;' in expression
   assert 'if isFetchOnly then "fetchurl"' in expression
+  assert 'else if isJarPackage then "jar"' in expression
   assert 'if hasInput "cmake" then "cmake"' in expression
   assert 'else if (effective ? cargoDeps) then "cargo"' in expression
   assert 'else if hasInput "meson" || hasInput "ninja" then "meson"' in expression
@@ -268,6 +274,33 @@ def test_package_from_nix_accepts_raw_fetchurl_metadata() -> None:
   assert value.fixed_origin is not None
   assert value.fixed_origin.url == 'https://example.test/all-cabal-hashes.tar.gz'
   assert value.fixed_origin.sha256 == Hash.from_hex(SHA_HEX)
+
+
+def test_package_from_nix_supports_jar_packages() -> None:
+  original = payload(
+    attr='junixsocket-common',
+    name='com_kohlschutter_junixsocket_junixsocket-common-2.11.1',
+    pname='com_kohlschutter_junixsocket_junixsocket-common',
+    version='2.11.1',
+    buildSystem='jar',
+    source={
+      'name': 'com_kohlschutter_junixsocket_junixsocket-common-2.11.1.jar',
+      'url': (
+        'https://repo1.maven.org/maven2/com/kohlschutter/junixsocket/'
+        'junixsocket-common/2.11.1/junixsocket-common-2.11.1.jar'
+      ),
+      'urls': [],
+      'sha256': SHA_HEX,
+      'outputHashAlgo': 'sha256',
+      'outputHashMode': 'flat',
+      'rev': '',
+    },
+  )
+  value = package_from_nix(original)
+  assert value.build_system.name == 'jar-build-system'
+  text = render_package(value)
+  assert 'from sods.pkgs.buildsystems import jar_build_system' in text
+  assert '  build_system=jar_build_system,' in text
 
 
 def test_package_from_nix_preserves_multiple_outputs() -> None:

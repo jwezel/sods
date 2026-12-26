@@ -360,6 +360,16 @@ let
           raw.${system} or ""
         else
           "";
+      # ``fetchMavenArtifact`` wrappers install a prebuilt jar from a
+      # fixed-output ``fetchurl`` exposed as the ``jar`` passthru attribute,
+      # without setting ``src`` on the wrapper derivation.
+      jarSource =
+        if (effective ? jar)
+           && builtins.isAttrs effective.jar
+           && isFixedOutputFetch effective.jar
+        then effective.jar
+        else null;
+      isJarPackage = jarSource != null && (effective.dontUnpack or false);
       # Some derivations (for example stdenv builds using ``srcs``) provide a
       # list of sources instead of a single ``src``.  Select the first
       # fetchable source so it can still be described as an origin.
@@ -367,7 +377,7 @@ let
         if (effective ? src) && effective.src != null
         then effective.src
         else if effective ? srcs then effective.srcs
-        else null;
+        else jarSource;
       src = sourceLeaf rawSrc 4;
       meta = package.meta or { };
       isFetchOnly = src == null && isFixedOutputFetch effective;
@@ -423,6 +433,7 @@ let
       availableOnHost = pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform package;
       buildSystem =
         if isFetchOnly then "fetchurl"
+        else if isJarPackage then "jar"
         else if hasInput "cmake" then "cmake"
         else if (effective ? cargoDeps) then "cargo"
         else if hasInput "meson" || hasInput "ninja" then "meson"

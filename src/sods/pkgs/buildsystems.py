@@ -233,6 +233,12 @@ elif find . \\( -iname "*.woff" -o -iname "*.woff2" \\) -print | grep -q .; then
 fi''')
 
 
+# ``fetchMavenArtifact`` packages install a prebuilt jar fetched from a Maven
+# repository into ``share/java``; there is no source tree to configure or make.
+JAR_INSTALL_SCRIPT = Text('''mkdir -p "$out/share/java"
+ln -s "$src" "$out/share/java/$(basename "$src")"''')
+
+
 @record
 class BuildSystem:
   '''A named phase list plus default configure/make flags.'''
@@ -399,6 +405,13 @@ font_build_system = BuildSystem(
   Phases.of(
     Phase('unpack', (Shell(UNPACK_SCRIPT),)),
     Phase('install', (Shell(FONT_INSTALL_SCRIPT),)),
+  ),
+)
+
+jar_build_system = BuildSystem(
+  'jar-build-system',
+  Phases.of(
+    Phase('install', (Shell(JAR_INSTALL_SCRIPT),)),
   ),
 )
 
@@ -678,6 +691,7 @@ haskell_build_system = BuildSystem(
 __all__ = [
   'BuildSystem',
   'FONT_INSTALL_SCRIPT',
+  'JAR_INSTALL_SCRIPT',
   'OPENSSL_BUILD_SCRIPT',
   'OPENSSL_CONFIGURE_SCRIPT',
   'OPENSSL_INSTALL_SCRIPT',
@@ -687,6 +701,7 @@ __all__ = [
   'font_build_system',
   'gnu_build_system',
   'haskell_build_system',
+  'jar_build_system',
   'meson_build_system',
   'openssl_build_system',
   'pyproject_build_system',
