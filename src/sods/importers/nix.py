@@ -21,6 +21,7 @@ from sods.pkgs.buildsystems import (
   font_build_system,
   gnu_build_system,
   meson_build_system,
+  openssl_build_system,
   pyproject_build_system,
   setuptools_build_system,
 )
@@ -51,6 +52,7 @@ class NixSourceUnavailableError(NixConversionError):
 
 _BUILD_SYSTEMS: dict[str, tuple[str, BuildSystem]] = {
   'gnu': ('gnu_build_system', gnu_build_system),
+  'openssl': ('openssl_build_system', openssl_build_system),
   'cmake': ('cmake_build_system', cmake_build_system),
   'fonts': ('font_build_system', font_build_system),
   'cargo': ('cargo_build_system', cargo_build_system),
@@ -58,6 +60,15 @@ _BUILD_SYSTEMS: dict[str, tuple[str, BuildSystem]] = {
   'pyproject': ('pyproject_build_system', pyproject_build_system),
   'setuptools': ('setuptools_build_system', setuptools_build_system),
 }
+
+
+def build_system_symbol(build_system: BuildSystem) -> str | None:
+  '''Return the generated-module symbol for a mapped build system.'''
+  for symbol, candidate in _BUILD_SYSTEMS.values():
+    if candidate.name == build_system.name:
+      return symbol
+  return None
+
 
 # Mirrors for ``mirror://site/path`` URLs, matching Nixpkgs' fetchurl
 # definitions.  The first HTTP(S) entry becomes the primary URL and the rest
@@ -560,19 +571,13 @@ def render_package(
   symbol = ''
   build_system = None
   if fixed_origin is None:
-    matched = next(
-      (
-        (candidate_symbol, candidate_system)
-        for candidate_symbol, candidate_system in _BUILD_SYSTEMS.values()
-        if candidate_system.name == value.build_system.name
-      ),
-      None,
-    )
-    if matched is None:
+    symbol_candidate = build_system_symbol(value.build_system)
+    if symbol_candidate is None:
       raise NixConversionError(
         f'{value.name}: unsupported build system: {value.build_system.name}'
       )
-    symbol, build_system = matched
+    symbol = symbol_candidate
+    build_system = value.build_system
   skipped_check = (
     build_system is not None
     and value.phases is not None

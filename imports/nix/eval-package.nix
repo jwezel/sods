@@ -345,6 +345,21 @@ let
       # Recipes may explicitly set ``pyproject = null``; treat only a true
       # boolean as opting into the pyproject build path.
       hasPyproject = (effective.pyproject or false) == true;
+      # OpenSSL-style recipes ship a perl ``Configure`` script (capital C)
+      # instead of an autotools ``configure``; they need a build system that
+      # passes the host target and installs with ``make install_sw``.  The
+      # script may be a plain string or a per-system attribute set.
+      configureScript =
+        let
+          raw = effective.configureScript or "";
+          system = pkgs.stdenv.hostPlatform.system;
+        in
+        if builtins.isString raw then
+          raw
+        else if builtins.isAttrs raw then
+          raw.${system} or ""
+        else
+          "";
       # Some derivations (for example stdenv builds using ``srcs``) provide a
       # list of sources instead of a single ``src``.  Select the first
       # fetchable source so it can still be described as an origin.
@@ -425,6 +440,7 @@ let
               || hasPyproject
            then "pyproject" else "setuptools")
         else if builtins.isString formatValue && formatValue == "pyproject" then "pyproject"
+        else if builtins.match "\\./Configure( .*)?" configureScript != null then "openssl"
         else if (effective ? configureFlags) || hasInput "autoconf" || hasInput "automake" || hasInput "gnu-config" then "gnu"
         else "unknown";
       # A Nix stdenv (and its variants such as gccStdenv or clangStdenv) is a

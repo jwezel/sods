@@ -115,6 +115,13 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'sourceMetadata =' in expression
   assert 'if sourceMetadata == null then null' in expression
   assert 'sourceReason = sourceReason;' in expression
+  assert 'configureScript =' in expression
+  assert 'raw = effective.configureScript or "";' in expression
+  assert 'else if builtins.isAttrs raw then' in expression
+  assert (
+    'else if builtins.match "\\\\./Configure( .*)?" configureScript != null then "openssl"'
+    in expression
+  )
 
 
 def test_eval_package_nix_resolves_sibling_wrapper_sources() -> None:
@@ -296,6 +303,17 @@ def test_package_from_nix_runs_check_by_default() -> None:
   value = package_from_nix(payload())
   assert value.phases is None
   assert 'phases=' not in render_package(value)
+
+
+def test_package_from_nix_openssl_has_no_check_skip() -> None:
+  '''The OpenSSL build system has no check phase, so doCheck adds no override.'''
+  value = package_from_nix(payload(buildSystem='openssl', doCheck=False))
+  assert value.build_system.name == 'openssl-build-system'
+  assert value.phases is None
+  text = render_package(value)
+  assert 'from sods.pkgs.buildsystems import openssl_build_system' in text
+  assert 'build_system=openssl_build_system,' in text
+  assert 'phases=' not in text
 
 
 def test_render_package_includes_dependency_inputs() -> None:
@@ -680,6 +698,7 @@ def test_package_from_nix_uses_nix_resolved_mirror_urls() -> None:
   ('build_system', 'symbol'),
   [
     ('gnu', 'gnu_build_system'),
+    ('openssl', 'openssl_build_system'),
     ('cmake', 'cmake_build_system'),
     ('fonts', 'font_build_system'),
     ('cargo', 'cargo_build_system'),

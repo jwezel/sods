@@ -17,6 +17,7 @@ from sods.pkgs.buildsystems import (
   font_build_system,
   gnu_build_system,
   meson_build_system,
+  openssl_build_system,
   setuptools_build_system,
 )
 from sods.pkgs.packages.sqlite import sqlite
@@ -75,6 +76,35 @@ def test_gnu_phases_configure_skips_missing_configure_script() -> None:
   assert script.startswith('if [ -x ./configure ]; then\n')
   assert script.endswith('\nfi')
   assert './configure --prefix="$out"' in script
+
+
+def test_openssl_phases_run_perl_configure_and_install_sw() -> None:
+  assert openssl_build_system.phases.names() == (
+    'unpack',
+    'configure',
+    'build',
+    'install',
+  )
+  steps = openssl_build_system.phases.get('configure').steps
+  assert isinstance(steps[0], Shell)
+  assert steps[0].script is GNU_ENVIRONMENT_SCRIPT
+  assert isinstance(steps[1], Shell)
+  script = steps[1].script.value
+  # Prefer the perl supplied by the SODS inputs, falling back to the host.
+  assert "sed -n 's/^perl=//p; s/^perl-[0-9][0-9.]*=//p'" in script
+  assert 'command -v perl' in script
+  assert './Configure "$target"' in script
+  assert 'x86_64|amd64) target=linux-x86_64 ;;' in script
+  assert '--prefix="$out" --libdir=lib' in script
+  assert '--openssldir=etc/ssl shared' in script
+  assert '$SODS_CONFIGURE_FLAGS' in script
+  build = openssl_build_system.phases.get('build').steps[0]
+  assert isinstance(build, Shell)
+  assert 'make -j"${SODS_JOBS:-1}" PERL="$perl"' in build.script.value
+  install = openssl_build_system.phases.get('install').steps[0]
+  assert isinstance(install, Shell)
+  assert 'make PERL="$perl" install_sw install_ssldirs' in install.script.value
+  assert 'check' not in openssl_build_system.phases.names()
 
 
 def test_setuptools_phases_install_without_pip_and_build_dist() -> None:

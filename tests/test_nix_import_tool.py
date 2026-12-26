@@ -857,6 +857,92 @@ def test_queued_target_still_refreshes_dependency_check_skip(
   assert (repo / 'imports/queue/nix/demo.json').is_file()
 
 
+def test_stale_dependency_module_switches_build_system(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency_node = graph['depdemo.drv']
+  assert isinstance(dependency_node, dict)
+  dependency_node['buildSystem'] = 'openssl'
+  module = _write_existing_module(repo, 'depdemo', _existing_gnu_module('depdemo'))
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True, exist_ok=True)
+  manifest_path.write_text(
+    json.dumps(_manifest_with_dependencies(['depdemo']), indent=2) + '\n',
+    encoding='utf-8',
+  )
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  text = module.read_text(encoding='utf-8')
+  assert 'from sods.pkgs.buildsystems import openssl_build_system' in text
+  assert '  build_system=openssl_build_system,' in text
+  assert 'gnu_build_system' not in text
+  # A second pass over the refreshed graph is a no-op.
+  refreshed = tool._refresh_build_systems(repo, metadata)  # type: ignore[attr-defined]
+  assert refreshed == []
+  assert module.read_text(encoding='utf-8') == text
+
+
+def test_stale_build_system_refresh_leaves_custom_modules_alone(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  root = graph['root.drv']
+  assert isinstance(root, dict)
+  dependency_keys = ['depdemo.drv']
+  for name in ('depcustom', 'dephand'):
+    node = dict(_payload(name))
+    node['drvPath'] = f'{name}.drv'
+    node['dependencies'] = []
+    node['buildSystem'] = 'openssl'
+    graph[f'{name}.drv'] = node
+    dependency_keys.append(f'{name}.drv')
+  root['dependencies'] = dependency_keys
+  dependency_node = graph['depdemo.drv']
+  assert isinstance(dependency_node, dict)
+  dependency_node['buildSystem'] = 'openssl'
+  stale = _write_existing_module(repo, 'depdemo', _existing_gnu_module('depdemo'))
+  custom = _write_existing_module(
+    repo,
+    'depcustom',
+    _existing_gnu_module(
+      'depcustom', phases="  phases=gnu_build_system.phases.skip('install'),"
+    ),
+  )
+  hand = _write_existing_module(
+    repo, 'dephand', _existing_gnu_module('dephand', header=False)
+  )
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True, exist_ok=True)
+  manifest_path.write_text(
+    json.dumps(
+      _manifest_with_dependencies(['depdemo', 'depcustom', 'dephand']),
+      indent=2,
+    )
+    + '\n',
+    encoding='utf-8',
+  )
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  assert '  build_system=openssl_build_system,' in stale.read_text(encoding='utf-8')
+  assert custom.read_text(encoding='utf-8') == _existing_gnu_module(
+    'depcustom', phases="  phases=gnu_build_system.phases.skip('install'),"
+  )
+  assert hand.read_text(encoding='utf-8') == _existing_gnu_module(
+    'dephand', header=False
+  )
+
+
 def test_dependency_without_fetchable_source_uses_host_toolchain(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -292,6 +292,97 @@ def _gnu_phases() -> Phases:
 
 gnu_build_system = BuildSystem('gnu-build-system', _gnu_phases())
 
+
+# OpenSSL recipes ship a perl ``Configure`` script (capital C) rather than an
+# autotools ``configure`` script.  Configure takes the build target on its
+# command line and the generated Makefile installs libraries, headers, and
+# tools with ``install_sw install_ssldirs``; the default ``install`` target
+# also rebuilds the HTML manual, which takes minutes and no generated SODS
+# package splits documentation into its own output.
+_OPENSSL_PERL_FUNCTION = '''sods_openssl_perl() {
+  root=$(printf '%s\\n' "${SODS_INPUTS:-}" |
+    sed -n 's/^perl=//p; s/^perl-[0-9][0-9.]*=//p' | head -n 1)
+  if [ -n "$root" ] && [ -x "$root/bin/perl" ]; then
+    printf '%s\\n' "$root/bin/perl"
+    return 0
+  fi
+  command -v perl
+}'''
+
+OPENSSL_CONFIGURE_SCRIPT = Text(_OPENSSL_PERL_FUNCTION + '''
+perl=$(sods_openssl_perl)
+if [ -z "$perl" ]; then
+  echo "openssl-build-system: no perl interpreter found" >&2
+  exit 1
+fi
+if [ ! -f ./Configure ]; then
+  echo "openssl-build-system: source has no Configure script" >&2
+  exit 1
+fi
+case $(uname -m 2>/dev/null || echo x86_64) in
+  x86_64|amd64) target=linux-x86_64 ;;
+  aarch64|arm64) target=linux-aarch64 ;;
+  armv5*|armv6*|armv7*) target=linux-armv4 ;;
+  i386|i486|i586|i686) target=linux-elf ;;
+  ppc64) target=linux-ppc64 ;;
+  ppc64le) target=linux-ppc64le ;;
+  riscv64) target=linux64-riscv64 ;;
+  s390x) target=linux64-s390x ;;
+  *)
+    echo "openssl-build-system: unsupported machine: $(uname -m)" >&2
+    exit 1
+    ;;
+esac
+set --
+while IFS= read -r flag; do
+  if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+done <<EOF
+$SODS_CONFIGURE_FLAGS
+EOF
+"$perl" ./Configure "$target" --prefix="$out" --libdir=lib \\
+  --openssldir=etc/ssl shared "$@"''')
+
+OPENSSL_BUILD_SCRIPT = Text(_OPENSSL_PERL_FUNCTION + '''
+perl=$(sods_openssl_perl)
+if [ -z "$perl" ]; then
+  echo "openssl-build-system: no perl interpreter found" >&2
+  exit 1
+fi
+set --
+while IFS= read -r flag; do
+  if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+done <<EOF
+$SODS_MAKE_FLAGS
+EOF
+make -j"${SODS_JOBS:-1}" PERL="$perl" "$@"''')
+
+OPENSSL_INSTALL_SCRIPT = Text(_OPENSSL_PERL_FUNCTION + '''
+perl=$(sods_openssl_perl)
+if [ -z "$perl" ]; then
+  echo "openssl-build-system: no perl interpreter found" >&2
+  exit 1
+fi
+set --
+while IFS= read -r flag; do
+  if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+done <<EOF
+$SODS_MAKE_FLAGS
+EOF
+make PERL="$perl" install_sw install_ssldirs "$@"''')
+
+openssl_build_system = BuildSystem(
+  'openssl-build-system',
+  Phases.of(
+    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+    Phase(
+      'configure',
+      (Shell(GNU_ENVIRONMENT_SCRIPT), Shell(OPENSSL_CONFIGURE_SCRIPT)),
+    ),
+    Phase('build', (Shell(OPENSSL_BUILD_SCRIPT),)),
+    Phase('install', (Shell(OPENSSL_INSTALL_SCRIPT),)),
+  ),
+)
+
 copy_build_system = BuildSystem(
   'copy-build-system',
   Phases.of(
@@ -587,6 +678,9 @@ haskell_build_system = BuildSystem(
 __all__ = [
   'BuildSystem',
   'FONT_INSTALL_SCRIPT',
+  'OPENSSL_BUILD_SCRIPT',
+  'OPENSSL_CONFIGURE_SCRIPT',
+  'OPENSSL_INSTALL_SCRIPT',
   'cargo_build_system',
   'cmake_build_system',
   'copy_build_system',
@@ -594,6 +688,7 @@ __all__ = [
   'gnu_build_system',
   'haskell_build_system',
   'meson_build_system',
+  'openssl_build_system',
   'pyproject_build_system',
   'setuptools_build_system',
   'trivial_build_system',
