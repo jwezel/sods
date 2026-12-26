@@ -41,7 +41,10 @@ The importer therefore keeps one `needs-triage` entry per package name and
 records the sibling attributes as `already-queued` without metadata. A parked
 sibling becomes pending again once its canonical entry leaves triage, because
 the cause of the shared failure (an importer bug or a missing wrapper source)
-may then be resolved for the sibling as well.
+may then be resolved for the sibling as well. When the canonical entry's
+package is imported into the manifest, re-evaluating the sibling records it in
+that manifest entry's `aliases` list instead of queueing it for triage, since
+triage would only rediscover the already imported package.
 
 ## Source metadata resolution
 

@@ -160,6 +160,31 @@ def _load_queued_identities(output_repo: Path, revision: str) -> dict[str, str]:
   return identities
 
 
+def _manifest_provided_name(
+  manifest: dict[str, dict[str, Any]], metadata: dict[str, Any] | None, attr: str
+) -> str | None:
+  '''Return the manifest package that already provides a failed attr's package.
+
+  A Nixpkgs attribute that cannot be converted may still name a package that
+  is already imported: sibling attributes of an imported package (for example
+  ``electron_43`` for the ``electron-bin`` import) and versioned attrs whose
+  canonical attribute was imported (for example ``corepack_24`` for
+  ``corepack_22``).  Queueing them for triage only spends a session
+  rediscovering the same package, so the importer records them as aliases.
+  The eval payload's ``attr`` must name the same package identity so a plain
+  pname collision cannot alias a different package.
+  '''
+  if not isinstance(metadata, dict):
+    return None
+  identity = _queue_identity(attr, metadata)
+  if metadata.get('attr') != identity:
+    return None
+  entry = manifest.get(identity)
+  if entry is None or entry.get('attr') == attr:
+    return None
+  return identity
+
+
 def _module_path(output_repo: Path, module: str) -> Path:
   return output_repo / 'src' / 'sods_packages' / 'imported' / f'{module}.py'
 
@@ -938,6 +963,19 @@ def run_import(
     except (OSError, ValueError, SodsError) as error:
       message = str(error)
       identity = _queue_identity(attr, metadata)
+      provided = _manifest_provided_name(manifest, metadata, attr)
+      if provided is not None:
+        # The package is already imported under another attribute, so triage
+        # would only rediscover it.  Record the attribute as an alias of the
+        # imported package and drop any stale queue entry for it.
+        _add_alias(manifest, provided, attr)
+        queue_file = _queue_path(output_root, attr)
+        if queue_file.is_file():
+          queue_file.unlink()
+        results.append(
+          ImportResult(attr=attr, package=provided, module=manifest[provided]['module'])
+        )
+        continue
       canonical = queued_identities.get(identity)
       if canonical is not None and canonical != attr:
         # Another attribute of the same package already has a triage entry.

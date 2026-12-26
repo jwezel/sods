@@ -1367,6 +1367,85 @@ def test_dependency_cycle_is_queued(
   assert not (repo / 'src/sods_packages/imported/nix_demo.py').exists()
 
 
+def test_failed_attr_of_an_imported_package_is_aliased_not_queued(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True)
+  manifest_path.write_text(
+    json.dumps(
+      {
+        'demo': {
+          'attr': 'demo-bin',
+          'module': 'nix_demo',
+          'variable': 'nix_demo',
+          'nixpkgs_rev': REV,
+        }
+      }
+    ),
+    encoding='utf-8',
+  )
+  module_path = repo / 'src/sods_packages/imported/nix_demo.py'
+  module_path.parent.mkdir(parents=True)
+  module_path.write_text('# hand-written\n', encoding='utf-8')
+  queue_path = repo / 'imports/queue/nix/demo_43.json'
+  queue_path.parent.mkdir(parents=True)
+  queue_path.write_text('{}\n', encoding='utf-8')
+  # A versioned sibling of an imported package: the eval payload names the
+  # imported package, so triage would only rediscover it.
+  sibling = _payload('demo')
+  sibling['attr'] = 'demo'
+  sibling['name'] = 'demo-43.8'
+  sibling['version'] = '43.8'
+  tool, targets, metadata = _setup(tmp_path, ['demo_43'], {'demo_43': sibling})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert 'imported demo_43 -> src/sods_packages/imported/nix_demo.py' in output
+  assert 'summary: 1 imported, 0 queued' in output
+  assert not queue_path.exists()
+  assert module_path.read_text(encoding='utf-8') == '# hand-written\n'
+  manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  assert set(manifest) == {'demo'}
+  assert manifest['demo']['attr'] == 'demo-bin'
+  assert manifest['demo']['aliases'] == ['demo_43']
+
+
+def test_failed_attr_of_an_imported_package_needs_matching_identity(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True)
+  manifest_path.write_text(
+    json.dumps(
+      {
+        'demo': {
+          'attr': 'demo',
+          'module': 'nix_demo',
+          'variable': 'nix_demo',
+          'nixpkgs_rev': REV,
+        }
+      }
+    ),
+    encoding='utf-8',
+  )
+  # The eval payload does not name ``demo`` as the package identity, so a
+  # plain pname match must not alias this attr to the imported package.
+  unrelated = _payload('demo', build_system='waf')
+  unrelated['attr'] = 'demo-other'
+  tool, targets, metadata = _setup(tmp_path, ['demo_other'], {'demo_other': unrelated})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  output = capsys.readouterr().out
+  assert 'queued demo_other -> imports/queue/nix/demo_other.json' in output
+  queue = json.loads(
+    (repo / 'imports/queue/nix/demo_other.json').read_text(encoding='utf-8')
+  )
+  assert queue['status'] == 'needs-triage'
+  manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  assert 'aliases' not in manifest['demo']
+
+
 def test_renamed_alias_reuses_the_existing_package(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
