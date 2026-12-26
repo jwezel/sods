@@ -36,10 +36,11 @@ Procedure:
    an `applyPatches` wrapper whose patches SODS cannot represent, or a VCS
    scheme SODS does not fetch (`lp:` Bazaar, CVS). Do not invent a URL
    or hash; leave it for manual packaging.
-   A Nix stdenv (`stdenv-linux`, `gccStdenv`, `clangStdenv`, ...) is a build
-   environment, not a package. If a queue entry is an stdenv variant, the
-   importer classifies it `not-a-package`; do not write a manual package or a
-   `needs-human` outcome for it — report the classification as the error.
+   A Nix stdenv (`stdenv-linux`, `gccStdenv`, `clangStdenv`, ...) or a
+   `makeSetupHook` setup hook (`installShellFiles`, `*-hook`, ...) is a build
+   environment, not a package. If a queue entry is one of them, the importer
+   classifies it `not-a-package`; do not write a manual package or a
+   `needs-human` outcome for it — write the `not-a-package` outcome.
 2. If the failure is systemic (mirror URLs, recursive source hashes, multiple
    outputs, missing build system, importer heuristic), fix it in the main SODS
    repository (`src/sods/importers/nix.py`, `imports/nix/eval-package.nix`,
@@ -54,12 +55,16 @@ Procedure:
 6. Do not commit or push. Write the outcome JSON exactly as requested in the
    prompt. Reserve `needs-human` for a definitive conclusion (source-less
    recipe, unsupported build system, graph above the importer limit, missing
-   dependency); when a slow dependency chain exhausts the session budget while
-   the package still looks buildable, write `incomplete` and name the fixes you
-   applied plus the remaining work. The harness preserves your uncommitted
-   changes in both repositories and restores them at the start of the retry
-   session (the prompt then opens with a note saying so: review the restored
-   diff with `git status`/`git diff` before continuing).
+   dependency); when the attr matches a terminal importer classification
+   (`not-a-package`, `source-unavailable`, `unsupported-platform`,
+   `already-provided`, `already-queued`, `unknown-attribute`), write that
+   status as the outcome so the entry retires; when a slow dependency chain
+   exhausts the session budget while the package still looks buildable, write
+   `incomplete` and name the fixes you applied plus the remaining work. The
+   harness preserves your uncommitted changes in both repositories and restores
+   them at the start of the retry session (the prompt then opens with a note
+   saying so: review the restored diff with `git status`/`git diff` before
+   continuing).
 
 Do not install system packages with `apt`, `pip`, or other host package
 managers to satisfy build or runtime dependencies. Dependencies must be SODS

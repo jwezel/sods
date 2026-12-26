@@ -478,6 +478,7 @@ def record_failure(
   *,
   terminal: bool = False,
   incomplete: bool = False,
+  status: str | None = None,
 ) -> dict[str, Any]:
   '''Record a failed triage attempt; ``terminal`` retires the entry at once.
 
@@ -486,6 +487,12 @@ def record_failure(
   build system, graph above the importer limit).  Retrying it only repeats the
   same conclusion in fresh sessions, so such entries become ``needs-human``
   immediately instead of consuming the remaining attempts.
+
+  A session can also confirm one of the importer's terminal classifications
+  (a Nix build hook ``not-a-package``, an unfetchable ``source-unavailable``
+  source, an ``unsupported-platform``, ...).  ``status`` records that exact
+  status so the entry leaves the triage loop the same way an importer retry
+  reclassification would.
 
   An ``incomplete`` outcome is the opposite: the session ran out of budget
   while the package still looked buildable, and its preserved changes plus the
@@ -501,7 +508,9 @@ def record_failure(
     attempts = min(attempts, max(0, max_attempts - 1))
   data['attempts'] = attempts
   data['last_triage_error'] = error[:2000]
-  if terminal or attempts >= max_attempts:
+  if status is not None:
+    data['status'] = status
+  elif terminal or attempts >= max_attempts:
     data['status'] = 'needs-human'
   entry.path.write_text(
     json.dumps(data, indent=2, sort_keys=True) + '\n', encoding='utf-8'
@@ -510,6 +519,21 @@ def record_failure(
 
 
 _TRIAGE_QUEUE_STATUSES = frozenset(('needs-triage', 'needs-human'))
+
+# Terminal statuses the importer writes for attrs that leave the triage loop
+# without producing a package (build hooks, unsupported platforms, unfetchable
+# sources, duplicates, provided names, attrs missing from Nixpkgs).  A triage
+# session that confirms one of them reports it as the outcome status.
+_TERMINAL_IMPORT_STATUSES = frozenset(
+  (
+    'already-provided',
+    'already-queued',
+    'not-a-package',
+    'source-unavailable',
+    'unknown-attribute',
+    'unsupported-platform',
+  )
+)
 
 
 def _queue_reclassification(path: Path, original_queue: str) -> str | None:
@@ -1212,6 +1236,11 @@ def run_one(
     if isinstance(outcome_error, str)
     else f'hermes failed (exit {hermes_status}) or build validation failed'
   )
+  terminal_status = (
+    outcome_status
+    if isinstance(outcome_status, str) and outcome_status in _TERMINAL_IMPORT_STATUSES
+    else None
+  )
   # Both checkouts are about to be reset to upstream main; save the session's
   # uncommitted fixes first so the retry starts from them.
   preserved = _preserve_failed_changes(paths, entry, publisher_sods, publisher_packages)
@@ -1232,6 +1261,18 @@ def run_one(
         target = QueueEntry(path=path_for_entry, attr=entry.attr, data=data)
     except (OSError, ValueError):
       target = None
+  if terminal_status is not None:
+    # The session confirmed an importer terminal classification (for example
+    # a Nix setup hook with ``not-a-package``): record that exact status so
+    # the entry leaves the triage loop instead of being retried for the same
+    # conclusion.
+    if target is not None:
+      record_failure(target, error, max_attempts, status=terminal_status)
+      publisher_packages.publish(
+        f'nix-triage: reclassify {entry.attr} ({terminal_status})'
+      )
+    print(f'triage: reclassified {entry.attr} as {terminal_status}: {error}')
+    return 0
   # Only a ``needs-human`` outcome retires the entry: it states the package
   # cannot be built (source-less recipe, unsupported build system, graph above
   # the importer limit).  An ``incomplete`` outcome (a slow dependency chain

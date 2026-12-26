@@ -64,10 +64,11 @@ Rules:
    an `applyPatches` wrapper whose patches SODS cannot represent, or a VCS
    scheme SODS does not fetch (`lp:` Bazaar, CVS). Do not invent a URL
    or hash; leave it for manual packaging.
-10. A Nix stdenv (`stdenv-linux`, `gccStdenv`, `clangStdenv`, ...) is a build
-    environment, not a package. If a queue entry is an stdenv variant, the
-    importer classifies it `not-a-package`; do not write a manual package or a
-    `needs-human` outcome for it — report the classification as the error.
+10. A Nix stdenv (`stdenv-linux`, `gccStdenv`, `clangStdenv`, ...) or a
+    `makeSetupHook` setup hook (`installShellFiles`, `*-hook`, ...) is a build
+    environment, not a package. The importer classifies it `not-a-package`;
+    do not write a manual package or a `needs-human` outcome for it — write
+    the `not-a-package` outcome described below.
 
 Useful commands:
 - Write the attr to `/tmp/triage-targets.txt` and re-run conversion:
@@ -103,3 +104,11 @@ attempt did not reach a verdict, choose the outcome that matches why:
   required dependency cannot be provided as a SODS package. This outcome
   retires the queue entry immediately, so never use it for an attempt that
   merely ran out of budget.
+- `{"status": "<terminal importer status>", "error": "<concise reason>"}` when
+  the attr is one the importer classifies as leaving triage without a package:
+  `not-a-package` (Nix build hook or stdenv), `source-unavailable` (local,
+  `requireFile` or unsupported VCS source), `unsupported-platform`,
+  `already-provided` (a built-in SODS package provides the name),
+  `already-queued` (duplicate of another queue entry), or `unknown-attribute`
+  (absent from the pinned Nixpkgs). The harness records the entry with that
+  status and retires it immediately instead of spending a retry.

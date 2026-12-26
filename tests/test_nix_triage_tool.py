@@ -391,6 +391,83 @@ def test_record_failure_incomplete_keeps_entry_selectable(tmp_path: Path) -> Non
   assert selected.attr == 'x'
 
 
+def test_record_failure_terminal_status_records_classification(tmp_path: Path) -> None:
+  '''A terminal importer status retires the entry under that exact status.'''
+  tool = _load_tool()
+  path = _entry(tmp_path / 'hook.json', 'hook')
+  entry = tool.select_next_entry(tmp_path, max_attempts=3)  # type: ignore[attr-defined]
+  assert entry is not None
+  updated = tool.record_failure(  # type: ignore[attr-defined]
+    entry,
+    'hook: Nix build hook (not a standalone package)',
+    3,
+    status='not-a-package',
+  )
+  assert updated['status'] == 'not-a-package'
+  assert updated['attempts'] == 1
+  assert (
+    updated['last_triage_error'] == 'hook: Nix build hook (not a standalone package)'
+  )
+  saved = json.loads(path.read_text(encoding='utf-8'))
+  assert saved['status'] == 'not-a-package'
+  assert tool.select_next_entry(tmp_path, max_attempts=3) is None  # type: ignore[attr-defined]
+
+
+def test_terminal_outcome_status_retires_entry(tmp_path: Path) -> None:
+  '''A session that confirms an importer terminal classification retires it.
+
+  A triage session can establish that an attr is a Nix setup hook (or an
+  unfetchable source, duplicate, ...) and report that status as its outcome.
+  Recording it as an ordinary failed attempt would keep a package-less attr in
+  the triage loop for another session to rediscover the same conclusion.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  path = _entry(queue_dir / 'installShellFiles.json', 'installShellFiles')
+  pushed: list[tuple[str, str]] = []
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    paths.outcome_file.write_text(
+      json.dumps(
+        {
+          'status': 'not-a-package',
+          'error': 'install-shell-files: Nix build hook (not a standalone package)',
+        }
+      ),
+      encoding='utf-8',
+    )
+    return 0
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      hermes_bin='hermes',
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_FakePublisher('packages', pushed),
+    )
+    == 0
+  )
+  saved = json.loads(path.read_text(encoding='utf-8'))
+  assert saved['status'] == 'not-a-package'
+  assert saved['attempts'] == 1
+  assert (
+    saved['last_triage_error']
+    == 'install-shell-files: Nix build hook (not a standalone package)'
+  )
+  assert (
+    'packages',
+    'nix-triage: reclassify installShellFiles (not-a-package)',
+  ) in pushed
+  assert tool.select_next_entry(queue_dir) is None  # type: ignore[attr-defined]
+
+
 def test_import_retry_success_skips_hermes_session(tmp_path: Path) -> None:
   tool = _load_tool()
   paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
