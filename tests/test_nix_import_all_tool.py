@@ -130,6 +130,88 @@ def test_pending_attrs_skips_canonical_name_of_queued_alias(tmp_path: Path) -> N
   ) == ['citrix']
 
 
+def test_pending_attrs_requeues_already_queued_after_canonical_resolved(
+  tmp_path: Path,
+) -> None:
+  tool = _load_tool()
+  repo = tmp_path / 'repo'
+  imports = repo / 'imports' / 'nix'
+  queue = repo / 'imports' / 'queue' / 'nix'
+  imports.mkdir(parents=True)
+  queue.mkdir(parents=True)
+  (imports / 'imported.json').write_text(
+    json.dumps(
+      {
+        'bolt': {
+          'attr': 'bolt',
+          'module': 'nix_bolt',
+          'variable': 'nix_bolt',
+          'nixpkgs_rev': REV,
+        }
+      }
+    ),
+    encoding='utf-8',
+  )
+  # The canonical attribute imported, so its sibling's parked failure cause
+  # may be gone; it must become pending again instead of staying dropped.
+  (queue / 'bolt_20.json').write_text(
+    json.dumps(
+      {
+        'attr': 'bolt_20',
+        'nixpkgs_rev': REV,
+        'status': 'already-queued',
+        'error': 'bolt: already queued for triage as bolt',
+        'canonical': 'bolt',
+      }
+    ),
+    encoding='utf-8',
+  )
+  assert tool.pending_attrs(  # type: ignore[attr-defined]
+    repo, ['bolt', 'bolt_20', 'bolt_21'], REV
+  ) == ['bolt_20', 'bolt_21']
+
+
+def test_pending_attrs_skips_already_queued_while_canonical_in_triage(
+  tmp_path: Path,
+) -> None:
+  tool = _load_tool()
+  repo = tmp_path / 'repo'
+  imports = repo / 'imports' / 'nix'
+  queue = repo / 'imports' / 'queue' / 'nix'
+  imports.mkdir(parents=True)
+  queue.mkdir(parents=True)
+  (imports / 'imported.json').write_text('{}', encoding='utf-8')
+  (queue / 'citrix_workspace.json').write_text(
+    json.dumps(
+      {
+        'attr': 'citrix_workspace',
+        'nixpkgs_rev': REV,
+        'status': 'needs-triage',
+        'error': 'citrix-workspace: source has no fetchable URL',
+      }
+    ),
+    encoding='utf-8',
+  )
+  (queue / 'citrix_workspace_26_04_0.json').write_text(
+    json.dumps(
+      {
+        'attr': 'citrix_workspace_26_04_0',
+        'nixpkgs_rev': REV,
+        'status': 'already-queued',
+        'error': 'citrix-workspace: already queued for triage as citrix_workspace',
+        'canonical': 'citrix_workspace',
+      }
+    ),
+    encoding='utf-8',
+  )
+  assert (
+    tool.pending_attrs(  # type: ignore[attr-defined]
+      repo, ['citrix_workspace', 'citrix_workspace_26_04_0'], REV
+    )
+    == []
+  )
+
+
 def test_pending_attrs_skips_blacklisted_current_revision(tmp_path: Path) -> None:
   tool = _load_tool()
   repo = tmp_path / 'repo'

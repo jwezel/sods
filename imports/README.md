@@ -38,7 +38,10 @@ Nixpkgs exposes the same package under several attributes (versioned attrs,
 stdenv or wrapper variants, `-with-plugins` aliases). Each would fail
 conversion the same way and queue its own triage session and dependency graph.
 The importer therefore keeps one `needs-triage` entry per package name and
-records the sibling attributes as `already-queued` without metadata.
+records the sibling attributes as `already-queued` without metadata. A parked
+sibling becomes pending again once its canonical entry leaves triage, because
+the cause of the shared failure (an importer bug or a missing wrapper source)
+may then be resolved for the sibling as well.
 
 ## Source metadata resolution
 
