@@ -1639,7 +1639,7 @@ def _avro_digest_module() -> str:
 
 
 def test_root_module_slug_collision_keeps_other_package_module(
-  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+  tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
   repo = tmp_path / 'repo'
   repo.mkdir()
@@ -1652,6 +1652,9 @@ def test_root_module_slug_collision_keeps_other_package_module(
   tool, targets, metadata_dir = _setup(
     tmp_path, ['avro-c'], {'avro_c': _payload('avro-c')}
   )
+  # The installed package set may provide these fixture names; keep the test
+  # independent of whatever package sets the environment has installed.
+  monkeypatch.setattr(tool, 'PACKAGES', {})  # type: ignore[attr-defined]
   assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
   module = _avro_digest_module()
   output = capsys.readouterr().out
@@ -1688,7 +1691,7 @@ def _avro_graph_metadata(root_name: str = 'demo') -> dict[str, object]:
 
 
 def test_dependency_module_slug_collision_gets_unique_module(
-  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+  tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
   repo = tmp_path / 'repo'
   repo.mkdir()
@@ -1701,6 +1704,9 @@ def test_dependency_module_slug_collision_gets_unique_module(
   tool, targets, metadata_dir = _setup(
     tmp_path, ['demo'], {'demo': _avro_graph_metadata()}
   )
+  # The installed package set may provide these fixture names; keep the test
+  # independent of whatever package sets the environment has installed.
+  monkeypatch.setattr(tool, 'PACKAGES', {})  # type: ignore[attr-defined]
   assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
   module = _avro_digest_module()
   assert existing.read_text(encoding='utf-8') == _avro_cpp_module()
@@ -1717,7 +1723,7 @@ def test_dependency_module_slug_collision_gets_unique_module(
 
 
 def test_refresh_leaves_module_owned_by_another_package_alone(
-  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+  tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
   repo = tmp_path / 'repo'
   repo.mkdir()
@@ -1734,6 +1740,9 @@ def test_refresh_leaves_module_owned_by_another_package_alone(
   assert isinstance(node, dict)
   node['buildSystem'] = 'openssl'
   tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  # The installed package set may provide these fixture names; keep the test
+  # independent of whatever package sets the environment has installed.
+  monkeypatch.setattr(tool, 'PACKAGES', {})  # type: ignore[attr-defined]
   assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
   assert existing.read_text(encoding='utf-8') == _avro_cpp_module()
   manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
