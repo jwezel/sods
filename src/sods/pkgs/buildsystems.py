@@ -32,9 +32,21 @@ if [ -n "${SODS_SOURCE_ROOT:-}" ]; then
 fi''')
 
 # Regenerate the autotools build files when the source checkout ships only
-# configure.ac, matching Guix's bootstrap phase.
+# configure.ac, matching Guix's bootstrap phase.  Sources whose configure.ac
+# lives outside the standard m4 search path (SWIG keeps its macros in
+# Tools/config and bootstraps with aclocal -I Tools/config through
+# autogen.sh) need that project script instead; Nixpkgs runs it in
+# preConfigure for such packages, so fall back to it when plain autoreconf
+# fails.
 BOOTSTRAP_SCRIPT = Text('''if [ ! -x ./configure ] && [ -f configure.ac ]; then
-  autoreconf -vif
+  if ! autoreconf -vif; then
+    if [ ! -f ./autogen.sh ]; then
+      echo 'bootstrap: autoreconf failed and no autogen.sh is available' >&2
+      exit 1
+    fi
+    echo 'bootstrap: autoreconf failed; running autogen.sh' >&2
+    if [ -x ./autogen.sh ]; then ./autogen.sh; else sh ./autogen.sh; fi
+  fi
 fi''')
 
 # Plain Makefile packages have no configure script; match Nixpkgs' configure

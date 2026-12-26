@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+from pathlib import Path
+
 from sods.pkgs.buildsystems import (
   BOOTSTRAP_SCRIPT,
   CMAKE_CONFIGURE_SCRIPT,
@@ -42,6 +46,53 @@ def test_bootstrap_phase_runs_autoreconf_before_configure() -> None:
   assert names.index('bootstrap') + 1 == names.index('configure')
   assert 'autoreconf -vif' in BOOTSTRAP_SCRIPT.value
   assert '[ -f configure.ac ]' in BOOTSTRAP_SCRIPT.value
+
+
+def test_bootstrap_phase_falls_back_to_autogen_script(tmp_path: Path) -> None:
+  '''SWIG keeps its m4 macros in Tools/config and needs ./autogen.sh.'''
+  tools = tmp_path / 'tools'
+  tools.mkdir()
+  autoreconf = tools / 'autoreconf'
+  autoreconf.write_text('#!/bin/sh\necho "autoreconf: undefined macro" >&2\nexit 1\n')
+  autoreconf.chmod(0o755)
+  work = tmp_path / 'build'
+  work.mkdir()
+  (work / 'configure.ac').write_text('AC_INIT([demo], [1])\n')
+  autogen = work / 'autogen.sh'
+  autogen.write_text('#!/bin/sh\necho autogen > autogen.ran\n')
+  autogen.chmod(0o755)
+  environment = dict(os.environ, PATH=f'{tools}:{os.environ["PATH"]}')
+  result = subprocess.run(
+    ['bash', '-e', '-c', BOOTSTRAP_SCRIPT.value],
+    cwd=work,
+    env=environment,
+    capture_output=True,
+    text=True,
+  )
+  assert result.returncode == 0, result.stderr
+  assert (work / 'autogen.ran').is_file()
+  assert 'running autogen.sh' in result.stderr
+
+
+def test_bootstrap_phase_fails_without_autogen_script(tmp_path: Path) -> None:
+  tools = tmp_path / 'tools'
+  tools.mkdir()
+  autoreconf = tools / 'autoreconf'
+  autoreconf.write_text('#!/bin/sh\nexit 1\n')
+  autoreconf.chmod(0o755)
+  work = tmp_path / 'build'
+  work.mkdir()
+  (work / 'configure.ac').write_text('AC_INIT([demo], [1])\n')
+  environment = dict(os.environ, PATH=f'{tools}:{os.environ["PATH"]}')
+  result = subprocess.run(
+    ['bash', '-e', '-c', BOOTSTRAP_SCRIPT.value],
+    cwd=work,
+    env=environment,
+    capture_output=True,
+    text=True,
+  )
+  assert result.returncode != 0
+  assert 'no autogen.sh' in result.stderr
 
 
 def test_gnu_build_phase_uses_parallel_make_jobs() -> None:
