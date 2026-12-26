@@ -142,6 +142,15 @@ package again, and removes any stale queue entry for the alias. The batch
 importer treats manifest aliases as processed alongside their canonical
 attribute.
 
+Module names are derived from the package name, so names that sanitize to the
+same Python identifier (for example `avro-c` and `avro-c++`, which both yield
+`nix_avro_c`) would otherwise overwrite each other's generated module and leave
+a manifest entry pointing at a package with a different name, which makes the
+whole generated package set fail to load. When the plain module name is owned
+by another manifest package, the importer appends a digest of the package name
+(`nix_avro_c_3336041f`); the mapping is deterministic, and the build-system and
+check-skip refreshers only touch the module their graph node actually owns.
+
 Python and Cargo packages built through the host toolchain bridge likewise keep
 their interpreter, compiler, and test-only dependency graphs out of `inputs`;
 Python `dist` outputs are populated from a source distribution when `setup.py`
