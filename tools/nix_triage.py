@@ -472,7 +472,12 @@ def select_next_entry(queue_dir: Path, *, max_attempts: int = 3) -> QueueEntry |
 
 
 def record_failure(
-  entry: QueueEntry, error: str, max_attempts: int, *, terminal: bool = False
+  entry: QueueEntry,
+  error: str,
+  max_attempts: int,
+  *,
+  terminal: bool = False,
+  incomplete: bool = False,
 ) -> dict[str, Any]:
   '''Record a failed triage attempt; ``terminal`` retires the entry at once.
 
@@ -481,10 +486,19 @@ def record_failure(
   build system, graph above the importer limit).  Retrying it only repeats the
   same conclusion in fresh sessions, so such entries become ``needs-human``
   immediately instead of consuming the remaining attempts.
+
+  An ``incomplete`` outcome is the opposite: the session ran out of budget
+  while the package still looked buildable, and its preserved changes plus the
+  warm build store carry over to the retry.  It must therefore never spend the
+  last attempt and retire a buildable package as ``needs-human``; ``attempts``
+  saturates one below ``max_attempts`` so the entry stays selectable while
+  still sorting behind entries that failed fewer times.
   '''
   data = dict(entry.data)
   attempts = data.get('attempts', 0)
   attempts = attempts + 1 if isinstance(attempts, int) else 1
+  if incomplete:
+    attempts = min(attempts, max(0, max_attempts - 1))
   data['attempts'] = attempts
   data['last_triage_error'] = error[:2000]
   if terminal or attempts >= max_attempts:
@@ -1220,13 +1234,17 @@ def run_one(
       target = None
   # Only a ``needs-human`` outcome retires the entry: it states the package
   # cannot be built (source-less recipe, unsupported build system, graph above
-  # the importer limit).  Any other outcome (for example ``incomplete`` when a
-  # slow dependency chain exhausted the session budget) spends one attempt and
-  # leaves the entry queued, so a later session retries it with the warm build
-  # store instead of retiring a buildable package.
+  # the importer limit).  An ``incomplete`` outcome (a slow dependency chain
+  # exhausted the session budget while the package still looked buildable)
+  # never spends the last attempt, so a later session resumes it with the
+  # preserved changes and warm build store instead of retiring a buildable
+  # package.  Other failures spend one attempt.
   needs_human = outcome_status == 'needs-human'
+  incomplete = outcome_status == 'incomplete'
   if target is not None:
-    record_failure(target, error, max_attempts, terminal=needs_human)
+    record_failure(
+      target, error, max_attempts, terminal=needs_human, incomplete=incomplete
+    )
     publisher_packages.publish(
       f'nix-triage: needs-human {entry.attr}'
       if needs_human

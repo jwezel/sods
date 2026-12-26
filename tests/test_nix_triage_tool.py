@@ -331,6 +331,66 @@ def test_incomplete_outcome_keeps_entry_retryable(tmp_path: Path) -> None:
   assert entry.attr == 'slow'
 
 
+def test_incomplete_outcome_never_spends_last_attempt(tmp_path: Path) -> None:
+  '''A budget-exhausted session must not retire a buildable queue entry.
+
+  With two of three attempts spent, another ``incomplete`` outcome has to keep
+  the entry queued and selectable so a later session resumes the slow
+  dependency chain from the warm build store instead of marking the package
+  ``needs-human``.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  path = _entry(queue_dir / 'slow.json', 'slow', attempts=2)
+  pushed: list[tuple[str, str]] = []
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    paths.outcome_file.write_text(
+      json.dumps({'status': 'incomplete', 'error': 'still compiling'}),
+      encoding='utf-8',
+    )
+    return 0
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      hermes_bin='hermes',
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_FakePublisher('packages', pushed),
+    )
+    == 0
+  )
+  saved = json.loads(path.read_text(encoding='utf-8'))
+  assert saved['status'] == 'needs-triage'
+  assert saved['attempts'] == 2
+  assert saved['last_triage_error'] == 'still compiling'
+  entry = tool.select_next_entry(queue_dir, max_attempts=3)  # type: ignore[attr-defined]
+  assert entry is not None
+  assert entry.attr == 'slow'
+
+
+def test_record_failure_incomplete_keeps_entry_selectable(tmp_path: Path) -> None:
+  tool = _load_tool()
+  path = _entry(tmp_path / 'x.json', 'x', attempts=2)
+  entry = tool.select_next_entry(tmp_path, max_attempts=5)  # type: ignore[attr-defined]
+  assert entry is not None
+  updated = tool.record_failure(  # type: ignore[attr-defined]
+    entry, 'still compiling', 3, incomplete=True
+  )
+  assert updated['attempts'] == 2
+  assert updated['status'] == 'needs-triage'
+  selected = tool.select_next_entry(tmp_path, max_attempts=3)  # type: ignore[attr-defined]
+  assert selected is not None
+  assert selected.attr == 'x'
+
+
 def test_import_retry_success_skips_hermes_session(tmp_path: Path) -> None:
   tool = _load_tool()
   paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
