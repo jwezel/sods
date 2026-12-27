@@ -139,6 +139,80 @@ def test_conversion_failure_is_queued_with_metadata(
   assert not (repo / 'src/sods_packages/imported/nix_bad.py').exists()
 
 
+def test_requeue_preserves_triage_bookkeeping(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  '''Re-queueing a triaged attr must not reset the harness's attempt record.
+
+  The triage harness re-runs the importer for a queued attr before starting a
+  session.  When the retry still fails it rewrites the queue entry with the
+  current error, but ``attempts`` and the previous session's findings belong to
+  the harness and must survive so the session rotates fairly and can continue
+  from the earlier attempt.
+  '''
+  repo = tmp_path / 'repo'
+  queue_dir = repo / 'imports/queue/nix'
+  queue_dir.mkdir(parents=True)
+  existing = {
+    'attempts': 2,
+    'attr': 'bad',
+    'error': 'bad: stale error',
+    'last_triage_at': '2026-12-27T10:00:00Z',
+    'last_triage_error': 'session budget exhausted mid-build',
+    'metadata': None,
+    'nixpkgs_rev': REV,
+    'status': 'needs-triage',
+  }
+  queue_file = queue_dir / 'bad.json'
+  queue_file.write_text(json.dumps(existing), encoding='utf-8')
+  bad = _payload('bad', build_system='waf')
+  tool, targets, metadata = _setup(tmp_path, ['bad'], {'bad': bad})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  capsys.readouterr()
+  queue = json.loads(queue_file.read_text(encoding='utf-8'))
+  assert queue['attempts'] == 2
+  assert queue['last_triage_at'] == '2026-12-27T10:00:00Z'
+  assert queue['last_triage_error'] == 'session budget exhausted mid-build'
+  assert queue['error'] == 'bad: unsupported build system: waf'
+  assert queue['metadata'] == bad
+
+
+def test_terminal_requeue_drops_triage_bookkeeping(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  '''A terminal reclassification retires the entry, so no attempt state is kept.'''
+  repo = tmp_path / 'repo'
+  queue_dir = repo / 'imports/queue/nix'
+  queue_dir.mkdir(parents=True)
+  queue_file = queue_dir / 'hook.json'
+  queue_file.write_text(
+    json.dumps(
+      {
+        'attempts': 2,
+        'attr': 'hook',
+        'error': 'hook: stale error',
+        'last_triage_at': '2026-12-27T10:00:00Z',
+        'last_triage_error': 'session budget exhausted mid-build',
+        'metadata': None,
+        'nixpkgs_rev': REV,
+        'status': 'needs-triage',
+      }
+    ),
+    encoding='utf-8',
+  )
+  hook = _payload('hook')
+  hook['source'] = None
+  hook['packageKind'] = 'hook'
+  tool, targets, metadata = _setup(tmp_path, ['hook'], {'hook': hook})
+  assert _run(tool, tmp_path, targets, metadata, repo) == 0
+  capsys.readouterr()
+  queue = json.loads(queue_file.read_text(encoding='utf-8'))
+  assert queue['status'] == 'not-a-package'
+  assert 'attempts' not in queue
+  assert 'last_triage_at' not in queue
+  assert 'last_triage_error' not in queue
+
+
 def test_variant_attributes_of_a_queued_package_are_not_queued_again(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

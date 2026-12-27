@@ -510,6 +510,29 @@ def _load_metadata(
   return payload
 
 
+# Fields the triage harness owns on a ``needs-triage`` queue entry.  A retry of
+# the importer for a queued attr (the triage harness re-runs it before starting
+# a session) rewrites the entry with the current failure, and dropping this
+# bookkeeping would reset the attempt count and hide the previous session's
+# findings from the prompt.
+_TRIAGE_BOOKKEEPING_FIELDS = ('attempts', 'last_triage_at', 'last_triage_error')
+
+
+def _existing_triage_bookkeeping(path: Path, attr: str) -> dict[str, Any]:
+  '''Return the triage bookkeeping of an existing entry for the same attr.'''
+  try:
+    existing = json.loads(path.read_text(encoding='utf-8'))
+  except (OSError, ValueError):
+    return {}
+  if not isinstance(existing, dict) or existing.get('attr') != attr:
+    return {}
+  if existing.get('status', 'needs-triage') != 'needs-triage':
+    return {}
+  return {
+    field: existing[field] for field in _TRIAGE_BOOKKEEPING_FIELDS if field in existing
+  }
+
+
 def _write_queue(
   output_repo: Path,
   attr: str,
@@ -530,6 +553,8 @@ def _write_queue(
   }
   if canonical is not None:
     payload['canonical'] = canonical
+  if status == 'needs-triage':
+    payload = {**_existing_triage_bookkeeping(path, attr), **payload}
   path.parent.mkdir(parents=True, exist_ok=True)
   path.write_text(
     json.dumps(payload, indent=2, sort_keys=True) + '\n', encoding='utf-8'
