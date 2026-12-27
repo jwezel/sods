@@ -1046,9 +1046,41 @@ def _default_build_dir_cleaner() -> list[str]:
   return _remove_stale_build_dirs(Path(tempfile.gettempdir()))
 
 
+def _preserved_key(attr: str) -> str:
+  return re.sub(r'[^A-Za-z0-9._-]', '_', attr) or 'unknown'
+
+
 def _preserved_attr_dir(paths: TriagePaths, attr: str) -> Path:
-  safe = re.sub(r'[^A-Za-z0-9._-]', '_', attr) or 'unknown'
-  return paths.preserved_dir / safe
+  return paths.preserved_dir / _preserved_key(attr)
+
+
+def _prune_stale_preserved_changes(paths: TriagePaths) -> list[str]:
+  '''Drop preserved change sets whose attr is no longer queued.
+
+  A preserved patch only exists for the retry of the same attr.  When the
+  queue entry disappears without a triage success (the importer worker
+  converted the attr in a batch, or a reclassification retired it), the patch
+  is dead state; if the attr is ever queued again the old diff would be
+  restored instead of a clean working tree.  An attr that is still queued
+  keeps its preserved changes for the next attempt.
+  '''
+  if not paths.preserved_dir.is_dir():
+    return []
+  queued: set[str] = set()
+  for path in sorted(paths.queue_dir.glob('*.json')):
+    try:
+      data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+      continue
+    if isinstance(data, dict) and isinstance(data.get('attr'), str):
+      queued.add(_preserved_key(data['attr']))
+  removed: list[str] = []
+  for directory in sorted(paths.preserved_dir.iterdir()):
+    if directory.name in queued or not directory.is_dir():
+      continue
+    if _remove_tree(directory):
+      removed.append(directory.name)
+  return removed
 
 
 def _repo_publishers(
@@ -1140,6 +1172,12 @@ def run_one(
   publisher_packages = publisher_packages or GitPublisher(paths.packages_repo)
   publisher_sods.sync()
   publisher_packages.sync()
+  dropped = _prune_stale_preserved_changes(paths)
+  if dropped:
+    print(
+      f'triage: removed {len(dropped)} stale preserved change sets '
+      f'({", ".join(dropped)})'
+    )
   entry = select_next_entry(paths.queue_dir, max_attempts=max_attempts)
   if attr is not None:
     selected = [

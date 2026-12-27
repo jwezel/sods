@@ -1415,6 +1415,73 @@ def test_remove_stale_output_staging_handles_missing_root(tmp_path: Path) -> Non
   )
 
 
+def test_prune_stale_preserved_changes_drops_unqueued_attrs(tmp_path: Path) -> None:
+  '''A preserved patch for an attr no longer queued is dead state.'''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  paths.queue_dir.mkdir(parents=True)
+  _entry(paths.queue_dir / 'demo.json', 'demo')
+  live = paths.preserved_dir / 'demo'
+  live.mkdir(parents=True)
+  (live / 'sods.patch').write_text('diff\n', encoding='utf-8')
+  stale = paths.preserved_dir / 'gone'
+  stale.mkdir()
+  (stale / 'sods.patch').write_text('diff\n', encoding='utf-8')
+  removed = tool._prune_stale_preserved_changes(paths)  # type: ignore[attr-defined]
+  assert removed == ['gone']
+  assert not stale.exists()
+  assert (live / 'sods.patch').is_file()
+
+
+def test_prune_stale_preserved_changes_handles_missing_dir(tmp_path: Path) -> None:
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  assert tool._prune_stale_preserved_changes(paths) == []  # type: ignore[attr-defined]
+
+
+def test_run_one_prunes_stale_preserved_changes(tmp_path: Path) -> None:
+  '''The run drops preserved changes of attrs that left the queue.'''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  _entry(queue_dir / 'demo.json', 'demo')
+  live = paths.preserved_dir / 'demo'
+  live.mkdir(parents=True)
+  (live / 'sods.patch').write_text('diff\n', encoding='utf-8')
+  stale = paths.preserved_dir / 'gone'
+  stale.mkdir()
+  (stale / 'sods.patch').write_text('diff\n', encoding='utf-8')
+  seen: list[bool] = []
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    seen.append(stale.exists())
+    paths.outcome_file.write_text(
+      json.dumps({'status': 'built', 'package': 'demo', 'summary': 'ok'}),
+      encoding='utf-8',
+    )
+    return 0
+
+  pushed: list[tuple[str, str]] = []
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      store_pruner=lambda triage_paths: False,
+      build_dir_cleaner=lambda: [],
+      publisher_sods=_RecordingPublisher('sods', pushed),
+      publisher_packages=_RecordingPublisher('packages', pushed),
+    )
+    == 0
+  )
+  assert seen == [False]
+  assert not stale.exists()
+
+
 def test_run_one_cleans_build_dirs_before_pruning_store(tmp_path: Path) -> None:
   tool = _load_tool()
   paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
