@@ -1030,10 +1030,35 @@ def run_import(
           ImportResult(attr=attr, package=value.name, module=previous['module'])
         )
         continue
+      dependency_entry = (
+        previous
+        if previous is not None
+        and str(previous.get('attr', '')).startswith('dependency:')
+        else None
+      )
       if (
-        isinstance(metadata.get('dependencyGraph'), dict)
-        and metadata.get('buildSystem') not in HOST_TOOLCHAIN_BUILD_SYSTEMS
-        and metadata.get('buildSystem') not in FETCH_ONLY_BUILD_SYSTEMS
+        dependency_entry is not None
+        and dependency_entry.get('nixpkgs_rev') == revision
+        and attr == value.name
+      ):
+        # The package was imported as another package's dependency and already
+        # carries the inputs of that graph render.  The canonical attribute
+        # only gives it its final name: re-rendering it as a host-toolchain
+        # root (pyproject/cargo/jar) would drop those inputs.
+        manifest[value.name] = {**dependency_entry, 'attr': attr}
+        queue_file = _queue_path(output_root, attr)
+        if queue_file.is_file():
+          queue_file.unlink()
+        results.append(
+          ImportResult(attr=attr, package=value.name, module=dependency_entry['module'])
+        )
+        continue
+      if isinstance(metadata.get('dependencyGraph'), dict) and (
+        dependency_entry is not None
+        or (
+          metadata.get('buildSystem') not in HOST_TOOLCHAIN_BUILD_SYSTEMS
+          and metadata.get('buildSystem') not in FETCH_ONLY_BUILD_SYSTEMS
+        )
       ):
         planned, root_module = _plan_graph_import(
           attr, metadata, manifest, existing_names, output_root
