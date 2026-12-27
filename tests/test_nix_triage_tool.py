@@ -1376,6 +1376,45 @@ def test_remove_stale_build_dirs_handles_missing_root(tmp_path: Path) -> None:
   )
 
 
+def test_remove_stale_output_staging_removes_stale_trees(tmp_path: Path) -> None:
+  '''A build killed mid-flight leaves its output staging tree in the store.'''
+  tool = _load_tool()
+  store = tmp_path / 'store'
+  store.mkdir()
+  stale = _workspace(store, '.sods-output-stale', age_seconds=3 * 3600)
+  fresh = _workspace(store, '.sods-output-fresh', age_seconds=60)
+  registered = _workspace(store, 'abc123-source', age_seconds=3 * 3600)
+  removed = tool._remove_stale_output_staging(  # type: ignore[attr-defined]
+    store, now=1_000_000_000.0
+  )
+  assert removed == ['.sods-output-stale']
+  assert not stale.exists()
+  assert (fresh / 'source' / 'archive.tar.gz').is_file()
+  assert (registered / 'source' / 'archive.tar.gz').is_file()
+
+
+def test_remove_stale_output_staging_ignores_live_builds(tmp_path: Path) -> None:
+  '''A build still writing into its staging tree is not stale.'''
+  tool = _load_tool()
+  store = tmp_path / 'store'
+  store.mkdir()
+  workspace = _workspace(store, '.sods-output-active', age_seconds=3 * 3600)
+  os.utime(workspace / 'source', (1_000_000_000.0, 1_000_000_000.0))
+  assert (
+    tool._remove_stale_output_staging(store, now=1_000_000_000.0)  # type: ignore[attr-defined]
+    == []
+  )
+  assert workspace.is_dir()
+
+
+def test_remove_stale_output_staging_handles_missing_root(tmp_path: Path) -> None:
+  tool = _load_tool()
+  assert (
+    tool._remove_stale_output_staging(tmp_path / 'missing')  # type: ignore[attr-defined]
+    == []
+  )
+
+
 def test_run_one_cleans_build_dirs_before_pruning_store(tmp_path: Path) -> None:
   tool = _load_tool()
   paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
@@ -1417,6 +1456,48 @@ def test_run_one_cleans_build_dirs_before_pruning_store(tmp_path: Path) -> None:
     == 0
   )
   assert order == ['clean', 'prune', 'hermes']
+
+
+def test_run_one_cleans_stale_store_staging_before_pruning(tmp_path: Path) -> None:
+  '''Killed builds leave output staging trees that must go before collection.'''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  _entry(queue_dir / 'demo.json', 'demo')
+  paths.store.mkdir(parents=True)
+  staging = _workspace(paths.store, '.sods-output-abandoned', age_seconds=3 * 3600)
+  seen: list[bool] = []
+
+  def fake_pruner(triage_paths: object) -> bool:
+    seen.append(staging.exists())
+    return False
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    paths.outcome_file.write_text(
+      json.dumps({'status': 'built', 'package': 'demo', 'summary': 'ok'}),
+      encoding='utf-8',
+    )
+    return 0
+
+  pushed: list[tuple[str, str]] = []
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      store_pruner=fake_pruner,
+      build_dir_cleaner=lambda: [],
+      publisher_sods=_RecordingPublisher('sods', pushed),
+      publisher_packages=_RecordingPublisher('packages', pushed),
+    )
+    == 0
+  )
+  assert seen == [False]
+  assert not staging.exists()
 
 
 def _git_env(monkeypatch: pytest.MonkeyPatch) -> None:

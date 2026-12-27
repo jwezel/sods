@@ -61,6 +61,13 @@ BUILD_DIR_PREFIX = 'sods-build-'
 ORIGIN_DIR_PREFIX = 'sods-origin-'
 PYTEST_TEMP_PREFIX = 'pytest-of-'
 PYTEST_GARBAGE_PREFIX = 'garbage-'
+# The build engine stages every output under ``<store>/.sods-output-<uuid>``
+# and renames it into its final store path only when the build succeeds.  A
+# build killed mid-flight skips its cleanup and leaves the partly built tree in
+# the store directory, where the store's garbage collection never looks because
+# it only deletes registered paths.  Those trees accumulate over sessions
+# exactly like abandoned workspaces, so collect them with the same age guard.
+OUTPUT_STAGING_PREFIX = '.sods-output-'
 # A failed triage session leaves its main-repo and package fixes uncommitted
 # in the working tree while the failure path resets both checkouts to upstream
 # main.  Preserving those changes as a patch lets the next attempt for the same
@@ -1010,6 +1017,31 @@ def _remove_stale_build_dirs(
   return removed
 
 
+def _remove_stale_output_staging(
+  store_dir: Path,
+  *,
+  max_age_seconds: float = STALE_BUILD_DIR_AGE_SECONDS,
+  now: float | None = None,
+) -> list[str]:
+  '''Remove output staging trees a killed build left in the store.
+
+  Returns their names.  Only unregistered staging directories are candidates:
+  every other store entry is owned by the store database and its garbage
+  collection, so the sweep is limited to the engine's own staging prefix and
+  the same age threshold protects a live build.
+  '''
+  if not store_dir.is_dir():
+    return []
+  cutoff = (time.time() if now is None else now) - max_age_seconds
+  removed: list[str] = []
+  for path in sorted(store_dir.glob(f'{OUTPUT_STAGING_PREFIX}*')):
+    if not _stale_tree(path, cutoff):
+      continue
+    if _remove_tree(path):
+      removed.append(path.name)
+  return removed
+
+
 def _default_build_dir_cleaner() -> list[str]:
   return _remove_stale_build_dirs(Path(tempfile.gettempdir()))
 
@@ -1139,9 +1171,10 @@ def run_one(
   # them can raise free space above the store's collection threshold and save
   # the whole dependency cache from being rebuilt.
   stale = list((build_dir_cleaner or _default_build_dir_cleaner)())
+  stale.extend(_remove_stale_output_staging(paths.store))
   if stale:
     print(
-      f'triage: removed {len(stale)} stale build directories '
+      f'triage: removed {len(stale)} stale build leftovers '
       f'({_free_bytes(paths.store)} bytes free)'
     )
   if (store_pruner or _default_store_pruner)(paths):
