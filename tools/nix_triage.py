@@ -1320,10 +1320,18 @@ def run_one(
     return 0
   outcome_status = outcome.get('status') if isinstance(outcome, dict) else None
   outcome_error = outcome.get('error') if isinstance(outcome, dict) else None
+  # A session that crashed, timed out or exited without writing outcome.json
+  # left no verdict: it did not conclude the package is unbuildable, so the
+  # entry must not spend its last attempt and retire as needs-human.
+  no_verdict = outcome_status is None
   error = (
     outcome_error
     if isinstance(outcome_error, str)
-    else f'hermes failed (exit {hermes_status}) or build validation failed'
+    else (
+      f'hermes failed or timed out without an outcome (exit {hermes_status})'
+      if no_verdict
+      else f'hermes failed (exit {hermes_status}) or build validation failed'
+    )
   )
   terminal_status = (
     outcome_status
@@ -1368,9 +1376,11 @@ def run_one(
   # exhausted the session budget while the package still looked buildable)
   # never spends the last attempt, so a later session resumes it with the
   # preserved changes and warm build store instead of retiring a buildable
-  # package.  Other failures spend one attempt.
+  # package.  A session that left no outcome at all (crash, timeout, killed at
+  # budget) is the same situation and is treated the same way.  Other failures
+  # spend one attempt.
   needs_human = outcome_status == 'needs-human'
-  incomplete = outcome_status == 'incomplete'
+  incomplete = outcome_status == 'incomplete' or no_verdict
   if target is not None:
     record_failure(
       target, error, max_attempts, terminal=needs_human, incomplete=incomplete

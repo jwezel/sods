@@ -376,6 +376,47 @@ def test_incomplete_outcome_never_spends_last_attempt(tmp_path: Path) -> None:
   assert entry.attr == 'slow'
 
 
+def test_missing_outcome_never_spends_last_attempt(tmp_path: Path) -> None:
+  '''A crashed or timed-out session did not retire a buildable entry.
+
+  When Hermes exits without writing outcome.json (timeout, crash, turn limit)
+  there is no verdict on the package.  With two of three attempts already
+  spent, the entry must stay queued instead of being retired as needs-human.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  path = _entry(queue_dir / 'slow.json', 'slow', attempts=2)
+  pushed: list[tuple[str, str]] = []
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    assert not paths.outcome_file.exists()
+    return 1
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      hermes_bin='hermes',
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_FakePublisher('packages', pushed),
+    )
+    == 0
+  )
+  saved = json.loads(path.read_text(encoding='utf-8'))
+  assert saved['status'] == 'needs-triage'
+  assert saved['attempts'] == 2
+  assert 'without an outcome' in saved['last_triage_error']
+  entry = tool.select_next_entry(queue_dir, max_attempts=3)  # type: ignore[attr-defined]
+  assert entry is not None
+  assert entry.attr == 'slow'
+
+
 def test_record_failure_incomplete_keeps_entry_selectable(tmp_path: Path) -> None:
   tool = _load_tool()
   path = _entry(tmp_path / 'x.json', 'x', attempts=2)
