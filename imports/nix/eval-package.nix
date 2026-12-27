@@ -510,6 +510,10 @@ let
            then "pyproject" else "setuptools")
         else if builtins.isString formatValue && formatValue == "pyproject" then "pyproject"
         else if builtins.match "\\./Configure( .*)?" configureScript != null then "openssl"
+        # Perl module recipes (``buildPerlPackage``) configure with ``perl
+        # Makefile.PL`` or ``perl Build.PL`` and carry an empty
+        # ``configureFlags`` list, which would otherwise look like gnu.
+        else if (effective ? perlModule) then "perl"
         else if (effective ? configureFlags) || hasInput "autoconf" || hasInput "automake" || hasInput "gnu-config" then "gnu"
         else "unknown";
       # A Nix stdenv (and its variants such as gccStdenv or clangStdenv) is a

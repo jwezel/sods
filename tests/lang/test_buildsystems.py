@@ -16,6 +16,11 @@ from sods.pkgs.buildsystems import (
   JAR_INSTALL_SCRIPT,
   MESON_CONFIGURE_SCRIPT,
   MESON_ENVIRONMENT_SCRIPT,
+  PERL_BUILD_SCRIPT,
+  PERL_CHECK_SCRIPT,
+  PERL_CONFIGURE_SCRIPT,
+  PERL_ENVIRONMENT_SCRIPT,
+  PERL_INSTALL_SCRIPT,
   PYTHON_BUILD_SCRIPT,
   UNPACK_SCRIPT,
   cmake_build_system,
@@ -24,6 +29,7 @@ from sods.pkgs.buildsystems import (
   jar_build_system,
   meson_build_system,
   openssl_build_system,
+  perl_build_system,
   setuptools_build_system,
 )
 from sods.pkgs.packages.sqlite import sqlite
@@ -233,6 +239,110 @@ def test_font_build_system_installs_fonts_and_webfonts() -> None:
   steps = font_build_system.phases.get('install').steps
   assert isinstance(steps[0], Shell)
   assert steps[0].script is FONT_INSTALL_SCRIPT
+
+
+def test_perl_build_system_configures_modules_and_exports_perl5lib(
+  tmp_path: Path,
+) -> None:
+  assert perl_build_system.phases.names() == (
+    'unpack',
+    'configure',
+    'build',
+    'check',
+    'install',
+    'strip',
+  )
+  steps = perl_build_system.phases.get('configure').steps
+  assert isinstance(steps[0], Shell)
+  assert steps[0].script is PERL_ENVIRONMENT_SCRIPT
+  assert PERL_ENVIRONMENT_SCRIPT.value.startswith(GNU_ENVIRONMENT_SCRIPT.value)
+  assert 'lib/perl5' in PERL_ENVIRONMENT_SCRIPT.value
+  assert 'PERL5LIB' in PERL_ENVIRONMENT_SCRIPT.value
+  assert 'export PERL_MM_USE_DEFAULT=1' in PERL_ENVIRONMENT_SCRIPT.value
+  configure = PERL_CONFIGURE_SCRIPT.value
+  assert 'if [ -f Makefile.PL ]; then' in configure
+  assert 'Makefile.PL INSTALL_BASE="$out"' in configure
+  assert 'Build.PL --install_base "$out"' in configure
+  assert '$SODS_CONFIGURE_FLAGS' in configure
+  assert 'no perl interpreter found' in configure
+  assert 'make -j"${SODS_JOBS:-1}"' in PERL_BUILD_SCRIPT.value
+  assert '"$perl" Build' in PERL_BUILD_SCRIPT.value
+  assert 'make test' in PERL_CHECK_SCRIPT.value
+  assert '"$perl" Build test' in PERL_CHECK_SCRIPT.value
+  assert 'make install' in PERL_INSTALL_SCRIPT.value
+  assert '"$perl" Build install' in PERL_INSTALL_SCRIPT.value
+
+  interpreter = tmp_path / 'perl-root'
+  (interpreter / 'bin').mkdir(parents=True)
+  module = tmp_path / 'module'
+  arch = module / 'lib' / 'perl5' / '5.42.3' / 'x86_64-linux'
+  arch.mkdir(parents=True)
+  log = tmp_path / 'perl.log'
+  perl = interpreter / 'bin' / 'perl'
+  perl.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{log}"\n')
+  perl.chmod(0o755)
+  work = tmp_path / 'work'
+  work.mkdir()
+  (work / 'Makefile.PL').write_text('# Makefile.PL\n')
+  out = tmp_path / 'out'
+  script = (
+    PERL_ENVIRONMENT_SCRIPT.value
+    + '\n'
+    + PERL_CONFIGURE_SCRIPT.value
+    + '\nprintf "%s\\n" "$PERL5LIB"'
+  )
+  result = subprocess.run(
+    ['bash', '-e', '-c', script],
+    cwd=work,
+    env=dict(
+      os.environ,
+      out=str(out),
+      SODS_INPUTS=f'perl={interpreter}\nCapture-Tiny={module}\n',
+      SODS_CONFIGURE_FLAGS='--no-line-length',
+    ),
+    capture_output=True,
+    text=True,
+  )
+  assert result.returncode == 0, result.stderr
+  assert log.read_text().splitlines() == [
+    'Makefile.PL',
+    f'INSTALL_BASE={out}',
+    '--no-line-length',
+  ]
+  assert str(module / 'lib' / 'perl5') in result.stdout
+  assert str(arch) in result.stdout
+
+
+def test_perl_build_system_builds_module_build_packages(tmp_path: Path) -> None:
+  interpreter = tmp_path / 'perl-root'
+  (interpreter / 'bin').mkdir(parents=True)
+  log = tmp_path / 'perl.log'
+  perl = interpreter / 'bin' / 'perl'
+  perl.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" >> "{log}"\n')
+  perl.chmod(0o755)
+  work = tmp_path / 'work'
+  work.mkdir()
+  (work / 'Build').write_text('#!/usr/bin/perl\n')
+  script = (
+    PERL_BUILD_SCRIPT.value
+    + '\n'
+    + PERL_CHECK_SCRIPT.value
+    + '\n'
+    + PERL_INSTALL_SCRIPT.value
+  )
+  result = subprocess.run(
+    ['bash', '-e', '-c', script],
+    cwd=work,
+    env=dict(
+      os.environ,
+      out=str(tmp_path / 'out'),
+      SODS_INPUTS=f'perl={interpreter}\n',
+    ),
+    capture_output=True,
+    text=True,
+  )
+  assert result.returncode == 0, result.stderr
+  assert log.read_text().splitlines() == ['Build', 'Build', 'test', 'Build', 'install']
 
 
 def test_jar_build_system_installs_prebuilt_jar() -> None:

@@ -134,6 +134,7 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
     'else if builtins.match "\\\\./Configure( .*)?" configureScript != null then "openssl"'
     in expression
   )
+  assert 'else if (effective ? perlModule) then "perl"' in expression
 
 
 def test_eval_package_nix_resolves_sibling_wrapper_sources() -> None:
@@ -161,9 +162,7 @@ def test_eval_package_nix_follows_run_command_wrapper_packages() -> None:
   assert 'fetchSourceFromDrv = drvPath:' in expression
   assert 'matchesName = path:' in expression
   assert 'stripSuffix "-${name}" base != base' in expression
-  assert 'map fetchSourceFromDrv (builtins.filter matchesName drvPaths)' in (
-    expression
-  )
+  assert 'map fetchSourceFromDrv (builtins.filter matchesName drvPaths)' in (expression)
   assert 'else if wrappedSources != [ ] then builtins.head wrappedSources' in (
     expression
   )
@@ -756,6 +755,7 @@ def test_package_from_nix_uses_nix_resolved_mirror_urls() -> None:
   [
     ('gnu', 'gnu_build_system'),
     ('openssl', 'openssl_build_system'),
+    ('perl', 'perl_build_system'),
     ('cmake', 'cmake_build_system'),
     ('fonts', 'font_build_system'),
     ('cargo', 'cargo_build_system'),

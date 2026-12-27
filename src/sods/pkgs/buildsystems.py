@@ -401,6 +401,114 @@ openssl_build_system = BuildSystem(
   ),
 )
 
+# CPAN-style perl modules configure with ``perl Makefile.PL`` (ExtUtils::
+# MakeMaker) or ``perl Build.PL`` (Module::Build) instead of an autotools
+# ``configure`` script.  Dependencies are found through ``PERL5LIB`` pointing
+# at every input's ``lib/perl5`` tree and are installed into the package's own
+# output through ``INSTALL_BASE``.  The Nixpkgs perl builder uses the same
+# ``buildPerlPackage`` conventions.
+_PERL_INTERPRETER_FUNCTION = '''sods_perl() {
+  root=$(printf '%s\\n' "${SODS_INPUTS:-}" |
+    sed -n 's/^perl=//p; s/^perl-[0-9][0-9.]*=//p' | head -n 1)
+  if [ -n "$root" ] && [ -x "$root/bin/perl" ]; then
+    printf '%s\\n' "$root/bin/perl"
+    return 0
+  fi
+  command -v perl
+}'''
+
+PERL_ENVIRONMENT_SCRIPT = Text(GNU_ENVIRONMENT_SCRIPT.value + '''
+
+for entry in ${SODS_INPUTS:-}; do
+  prefix=${entry#*=}
+  base="$prefix/lib/perl5"
+  if [ -d "$base" ]; then
+    for directory in "$base" $(find "$base" -mindepth 1 -maxdepth 3 -type d 2>/dev/null | sort); do
+      PERL5LIB=${PERL5LIB:+$PERL5LIB:}$directory
+    done
+  fi
+done
+export PERL5LIB
+export PERL_MM_USE_DEFAULT=1''')
+
+PERL_CONFIGURE_SCRIPT = Text(_PERL_INTERPRETER_FUNCTION + '''
+perl=$(sods_perl || true)
+if [ -z "$perl" ]; then
+  echo "perl-build-system: no perl interpreter found" >&2
+  exit 1
+fi
+set --
+while IFS= read -r flag; do
+  if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+done <<EOF
+$SODS_CONFIGURE_FLAGS
+EOF
+if [ -f Makefile.PL ]; then
+  "$perl" Makefile.PL INSTALL_BASE="$out" "$@"
+elif [ -f Build.PL ]; then
+  "$perl" Build.PL --install_base "$out" "$@"
+else
+  echo "perl-build-system: source has no Makefile.PL or Build.PL" >&2
+  exit 1
+fi''')
+
+PERL_BUILD_SCRIPT = Text(_PERL_INTERPRETER_FUNCTION + '''
+perl=$(sods_perl || true)
+if [ -z "$perl" ]; then
+  echo "perl-build-system: no perl interpreter found" >&2
+  exit 1
+fi
+if [ -f Build ] && [ ! -f Makefile ]; then
+  "$perl" Build
+else
+  set --
+  while IFS= read -r flag; do
+    if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+  done <<EOF
+$SODS_MAKE_FLAGS
+EOF
+  make -j"${SODS_JOBS:-1}" "$@"
+fi''')
+
+PERL_CHECK_SCRIPT = Text(_PERL_INTERPRETER_FUNCTION + '''
+perl=$(sods_perl || true)
+if [ -z "$perl" ]; then
+  echo "perl-build-system: no perl interpreter found" >&2
+  exit 1
+fi
+if [ -f Build ] && [ ! -f Makefile ]; then
+  "$perl" Build test
+else
+  make test
+fi''')
+
+PERL_INSTALL_SCRIPT = Text(_PERL_INTERPRETER_FUNCTION + '''
+perl=$(sods_perl || true)
+if [ -z "$perl" ]; then
+  echo "perl-build-system: no perl interpreter found" >&2
+  exit 1
+fi
+if [ -f Build ] && [ ! -f Makefile ]; then
+  "$perl" Build install
+else
+  make install
+fi''')
+
+perl_build_system = BuildSystem(
+  'perl-build-system',
+  Phases.of(
+    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+    Phase(
+      'configure',
+      (Shell(PERL_ENVIRONMENT_SCRIPT), Shell(PERL_CONFIGURE_SCRIPT)),
+    ),
+    Phase('build', (Shell(PERL_BUILD_SCRIPT),)),
+    Phase('check', (Shell(PERL_CHECK_SCRIPT),)),
+    Phase('install', (Shell(PERL_INSTALL_SCRIPT),)),
+    Phase('strip', (Shell(STRIP_SCRIPT),)),
+  ),
+)
+
 copy_build_system = BuildSystem(
   'copy-build-system',
   Phases.of(
@@ -707,6 +815,11 @@ __all__ = [
   'OPENSSL_BUILD_SCRIPT',
   'OPENSSL_CONFIGURE_SCRIPT',
   'OPENSSL_INSTALL_SCRIPT',
+  'PERL_BUILD_SCRIPT',
+  'PERL_CHECK_SCRIPT',
+  'PERL_CONFIGURE_SCRIPT',
+  'PERL_ENVIRONMENT_SCRIPT',
+  'PERL_INSTALL_SCRIPT',
   'cargo_build_system',
   'cmake_build_system',
   'copy_build_system',
@@ -716,6 +829,7 @@ __all__ = [
   'jar_build_system',
   'meson_build_system',
   'openssl_build_system',
+  'perl_build_system',
   'pyproject_build_system',
   'setuptools_build_system',
   'trivial_build_system',
