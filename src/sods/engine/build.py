@@ -170,6 +170,24 @@ class BuildEngine:
       if not self.store.is_valid_path(source):
         raise BuildError(f'input source is not valid: {source}')
 
+  def _clear_leftover_output(self, path: StorePath, final: Path) -> None:
+    '''Remove an unregistered output path left behind by a killed build.
+
+    The engine creates an empty placeholder directory at every output path
+    before the sandbox runs and removes it again just before renaming the
+    built output into its place.  A build that is killed hard (session
+    timeout, cancelled agent, crashed daemon) between those two steps leaves
+    the placeholder, or the renamed but not yet registered tree, in the
+    store.  Both are invalid store paths: the build then fails with
+    "output path already exists" and can never be retried.  Unregistered
+    paths are garbage by the store's contract, so drop the leftover and let
+    the caller recreate the placeholder.  A registered output here would mean
+    the build ran despite a valid derivation, which stays an error.
+    '''
+    if self.store.is_valid_path(path):
+      raise BuildError(f'output path already exists: {final}')
+    remove_path(final)
+
   def _run(
     self,
     derivation: Derivation,
@@ -204,7 +222,7 @@ class BuildEngine:
             raise BuildError(f'output disappeared before check: {final}')
         else:
           if final.exists() or final.is_symlink():
-            raise BuildError(f'output path already exists: {final}')
+            self._clear_leftover_output(path, final)
           final.mkdir()
           placeholders.append(final)
 

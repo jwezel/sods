@@ -170,6 +170,33 @@ def test_failed_build_is_not_registered(store: LocalStore, tmp_path: Path) -> No
   assert list((tmp_path / 'log').glob('*.log'))
 
 
+@pytest.mark.parametrize('leftover', ('placeholder', 'unregistered-tree'))
+def test_killed_build_leftover_output_is_rebuilt(
+  store: LocalStore, tmp_path: Path, leftover: str
+) -> None:
+  '''A hard-killed build leaves an invalid output path that must not block it.'''
+  graph = DerivationGraph(store.store_dir)
+  derivation = host_derivation(
+    'leftover-build', 'mkdir -p "$out"; printf hello > "$out/hello"'
+  )
+  graph.add(derivation)
+  output = graph.output_paths(derivation)['out']
+  path = Path(output.path)
+  if leftover == 'placeholder':
+    path.mkdir(parents=True)
+  else:
+    (path / 'partial').mkdir(parents=True)
+    (path / 'partial' / 'junk').write_text('junk')
+  assert not store.is_valid_path(output)
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+
+  result = engine.build(derivation)
+  assert result.built
+  assert store.is_valid_path(output)
+  assert (path / 'hello').read_text() == 'hello'
+  assert not (path / 'partial').exists()
+
+
 def test_impure_build_must_not_be_substitutable(
   store: LocalStore, tmp_path: Path
 ) -> None:
