@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import os
 import subprocess
+import tarfile
 from pathlib import Path
 
 from sods.pkgs.buildsystems import (
@@ -22,6 +24,8 @@ from sods.pkgs.buildsystems import (
   PERL_ENVIRONMENT_SCRIPT,
   PERL_INSTALL_SCRIPT,
   PYTHON_BUILD_SCRIPT,
+  RUBY_GEM_INSTALL_SCRIPT,
+  RUBY_GEM_UNPACK_SCRIPT,
   UNPACK_SCRIPT,
   cmake_build_system,
   font_build_system,
@@ -30,6 +34,7 @@ from sods.pkgs.buildsystems import (
   meson_build_system,
   openssl_build_system,
   perl_build_system,
+  ruby_gem_build_system,
   setuptools_build_system,
 )
 from sods.pkgs.packages.sqlite import sqlite
@@ -360,3 +365,81 @@ def test_jar_build_system_installs_prebuilt_jar() -> None:
   steps = jar_build_system.phases.get('install').steps
   assert isinstance(steps[0], Shell)
   assert steps[0].script is JAR_INSTALL_SCRIPT
+
+
+def test_ruby_gem_build_system_unpacks_installs_and_wraps(tmp_path: Path) -> None:
+  assert ruby_gem_build_system.phases.names() == ('unpack', 'install')
+  unpack_steps = ruby_gem_build_system.phases.get('unpack').steps
+  assert isinstance(unpack_steps[0], Shell)
+  assert unpack_steps[0].script is RUBY_GEM_UNPACK_SCRIPT
+  install_steps = ruby_gem_build_system.phases.get('install').steps
+  assert isinstance(install_steps[0], Shell)
+  assert install_steps[0].script is RUBY_GEM_INSTALL_SCRIPT
+  assert 'data.tar.gz' in RUBY_GEM_UNPACK_SCRIPT.value
+  assert 'lib/ruby/site_ruby' in RUBY_GEM_INSTALL_SCRIPT.value
+  assert 'RUBYLIB' in RUBY_GEM_INSTALL_SCRIPT.value
+
+  interpreter = tmp_path / 'ruby-root'
+  (interpreter / 'bin').mkdir(parents=True)
+  log = tmp_path / 'ruby.log'
+  ruby = interpreter / 'bin' / 'ruby'
+  ruby.write_text(
+    f'#!/bin/sh\nprintf "%s\\n" "$RUBYLIB" > "{log}"\n'
+    f'printf "%s\\n" "$@" >> "{log}"\nprintf "demo\\n"\n'
+  )
+  ruby.chmod(0o755)
+  dependency = tmp_path / 'treetop'
+  (dependency / 'lib' / 'ruby' / 'site_ruby').mkdir(parents=True)
+
+  data = io.BytesIO()
+  with tarfile.open(fileobj=data, mode='w:gz') as archive:
+    for name, content in (
+      ('lib/demo.rb', "puts 'demo'\n"),
+      ('bin/demo', "#!/usr/bin/env ruby\nputs 'demo'\n"),
+    ):
+      info = tarfile.TarInfo(name)
+      payload = content.encode()
+      info.size = len(payload)
+      archive.addfile(info, io.BytesIO(payload))
+  data.seek(0)
+  gem = tmp_path / 'demo-1.0.gem'
+  with tarfile.open(gem, mode='w') as archive:
+    info = tarfile.TarInfo('data.tar.gz')
+    payload = data.read()
+    info.size = len(payload)
+    archive.addfile(info, io.BytesIO(payload))
+
+  work = tmp_path / 'work'
+  work.mkdir()
+  out = tmp_path / 'out'
+  environment = dict(
+    os.environ,
+    out=str(out),
+    src=str(gem),
+    SODS_SOURCE_KIND='tarball',
+    SODS_INPUTS=f'ruby={interpreter}\ntreetop={dependency}\n',
+  )
+  result = subprocess.run(
+    [
+      'bash',
+      '-e',
+      '-c',
+      RUBY_GEM_UNPACK_SCRIPT.value + '\n' + RUBY_GEM_INSTALL_SCRIPT.value,
+    ],
+    cwd=work,
+    env=environment,
+    capture_output=True,
+    text=True,
+  )
+  assert result.returncode == 0, result.stderr
+  assert (out / 'lib' / 'ruby' / 'site_ruby' / 'demo.rb').is_file()
+  wrapper = out / 'bin' / 'demo'
+  assert wrapper.is_file()
+  run = subprocess.run([str(wrapper)], capture_output=True, text=True)
+  assert run.returncode == 0, run.stderr
+  assert run.stdout == 'demo\n'
+  lines = log.read_text().splitlines()
+  assert lines == [
+    f'{dependency}/lib/ruby/site_ruby:{out}/lib/ruby/site_ruby',
+    f'{out}/libexec/demo',
+  ]

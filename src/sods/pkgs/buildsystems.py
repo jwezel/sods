@@ -535,6 +535,79 @@ copy_build_system = BuildSystem(
   ),
 )
 
+# Ruby gems are tar archives holding ``metadata.gz`` and ``data.tar.gz``; the
+# data archive contains the gem's ``lib`` and ``bin`` trees.  Pure Ruby gems
+# need no compilation: their library files are installed into
+# ``lib/ruby/site_ruby`` and executables become wrappers that add every SODS
+# input's site_ruby directory to ``RUBYLIB`` and run the gem under the ruby
+# interpreter supplied by an input.
+RUBY_GEM_UNPACK_SCRIPT = Text('''if [ "${SODS_SOURCE_KIND:-tarball}" = directory ]; then
+  cp -a "$src/." .
+  chmod -R u+w .
+else
+  archive=$(mktemp -d)
+  tar -xf "$src" -C "$archive"
+  if [ -f "$archive/data.tar.gz" ]; then
+    tar -xzf "$archive/data.tar.gz" -C .
+  else
+    cp -a "$archive/." .
+  fi
+  chmod -R u+w .
+  rm -rf "$archive"
+fi
+if [ -n "${SODS_SOURCE_ROOT:-}" ]; then
+  cd "$SODS_SOURCE_ROOT"
+fi''')
+
+RUBY_GEM_INSTALL_SCRIPT = Text('''ruby=$(printf '%s\\n' "${SODS_INPUTS:-}" |
+  sed -n 's/^ruby=//p' | head -n 1)
+if [ -n "$ruby" ] && [ ! -x "$ruby/bin/ruby" ]; then
+  ruby=''
+fi
+if [ -z "$ruby" ]; then
+  ruby=$(command -v ruby || true)
+  if [ -n "$ruby" ]; then
+    ruby=$(dirname "$(dirname "$ruby")")
+  fi
+fi
+mkdir -p "$out/lib/ruby/site_ruby" "$out/bin"
+if [ -d lib ]; then
+  cp -a lib/. "$out/lib/ruby/site_ruby/"
+fi
+if [ -d bin ]; then
+  mkdir -p "$out/libexec"
+  rubylib=''
+  for entry in ${SODS_INPUTS:-}; do
+    prefix=${entry#*=}
+    if [ -d "$prefix/lib/ruby/site_ruby" ]; then
+      rubylib=${rubylib:+$rubylib:}$prefix/lib/ruby/site_ruby
+    fi
+  done
+  rubylib=${rubylib:+$rubylib:}$out/lib/ruby/site_ruby
+  for script in bin/*; do
+    [ -f "$script" ] || continue
+    name=${script##*/}
+    cp "$script" "$out/libexec/$name"
+    chmod +x "$out/libexec/$name"
+    if [ -n "$ruby" ]; then
+      printf '#!/bin/sh\\nRUBYLIB=%s${RUBYLIB:+:$RUBYLIB}\\nexport RUBYLIB\\nexec "%s/bin/ruby" "%s/libexec/%s" "$@"\\n' \\
+        "$rubylib" "$ruby" "$out" "$name" > "$out/bin/$name"
+    else
+      printf '#!/bin/sh\\nRUBYLIB=%s${RUBYLIB:+:$RUBYLIB}\\nexport RUBYLIB\\nexec ruby "%s/libexec/%s" "$@"\\n' \\
+        "$rubylib" "$out" "$name" > "$out/bin/$name"
+    fi
+    chmod +x "$out/bin/$name"
+  done
+fi''')
+
+ruby_gem_build_system = BuildSystem(
+  'ruby-gem-build-system',
+  Phases.of(
+    Phase('unpack', (Shell(RUBY_GEM_UNPACK_SCRIPT),)),
+    Phase('install', (Shell(RUBY_GEM_INSTALL_SCRIPT),)),
+  ),
+)
+
 font_build_system = BuildSystem(
   'font-build-system',
   Phases.of(
@@ -842,6 +915,8 @@ __all__ = [
   'PERL_CONFIGURE_SCRIPT',
   'PERL_ENVIRONMENT_SCRIPT',
   'PERL_INSTALL_SCRIPT',
+  'RUBY_GEM_INSTALL_SCRIPT',
+  'RUBY_GEM_UNPACK_SCRIPT',
   'cargo_build_system',
   'cmake_build_system',
   'copy_build_system',
@@ -853,6 +928,7 @@ __all__ = [
   'openssl_build_system',
   'perl_build_system',
   'pyproject_build_system',
+  'ruby_gem_build_system',
   'setuptools_build_system',
   'trivial_build_system',
 ]
