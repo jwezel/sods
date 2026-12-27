@@ -326,6 +326,59 @@ def _gnu_phases() -> Phases:
 gnu_build_system = BuildSystem('gnu-build-system', _gnu_phases())
 
 
+# Some GNU recipes configure in a separate build directory created by a
+# Nixpkgs ``preConfigure`` hook (glibc: ``mkdir build; cd build`` and a
+# ``../configure`` configure script).  The source tree then holds no Makefile,
+# so configure, build, check, and install operate on ``build`` (``make -C
+# build``) while unpack, bootstrap, and the trailing phases stay at the source
+# root.
+GNU_OUT_OF_TREE_CONFIGURE_SCRIPT = Text('''if [ -x ./configure ]; then
+  mkdir -p build
+  set --
+  while IFS= read -r flag; do
+    if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+  done <<EOF
+$SODS_CONFIGURE_FLAGS
+EOF
+  (cd build && ../configure --prefix="$out" "$@")
+fi''')
+
+GNU_OUT_OF_TREE_BUILD_SCRIPT = Text('''set --
+while IFS= read -r flag; do
+  if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+done <<EOF
+$SODS_MAKE_FLAGS
+EOF
+make -C build -j"${SODS_JOBS:-1}" "$@"''')
+
+GNU_OUT_OF_TREE_CHECK_SCRIPT = Text('make -C build check')
+
+GNU_OUT_OF_TREE_INSTALL_SCRIPT = Text('make -C build install')
+
+
+def _gnu_out_of_tree_phases() -> Phases:
+  return Phases.of(
+    Phase('unpack', (Shell(UNPACK_SCRIPT),)),
+    Phase('bootstrap', (Shell(BOOTSTRAP_SCRIPT),)),
+    Phase(
+      'configure',
+      (Shell(GNU_ENVIRONMENT_SCRIPT), Shell(GNU_OUT_OF_TREE_CONFIGURE_SCRIPT)),
+    ),
+    Phase('build', (Shell(GNU_OUT_OF_TREE_BUILD_SCRIPT),)),
+    Phase('check', (Shell(GNU_OUT_OF_TREE_CHECK_SCRIPT),)),
+    Phase('install', (Shell(GNU_OUT_OF_TREE_INSTALL_SCRIPT),)),
+    Phase('strip', (Shell(STRIP_SCRIPT),)),
+    Phase('make-dynamic-linker-cache', (Shell(LINKER_CACHE_SCRIPT),)),
+    Phase('install-license-files', (Shell(LICENSE_SCRIPT),)),
+    Phase('compress-documentation', (Shell(COMPRESS_DOCUMENTATION_SCRIPT),)),
+  )
+
+
+gnu_out_of_tree_build_system = BuildSystem(
+  'gnu-out-of-tree-build-system', _gnu_out_of_tree_phases()
+)
+
+
 # OpenSSL recipes ship a perl ``Configure`` script (capital C) rather than an
 # autotools ``configure`` script.  Configure takes the build target on its
 # command line and the generated Makefile installs libraries, headers, and
@@ -906,6 +959,10 @@ haskell_build_system = BuildSystem(
 __all__ = [
   'BuildSystem',
   'FONT_INSTALL_SCRIPT',
+  'GNU_OUT_OF_TREE_BUILD_SCRIPT',
+  'GNU_OUT_OF_TREE_CHECK_SCRIPT',
+  'GNU_OUT_OF_TREE_CONFIGURE_SCRIPT',
+  'GNU_OUT_OF_TREE_INSTALL_SCRIPT',
   'JAR_INSTALL_SCRIPT',
   'OPENSSL_BUILD_SCRIPT',
   'OPENSSL_CONFIGURE_SCRIPT',
@@ -922,6 +979,7 @@ __all__ = [
   'copy_build_system',
   'font_build_system',
   'gnu_build_system',
+  'gnu_out_of_tree_build_system',
   'haskell_build_system',
   'jar_build_system',
   'meson_build_system',

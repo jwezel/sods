@@ -532,7 +532,7 @@ let
       # packages that cannot build on the import host at all.
       platforms = builtins.filter builtins.isString (meta.platforms or [ ]);
       availableOnHost = pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform package;
-      buildSystem =
+      baseBuildSystem =
         if isFetchOnly then "fetchurl"
         else if isJarPackage then "jar"
         else if hasInput "cmake" then "cmake"
@@ -559,6 +559,22 @@ let
         else if (effective ? perlModule) then "perl"
         else if (effective ? configureFlags) || hasInput "autoconf" || hasInput "automake" || hasInput "gnu-config" then "gnu"
         else "unknown";
+      # Some GNU recipes (glibc) configure in a separate build directory set up
+      # by ``preConfigure``: the hook creates ``build``, enters it, and points
+      # configure at ``../configure``.  Such a source tree holds no in-source
+      # Makefile, so the package needs the out-of-tree GNU phases.
+      preConfigureText = effective.preConfigure or "";
+      preConfigureContains = needle:
+        builtins.isString preConfigureText
+        && builtins.length (builtins.split needle preConfigureText) > 1;
+      separateBuildDirectory =
+        (preConfigureContains "mkdir build" || preConfigureContains "mkdir -p build")
+        && (preConfigureContains "cd build" || preConfigureContains "cd ./build")
+        && preConfigureContains "../configure";
+      buildSystem =
+        if baseBuildSystem == "gnu" && separateBuildDirectory
+        then "gnu-out-of-tree"
+        else baseBuildSystem;
       # A Nix stdenv (and its variants such as gccStdenv or clangStdenv) is a
       # build environment, not a package: it exposes ``mkDerivation`` and a
       # host platform instead of a source.  Classify it so the importer keeps

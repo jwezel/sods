@@ -15,6 +15,7 @@ from sods.pkgs.buildsystems import (
   COMPRESS_DOCUMENTATION_SCRIPT,
   FONT_INSTALL_SCRIPT,
   GNU_ENVIRONMENT_SCRIPT,
+  GNU_OUT_OF_TREE_CONFIGURE_SCRIPT,
   JAR_INSTALL_SCRIPT,
   MESON_CONFIGURE_SCRIPT,
   MESON_ENVIRONMENT_SCRIPT,
@@ -30,6 +31,7 @@ from sods.pkgs.buildsystems import (
   cmake_build_system,
   font_build_system,
   gnu_build_system,
+  gnu_out_of_tree_build_system,
   jar_build_system,
   meson_build_system,
   openssl_build_system,
@@ -142,6 +144,48 @@ def test_gnu_phases_configure_skips_missing_configure_script() -> None:
   assert script.startswith('if [ -x ./configure ]; then\n')
   assert script.endswith('\nfi')
   assert './configure --prefix="$out"' in script
+
+
+def test_gnu_out_of_tree_phases_configure_and_build_in_build_directory(
+  tmp_path: Path,
+) -> None:
+  names = gnu_out_of_tree_build_system.phases.names()
+  assert names == gnu_build_system.phases.names()
+  configure = gnu_out_of_tree_build_system.phases.get('configure').steps
+  assert isinstance(configure[1], Shell)
+  assert configure[1].script is GNU_OUT_OF_TREE_CONFIGURE_SCRIPT
+  assert 'mkdir -p build' in GNU_OUT_OF_TREE_CONFIGURE_SCRIPT.value
+  assert '../configure --prefix="$out"' in GNU_OUT_OF_TREE_CONFIGURE_SCRIPT.value
+  build = gnu_out_of_tree_build_system.phases.get('build').steps
+  assert isinstance(build[0], Shell)
+  assert 'make -C build -j"${SODS_JOBS:-1}"' in build[0].script.value
+  install = gnu_out_of_tree_build_system.phases.get('install').steps
+  assert isinstance(install[0], Shell)
+  assert install[0].script.value == 'make -C build install'
+  stub = tmp_path / 'configure'
+  stub.write_text(
+    '#!/bin/sh\nprintf "%s\\n" "$PWD" > marker\nprintf "%s\\n" "$@" >> marker\n',
+    encoding='utf-8',
+  )
+  stub.chmod(0o755)
+  result = subprocess.run(
+    ['/bin/sh', '-c', GNU_OUT_OF_TREE_CONFIGURE_SCRIPT.value],
+    cwd=tmp_path,
+    env={
+      'PATH': os.environ['PATH'],
+      'out': str(tmp_path / 'out'),
+      'SODS_CONFIGURE_FLAGS': '--enable-add-ons\n--with-headers=/headers/include\n',
+    },
+    capture_output=True,
+    text=True,
+    check=False,
+  )
+  assert result.returncode == 0, result.stderr
+  recorded = (tmp_path / 'build' / 'marker').read_text(encoding='utf-8').splitlines()
+  assert recorded[0] == str(tmp_path / 'build')
+  assert '--prefix=' in recorded[1]
+  assert '--enable-add-ons' in recorded
+  assert '--with-headers=/headers/include' in recorded
 
 
 def test_openssl_phases_run_perl_configure_and_install_sw() -> None:

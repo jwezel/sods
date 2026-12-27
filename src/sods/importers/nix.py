@@ -20,6 +20,7 @@ from sods.pkgs.buildsystems import (
   cmake_build_system,
   font_build_system,
   gnu_build_system,
+  gnu_out_of_tree_build_system,
   jar_build_system,
   meson_build_system,
   openssl_build_system,
@@ -73,6 +74,10 @@ def unknown_attribute_failure(attr: str, detail: str) -> str | None:
 
 _BUILD_SYSTEMS: dict[str, tuple[str, BuildSystem]] = {
   'gnu': ('gnu_build_system', gnu_build_system),
+  'gnu-out-of-tree': (
+    'gnu_out_of_tree_build_system',
+    gnu_out_of_tree_build_system,
+  ),
   'openssl': ('openssl_build_system', openssl_build_system),
   'perl': ('perl_build_system', perl_build_system),
   'cmake': ('cmake_build_system', cmake_build_system),

@@ -367,6 +367,32 @@ def test_package_from_nix_runs_check_by_default() -> None:
   assert 'phases=' not in render_package(value)
 
 
+def test_package_from_nix_skips_check_for_out_of_tree_gnu_builds() -> None:
+  value = package_from_nix(payload(buildSystem='gnu-out-of-tree', doCheck=False))
+  assert value.build_system.name == 'gnu-out-of-tree-build-system'
+  assert value.phases == value.build_system.phases.skip('check')
+  text = render_package(value)
+  assert 'from sods.pkgs.buildsystems import gnu_out_of_tree_build_system' in text
+  assert '  build_system=gnu_out_of_tree_build_system,' in text
+  assert "  phases=gnu_out_of_tree_build_system.phases.skip('check')," in text
+
+
+def test_eval_package_nix_detects_out_of_tree_gnu_builds() -> None:
+  expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(
+    encoding='utf-8'
+  )
+  assert 'baseBuildSystem =' in expression
+  assert 'preConfigureText = effective.preConfigure or "";' in expression
+  assert 'preConfigureContains = needle:' in expression
+  assert (
+    '(preConfigureContains "mkdir build" || preConfigureContains "mkdir -p build")'
+    in expression
+  )
+  assert 'preConfigureContains "../configure";' in expression
+  assert 'if baseBuildSystem == "gnu" && separateBuildDirectory' in expression
+  assert 'then "gnu-out-of-tree"' in expression
+
+
 def test_package_from_nix_openssl_has_no_check_skip() -> None:
   '''The OpenSSL build system has no check phase, so doCheck adds no override.'''
   value = package_from_nix(payload(buildSystem='openssl', doCheck=False))
@@ -760,6 +786,7 @@ def test_package_from_nix_uses_nix_resolved_mirror_urls() -> None:
   ('build_system', 'symbol'),
   [
     ('gnu', 'gnu_build_system'),
+    ('gnu-out-of-tree', 'gnu_out_of_tree_build_system'),
     ('openssl', 'openssl_build_system'),
     ('perl', 'perl_build_system'),
     ('cmake', 'cmake_build_system'),
