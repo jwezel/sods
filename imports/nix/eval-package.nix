@@ -465,7 +465,13 @@ let
       sourceMetadata =
         if fetchSource == null then null
         else fetchSource // (if wrapperHash == null then { } else wrapperHash);
-      localSource = value: builtins.isString value || builtins.isPath value;
+      # Source lists (``srcs = [ ./a.rules ./b.rules ]``) are local when any
+      # entry is an in-tree file, so the importer reports the source as
+      # unavailable instead of queueing it as missing metadata.
+      localSource = value:
+        builtins.isString value
+        || builtins.isPath value
+        || (builtins.isList value && builtins.any localSource value);
       sourceReason =
         if fetchSource != null then null
         else if rawSrc != null && sourceTransformed rawSrc 4 then "patched"

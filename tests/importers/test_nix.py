@@ -133,6 +133,7 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'sourceMetadata =' in expression
   assert 'if sourceMetadata == null then null' in expression
   assert 'sourceReason = sourceReason;' in expression
+  assert 'builtins.isList value && builtins.any localSource value' in expression
   assert 'configureScript =' in expression
   assert 'raw = effective.configureScript or "";' in expression
   assert 'else if builtins.isAttrs raw then' in expression
