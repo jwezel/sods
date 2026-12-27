@@ -123,6 +123,8 @@ def test_gnu_phases_configure_with_input_paths() -> None:
   assert 'PKG_CONFIG_PATH' in GNU_ENVIRONMENT_SCRIPT.value
   assert 'CPATH' in GNU_ENVIRONMENT_SCRIPT.value
   assert 'LIBRARY_PATH' in GNU_ENVIRONMENT_SCRIPT.value
+  assert 'PYTHONPATH' in GNU_ENVIRONMENT_SCRIPT.value
+  assert 'lib/python*/site-packages' in GNU_ENVIRONMENT_SCRIPT.value
   steps = gnu_build_system.phases.get('configure').steps
   assert isinstance(steps[0], Shell)
   assert steps[0].script is GNU_ENVIRONMENT_SCRIPT
@@ -169,6 +171,9 @@ def test_openssl_phases_run_perl_configure_and_install_sw() -> None:
 def test_setuptools_phases_install_without_pip_and_build_dist() -> None:
   assert setuptools_build_system.phases.names() == ('unpack', 'build')
   assert 'import pip' in PYTHON_BUILD_SCRIPT.value
+  assert 'PYTHONPATH' in PYTHON_BUILD_SCRIPT.value
+  assert 'lib/python*/site-packages' in PYTHON_BUILD_SCRIPT.value
+  assert '--ignore-installed' in PYTHON_BUILD_SCRIPT.value
   assert 'setup.py install' in PYTHON_BUILD_SCRIPT.value
   assert 'setup.py sdist --dist-dir="$dist"' in PYTHON_BUILD_SCRIPT.value
   assert '${dist:-}' in PYTHON_BUILD_SCRIPT.value
@@ -195,6 +200,7 @@ def test_cmake_phases_configure_with_input_paths_and_flags() -> None:
   assert 'CMAKE_PREFIX_PATH' in CMAKE_ENVIRONMENT_SCRIPT.value
   assert 'PKG_CONFIG_PATH' in CMAKE_ENVIRONMENT_SCRIPT.value
   assert 'CPATH' in CMAKE_ENVIRONMENT_SCRIPT.value
+  assert 'PYTHONPATH' in CMAKE_ENVIRONMENT_SCRIPT.value
   assert '$SODS_CONFIGURE_FLAGS' in CMAKE_CONFIGURE_SCRIPT.value
   assert 'cmake -S . -B build' in CMAKE_CONFIGURE_SCRIPT.value
   steps = cmake_build_system.phases.get('configure').steps
@@ -210,6 +216,7 @@ def test_meson_phases_configure_compile_and_install() -> None:
   assert names == ('unpack', 'configure', 'build', 'install')
   assert 'meson setup build --prefix="$out"' in MESON_CONFIGURE_SCRIPT.value
   assert 'PKG_CONFIG_PATH' in MESON_ENVIRONMENT_SCRIPT.value
+  assert 'PYTHONPATH' in MESON_ENVIRONMENT_SCRIPT.value
   steps = meson_build_system.phases.get('configure').steps
   assert isinstance(steps[0], Shell)
   assert steps[0].script is MESON_ENVIRONMENT_SCRIPT

@@ -265,9 +265,24 @@ class BuildSystem:
     return overrides if overrides is not None else self.phases
 
 
+# Expose Python packages supplied by SODS inputs through PYTHONPATH so
+# Python-based build tools (for example docutils' rst2man) and Python build
+# backends can import their dependencies.
+PYTHON_ENVIRONMENT_SCRIPT = Text('''for entry in ${SODS_INPUTS:-}; do
+  prefix=${entry#*=}
+  for directory in "$prefix"/lib/python*/site-packages "$prefix"/lib/python*/dist-packages; do
+    if [ -d "$directory" ]; then
+      PYTHONPATH=${PYTHONPATH:+$PYTHONPATH:}$directory
+    fi
+  done
+done
+export PYTHONPATH''')
+
+
 # Let pkg-config, the compiler, and the dynamic loader find libraries supplied
 # by SODS inputs during autotools builds.
-GNU_ENVIRONMENT_SCRIPT = Text('''for entry in ${SODS_INPUTS:-}; do
+GNU_ENVIRONMENT_SCRIPT = Text(PYTHON_ENVIRONMENT_SCRIPT.value + '''
+for entry in ${SODS_INPUTS:-}; do
   prefix=${entry#*=}
   for directory in lib/pkgconfig lib/x86_64-linux-gnu/pkgconfig share/pkgconfig; do
     if [ -d "$prefix/$directory" ]; then
@@ -558,15 +573,19 @@ trivial_build_system = BuildSystem(
 # to setuptools' legacy setup.py installer on the host toolchain bridge.  Some
 # packages also declare a ``dist`` output for source distributions built by
 # Nix's Python hooks.
-PYTHON_BUILD_SCRIPT = Text('''python=$(command -v python3 || command -v python)
+PYTHON_BUILD_SCRIPT = Text(
+  '''python=$(command -v python3 || command -v python)
 if [ -z "$python" ]; then
   echo "python-build-system: no python interpreter found" >&2
   exit 1
 fi
+'''
+  + PYTHON_ENVIRONMENT_SCRIPT.value
+  + '''
 site="$out/lib/python$("$python" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')/site-packages"
 mkdir -p "$site" "$out/bin"
 if "$python" -c 'import pip' >/dev/null 2>&1; then
-  "$python" -m pip install --no-deps --no-build-isolation --prefix="$out" .
+  "$python" -m pip install --ignore-installed --no-deps --no-build-isolation --prefix="$out" .
 else
   if [ ! -f setup.py ] && [ -f pyproject.toml ]; then
     "$python" - <<'PY'
@@ -675,7 +694,8 @@ fi
 if [ -n "${dist:-}" ] && [ -f setup.py ]; then
   mkdir -p "$dist"
   "$python" setup.py sdist --dist-dir="$dist"
-fi''')
+fi'''
+)
 
 _PYTHON_PHASES = Phases.of(
   Phase('unpack', (Shell(UNPACK_SCRIPT),)),
@@ -688,7 +708,8 @@ setuptools_build_system = BuildSystem('setuptools-build-system', _PYTHON_PHASES)
 
 # Let CMake, pkg-config, the compiler, and the dynamic loader find libraries
 # supplied by SODS inputs.
-CMAKE_ENVIRONMENT_SCRIPT = Text('''for entry in ${SODS_INPUTS:-}; do
+CMAKE_ENVIRONMENT_SCRIPT = Text(PYTHON_ENVIRONMENT_SCRIPT.value + '''
+for entry in ${SODS_INPUTS:-}; do
   prefix=${entry#*=}
   for directory in lib/pkgconfig lib/x86_64-linux-gnu/pkgconfig share/pkgconfig; do
     if [ -d "$prefix/$directory" ]; then
@@ -736,7 +757,8 @@ cmake_build_system = BuildSystem(
 # Let pkg-config and the dynamic loader find libraries supplied by SODS
 # inputs.  Meson discovers dependencies through pkg-config rather than the
 # compiler's default search paths.
-MESON_ENVIRONMENT_SCRIPT = Text('''for entry in ${SODS_INPUTS:-}; do
+MESON_ENVIRONMENT_SCRIPT = Text(PYTHON_ENVIRONMENT_SCRIPT.value + '''
+for entry in ${SODS_INPUTS:-}; do
   prefix=${entry#*=}
   for directory in lib/pkgconfig lib/x86_64-linux-gnu/pkgconfig share/pkgconfig; do
     if [ -d "$prefix/$directory" ]; then
