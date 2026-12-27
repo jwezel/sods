@@ -82,6 +82,8 @@ PRESERVED_EXCLUDED_PATHS = ('imports/queue',)
 # mid-session loses the triage result and, since the failure is recorded only
 # after validation, leaves the queue entry untouched so the next timer fires at
 # it again.  Keep the unit in sync with these budgets (see the unit test).
+# SESSION_TIMEOUT_SECONDS covers the Hermes session including its transient
+# retries, which share one deadline.
 STORE_PRUNE_TIMEOUT_SECONDS = 900
 IMPORT_RETRY_TIMEOUT_SECONDS = 900
 BUILD_VALIDATION_TIMEOUT_SECONDS = 1800
@@ -726,19 +728,28 @@ def _default_hermes_runner(paths: TriagePaths, hermes_bin: str, timeout: int) ->
     '--max-turns',
     '120',
     '--run-budget',
-    str(max(60, timeout - 60)),
   ]
+  # Transient retries must fit inside the single session budget: the systemd
+  # unit's TimeoutStartSec covers one SESSION_TIMEOUT_SECONDS, so giving every
+  # retry a fresh timeout (and Hermes a fresh --run-budget) would let the unit
+  # kill the session before the outcome is recorded.  Each attempt receives the
+  # remaining budget, and the earlier attempts' progress stays in the worktrees.
+  deadline = time.monotonic() + timeout
   status = 1
   for attempt in range(HERMES_TRANSIENT_RETRIES):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+      return 124
+    arguments = [*command, str(max(60, int(remaining) - 60))]
     offset = paths.hermes_log.stat().st_size if paths.hermes_log.exists() else 0
     try:
       with paths.hermes_log.open('a', encoding='utf-8') as log:
         completed = subprocess.run(
-          command,
+          arguments,
           stdout=log,
           stderr=subprocess.STDOUT,
           check=False,
-          timeout=timeout,
+          timeout=remaining,
         )
       status = completed.returncode
     except subprocess.TimeoutExpired:
@@ -751,7 +762,10 @@ def _default_hermes_runner(paths: TriagePaths, hermes_bin: str, timeout: int) ->
     if not _is_transient_hermes_abort(_hermes_output_since(paths.hermes_log, offset)):
       return status
     if attempt + 1 < HERMES_TRANSIENT_RETRIES:
-      time.sleep(HERMES_RETRY_DELAY_SECONDS)
+      remaining = deadline - time.monotonic()
+      if remaining <= 0:
+        return status
+      time.sleep(min(HERMES_RETRY_DELAY_SECONDS, remaining))
   return status
 
 

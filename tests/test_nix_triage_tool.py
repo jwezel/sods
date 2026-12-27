@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import types
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -977,6 +978,82 @@ def test_default_hermes_runner_does_not_retry_other_failures(
   assert tool._default_hermes_runner(paths, 'hermes', 60) == 1  # type: ignore[attr-defined]
   assert len(calls) == 1
   assert sleeps == []
+
+
+def test_default_hermes_runner_shares_deadline_across_transient_retries(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  '''Transient retries must not each receive the full session timeout.
+
+  The systemd unit's TimeoutStartSec covers a single SESSION_TIMEOUT_SECONDS;
+  restarting Hermes after a transient abort with a fresh timeout and
+  ``--run-budget`` would let the unit kill the session before the outcome is
+  recorded.  The retry has to see only the remaining budget.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  paths.hermes_log.parent.mkdir(parents=True, exist_ok=True)
+  clock = [0.0]
+  calls: list[tuple[float, str, str]] = []
+  sleeps: list[float] = []
+
+  def fake_monotonic() -> float:
+    return clock[0]
+
+  def fake_sleep(seconds: float) -> None:
+    sleeps.append(seconds)
+    clock[0] += seconds
+
+  def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    calls.append(
+      (kwargs['timeout'], command[command.index('--run-budget') + 1], command[0])
+    )
+    if len(calls) == 1:
+      kwargs['stdout'].write('Context compression is temporarily paused.\n')
+      kwargs['stdout'].flush()
+      clock[0] += 40.0
+      return subprocess.CompletedProcess(command, 1)
+    return subprocess.CompletedProcess(command, 0)
+
+  monkeypatch.setattr(tool, 'time', types.SimpleNamespace(monotonic=fake_monotonic, sleep=fake_sleep))  # type: ignore[attr-defined]
+  monkeypatch.setattr(tool.subprocess, 'run', fake_run)  # type: ignore[attr-defined]
+  assert tool._default_hermes_runner(paths, 'hermes', 300) == 0  # type: ignore[attr-defined]
+  assert sleeps == [15.0]
+  assert [timeout for timeout, _, _ in calls] == [300.0, 245.0]
+  # --run-budget reserves 60s for Hermes to wrap up before its subprocess timeout.
+  assert [budget for _, budget, _ in calls] == ['240', '185']
+
+
+def test_default_hermes_runner_returns_timeout_when_deadline_exhausted(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  '''No further attempt starts once the shared session deadline has passed.'''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  paths.hermes_log.parent.mkdir(parents=True, exist_ok=True)
+  clock = [0.0]
+  calls: list[list[str]] = []
+  sleeps: list[float] = []
+
+  def fake_monotonic() -> float:
+    return clock[0]
+
+  def fake_sleep(seconds: float) -> None:
+    sleeps.append(seconds)
+    clock[0] += seconds
+
+  def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    calls.append(list(command))
+    kwargs['stdout'].write('Context compression is temporarily paused.\n')
+    kwargs['stdout'].flush()
+    clock[0] += 29.0
+    return subprocess.CompletedProcess(command, 1)
+
+  monkeypatch.setattr(tool, 'time', types.SimpleNamespace(monotonic=fake_monotonic, sleep=fake_sleep))  # type: ignore[attr-defined]
+  monkeypatch.setattr(tool.subprocess, 'run', fake_run)  # type: ignore[attr-defined]
+  assert tool._default_hermes_runner(paths, 'hermes', 30) == 124  # type: ignore[attr-defined]
+  assert len(calls) == 1
+  assert sleeps == [1.0]
 
 
 def test_render_registry_does_not_import_sods(monkeypatch: pytest.MonkeyPatch) -> None:
