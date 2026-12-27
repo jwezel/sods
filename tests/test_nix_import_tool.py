@@ -1423,6 +1423,54 @@ def test_dependency_cycle_is_queued(
   assert not (repo / 'src/sods_packages/imported/nix_demo.py').exists()
 
 
+def test_dependency_cycle_through_existing_module_is_queued(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  '''A dependency whose existing module imports the root queues the root.
+
+  ``lutok`` lists ``kyua`` as a test dependency while the already imported
+  ``kyua`` module imports ``lutok``; rendering ``lutok`` with that input made
+  the generated package registry unimportable.
+  '''
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  graph['other.drv'] = {
+    **_payload('other'),
+    'drvPath': 'other.drv',
+    'dependencies': [],
+  }
+  dependency = graph['depdemo.drv']
+  assert isinstance(dependency, dict)
+  dependency['dependencies'] = ['other.drv']
+  _write_existing_module(
+    repo,
+    'depdemo',
+    'from sods_packages.imported.nix_other import nix_other\n',
+  )
+  _write_existing_module(
+    repo,
+    'other',
+    'from sods_packages.imported.nix_demo import nix_demo\n',
+  )
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True, exist_ok=True)
+  manifest_path.write_text(
+    json.dumps(_manifest_with_dependencies(['depdemo', 'other']), indent=2) + '\n',
+    encoding='utf-8',
+  )
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  output = capsys.readouterr().out
+  assert 'queued demo -> imports/queue/nix/demo.json' in output
+  assert (
+    'dependency cycle: nix_demo imports nix_depdemo which imports nix_demo' in output
+  )
+  assert not (repo / 'src/sods_packages/imported/nix_demo.py').exists()
+
+
 def test_failed_attr_of_an_imported_package_is_aliased_not_queued(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

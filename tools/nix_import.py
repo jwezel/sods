@@ -722,6 +722,61 @@ def _disambiguated_dependency(
   return value.override(name=candidate)
 
 
+GENERATED_MODULE_IMPORT_RE = re.compile(
+  r'^from sods_packages\.imported\.(\w+) import \1\s*$', re.MULTILINE
+)
+
+
+def _generated_module_imports(
+  output_repo: Path, module: str, cache: dict[str, frozenset[str]]
+) -> frozenset[str]:
+  '''Return the generated modules one generated module imports.'''
+  imports = cache.get(module)
+  if imports is not None:
+    return imports
+  try:
+    text = _module_path(output_repo, module).read_text(encoding='utf-8')
+  except OSError:
+    imports = frozenset()
+  else:
+    imports = frozenset(GENERATED_MODULE_IMPORT_RE.findall(text))
+  cache[module] = imports
+  return imports
+
+
+def _existing_import_cycle(
+  output_repo: Path,
+  module: str,
+  dependency_modules: list[str | BuiltinDependency],
+  cache: dict[str, frozenset[str]],
+) -> str | None:
+  '''Return a dependency whose existing module transitively imports ``module``.
+
+  Nixpkgs graphs contain test dependency cycles (``kyua`` checks with
+  ``lutok`` while ``lutok``'s test suite needs ``kyua``).  When one side of
+  such a cycle is already a generated module, reusing it as an input of the
+  package being converted produces mutually importing modules and makes the
+  whole ``sods_packages`` registry unimportable.  Report the offending input
+  so the import queues the root for triage instead of breaking the package
+  set.
+  '''
+  for dependency in dependency_modules:
+    if not isinstance(dependency, str) or dependency == module:
+      continue
+    pending = [dependency]
+    seen: set[str] = set()
+    while pending:
+      current = pending.pop()
+      if current in seen:
+        continue
+      seen.add(current)
+      for imported in _generated_module_imports(output_repo, current, cache):
+        if imported == module:
+          return dependency
+        pending.append(imported)
+  return None
+
+
 def _plan_graph_import(
   attr: str,
   metadata: dict[str, Any],
@@ -741,6 +796,7 @@ def _plan_graph_import(
   planned_identities: dict[str, tuple[str, str, str]] = {}
   owners = _module_owners(manifest)
   visiting: set[str] = set()
+  imports_cache: dict[str, frozenset[str]] = {}
 
   def visit(key: str) -> str | BuiltinDependency | None:
     if key in planned_by_key:
@@ -839,6 +895,14 @@ def _plan_graph_import(
           planned_by_key[key] = module
           return module
         attr_label = f'dependency:{key}'
+      cycle_dependency = _existing_import_cycle(
+        output_repo, module, dependency_modules, imports_cache
+      )
+      if cycle_dependency is not None:
+        raise NixConversionError(
+          f'{attr}: dependency cycle: {module} imports {cycle_dependency} '
+          f'which imports {module}'
+        )
       try:
         rendered = render_package(value, dependency_modules=tuple(dependency_modules))
       except SodsError as error:
