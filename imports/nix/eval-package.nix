@@ -471,6 +471,31 @@ let
         else if rawSrc != null && sourceTransformed rawSrc 4 then "patched"
         else if rawSrc != null && localSource rawSrc then "local"
         else "missing";
+      # Multi-project repositories (for example pypa/setuptools-scm, whose
+      # ``vcs-versioning`` subdirectory carries its own pyproject.toml, or
+      # pypa/flit with ``postPatch = "cd flit_core"``) select the project
+      # directory with a ``postPatch`` that only changes into a
+      # subdirectory.  Treat that as the source root so the importer builds
+      # the intended project instead of the repository root.
+      postPatchSourceRoot =
+        let
+          postPatch = effective.postPatch or null;
+          match =
+            if builtins.isString postPatch
+            then builtins.match
+              "[[:space:]]*(pushd[[:space:]]+|cd[[:space:]]+)(\"[^\"]+\"|[^[:space:];]+)[[:space:]]*;?[[:space:]]*"
+              postPatch
+            else null;
+          dir = if match == null then "" else builtins.elemAt match 1;
+        in
+        if dir == "" then ""
+        else builtins.replaceStrings [ "\"" ] [ "" ] dir;
+      sourceRoot =
+        let
+          declared = effective.sourceRoot or "";
+        in
+        if builtins.isString declared && declared != "" then declared
+        else postPatchSourceRoot;
       srcUrl =
         if fetchSource == null then null
         else if fetchSource ? url then fetchSource.url
@@ -574,7 +599,7 @@ let
       availableOnHost = availableOnHost;
       doCheck = effective.doCheck or true;
       outputs = package.outputs or [ "out" ];
-      sourceRoot = effective.sourceRoot or "";
+      sourceRoot = sourceRoot;
       sourceReason = sourceReason;
       source =
         if sourceMetadata == null then null
