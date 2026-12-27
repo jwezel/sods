@@ -454,6 +454,13 @@ class GitPublisher:
 
 
 def select_next_entry(queue_dir: Path, *, max_attempts: int = 3) -> QueueEntry | None:
+  '''Select the least-attempted, least-recently attempted queue entry.
+
+  ``attempts`` alone does not spread work across entries whose sessions keep
+  ending ``incomplete``: their count saturates below ``max_attempts``, so the
+  alphabetically first entry would be selected on every tick and starve the
+  rest.  Ordering saturated entries by their last attempt time rotates them.
+  '''
   candidates: list[QueueEntry] = []
   if not queue_dir.is_dir():
     return None
@@ -474,8 +481,16 @@ def select_next_entry(queue_dir: Path, *, max_attempts: int = 3) -> QueueEntry |
     return None
   return sorted(
     candidates,
-    key=lambda entry: (int(entry.data.get('attempts', 0)), entry.path.name),
+    key=lambda entry: (
+      int(entry.data.get('attempts', 0)),
+      str(entry.data.get('last_triage_at') or ''),
+      entry.path.name,
+    ),
   )[0]
+
+
+def _utc_timestamp() -> str:
+  return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
 
 
 def record_failure(
@@ -506,7 +521,9 @@ def record_failure(
   warm build store carry over to the retry.  It must therefore never spend the
   last attempt and retire a buildable package as ``needs-human``; ``attempts``
   saturates one below ``max_attempts`` so the entry stays selectable while
-  still sorting behind entries that failed fewer times.
+  still sorting behind entries that failed fewer times.  The attempt time is
+  recorded so saturated entries rotate instead of the alphabetically first
+  one being retried forever.
   '''
   data = dict(entry.data)
   attempts = data.get('attempts', 0)
@@ -515,6 +532,7 @@ def record_failure(
     attempts = min(attempts, max(0, max_attempts - 1))
   data['attempts'] = attempts
   data['last_triage_error'] = error[:2000]
+  data['last_triage_at'] = _utc_timestamp()
   if status is not None:
     data['status'] = status
   elif terminal or attempts >= max_attempts:

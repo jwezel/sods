@@ -391,6 +391,41 @@ def test_record_failure_incomplete_keeps_entry_selectable(tmp_path: Path) -> Non
   assert selected.attr == 'x'
 
 
+def test_select_next_entry_rotates_saturated_attempts(tmp_path: Path) -> None:
+  '''Saturated incomplete entries must rotate by last attempt time.
+
+  Entries whose sessions keep ending ``incomplete`` never spend their last
+  attempt, so sorting only by attempts and name retries one entry forever and
+  starves the others.
+  '''
+  tool = _load_tool()
+  older = _entry(
+    tmp_path / 'alpha.json',
+    'alpha',
+    attempts=2,
+    last_triage_at='2026-12-26T00:00:00Z',
+  )
+  _entry(
+    tmp_path / 'beta.json',
+    'beta',
+    attempts=2,
+    last_triage_at='2026-12-27T00:00:00Z',
+  )
+  _entry(tmp_path / 'gamma.json', 'gamma', attempts=2)
+  selected = tool.select_next_entry(tmp_path, max_attempts=3)  # type: ignore[attr-defined]
+  assert selected is not None
+  assert selected.attr == 'gamma'
+  updated = tool.record_failure(selected, 'still compiling', 3, incomplete=True)  # type: ignore[attr-defined]
+  assert updated['attempts'] == 2
+  assert isinstance(updated['last_triage_at'], str)
+  assert updated['last_triage_at'] != ''
+  # gamma was just attempted; alpha is now the least recently attempted.
+  selected = tool.select_next_entry(tmp_path, max_attempts=3)  # type: ignore[attr-defined]
+  assert selected is not None
+  assert selected.attr == 'alpha'
+  assert older.is_file()
+
+
 def test_record_failure_terminal_status_records_classification(tmp_path: Path) -> None:
   '''A terminal importer status retires the entry under that exact status.'''
   tool = _load_tool()
