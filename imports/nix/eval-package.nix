@@ -76,6 +76,10 @@ let
             || (value ? resolvedUrl)
             || ((value.outputHash or "") != "") then value
     else if value ? src then sourceLeaf value.src (depth - 1)
+    else if (value ? jar)
+            && builtins.isAttrs value.jar
+            && isFixedOutputFetch value.jar then
+      sourceLeaf value.jar (depth - 1)
     else if value ? buildCommand then
       let wrapped = wrapperSource value;
       in if wrapped == null then null else value // wrapped
@@ -419,13 +423,27 @@ let
       # ``fetchMavenArtifact`` wrappers install a prebuilt jar from a
       # fixed-output ``fetchurl`` exposed as the ``jar`` passthru attribute,
       # without setting ``src`` on the wrapper derivation.
+      srcJarSource =
+        if (effective ? src)
+           && builtins.isAttrs effective.src
+           && (effective.src ? jar)
+           && builtins.isAttrs effective.src.jar
+           && isFixedOutputFetch effective.src.jar
+        then effective.src.jar
+        else null;
       jarSource =
         if (effective ? jar)
            && builtins.isAttrs effective.jar
            && isFixedOutputFetch effective.jar
         then effective.jar
-        else null;
-      isJarPackage = jarSource != null && (effective.dontUnpack or false);
+        else srcJarSource;
+      jarWrapperUnpacks =
+        (effective.dontUnpack or false)
+        || (
+          builtins.isAttrs (effective.src or null)
+          && (effective.src.dontUnpack or false)
+        );
+      isJarPackage = jarSource != null && jarWrapperUnpacks;
       # Some derivations (for example stdenv builds using ``srcs``) provide a
       # list of sources instead of a single ``src``.  Select the first
       # fetchable source so it can still be described as an origin.

@@ -61,9 +61,10 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   )
   assert 'isFixedOutputFetch = value:' in expression
   assert 'jarSource =' in expression
-  assert 'isJarPackage = jarSource != null && (effective.dontUnpack or false);' in (
-    expression
-  )
+  assert 'srcJarSource =' in expression
+  assert 'jarWrapperUnpacks =' in expression
+  assert 'isJarPackage = jarSource != null && jarWrapperUnpacks;' in expression
+  assert 'else if (value ? jar)' in expression
   assert 'else if jarSource != null then jarSource' in expression
   assert 'else if effective ? buildCommand then effective' in expression
   assert 'isFetchOnly = src == null && isFixedOutputFetch effective;' in expression
