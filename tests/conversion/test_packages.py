@@ -198,6 +198,12 @@ def test_patch_matches_the_guix_arguments() -> None:
 def test_readline_matches_the_guix_arguments() -> None:
   assert len(readline.sources) == 13
   assert 'apply-readline-patches' in readline.effective_phases.names()
+  patch = readline.effective_phases.get('apply-readline-patches').steps[0]
+  assert isinstance(patch, Shell)
+  # Link ncurses after the objects: toolchains with --as-needed by default
+  # drop libraries that appear before the objects that need them.
+  assert 'SHLIB_LIBS = @SHLIB_LIBS@ -lncurses' in patch.script.value
+  assert '@SHLIB_XLDFLAGS@ -lncurses' not in patch.script.value
 
 
 def test_bc_matches_the_guix_arguments() -> None:
