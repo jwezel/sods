@@ -1982,3 +1982,66 @@ def test_refresh_leaves_module_owned_by_another_package_alone(
   assert existing.read_text(encoding='utf-8') == _collision_cpp_module()
   manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
   assert tool._refresh_build_systems(repo, metadata, manifest) == []  # type: ignore[attr-defined]
+
+
+def test_stale_build_system_refresh_skips_other_variant(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency_node = graph['depdemo.drv']
+  assert isinstance(dependency_node, dict)
+  dependency_node['buildSystem'] = 'openssl'
+  dependency_node['version'] = '2.0'
+  dependency_node['name'] = 'depdemo-2.0'
+  module = _write_existing_module(repo, 'depdemo', _existing_gnu_module('depdemo'))
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True, exist_ok=True)
+  manifest_path.write_text(
+    json.dumps(_manifest_with_dependencies(['depdemo']), indent=2) + '\n',
+    encoding='utf-8',
+  )
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  canonical = module.read_text(encoding='utf-8')
+  assert '  build_system=gnu_build_system,' in canonical
+  assert 'openssl_build_system' not in canonical
+  variant = (repo / 'src/sods_packages/imported/nix_depdemo_2_0.py').read_text(
+    encoding='utf-8'
+  )
+  assert '  build_system=openssl_build_system,' in variant
+
+
+def test_stale_check_skip_refresh_skips_other_variant(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency_node = graph['depdemo.drv']
+  assert isinstance(dependency_node, dict)
+  dependency_node['doCheck'] = False
+  dependency_node['version'] = '2.0'
+  dependency_node['name'] = 'depdemo-2.0'
+  module = _write_existing_module(repo, 'depdemo', _existing_gnu_module('depdemo'))
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True, exist_ok=True)
+  manifest_path.write_text(
+    json.dumps(_manifest_with_dependencies(['depdemo']), indent=2) + '\n',
+    encoding='utf-8',
+  )
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  canonical = module.read_text(encoding='utf-8')
+  assert 'phases=' not in canonical
+  variant = (repo / 'src/sods_packages/imported/nix_depdemo_2_0.py').read_text(
+    encoding='utf-8'
+  )
+  assert "  phases=gnu_build_system.phases.skip('check')," in variant
