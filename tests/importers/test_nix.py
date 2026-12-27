@@ -64,7 +64,8 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'isJarPackage = jarSource != null && (effective.dontUnpack or false);' in (
     expression
   )
-  assert 'else jarSource;' in expression
+  assert 'else if jarSource != null then jarSource' in expression
+  assert 'else if effective ? buildCommand then effective' in expression
   assert 'isFetchOnly = src == null && isFixedOutputFetch effective;' in expression
   assert 'submodules = sourceMetadata.fetchSubmodules or false;' in expression
   assert 'if isFetchOnly then "fetchurl"' in expression
@@ -149,6 +150,24 @@ def test_eval_package_nix_resolves_sibling_wrapper_sources() -> None:
   assert 'siblingPackageSets = [ pkgs.python3Packages ];' in expression
   assert 'loadSibling = set: name:' in expression
   assert 'metadataFor = attr: package:' in expression
+
+
+def test_eval_package_nix_follows_run_command_wrapper_packages() -> None:
+  '''A runCommand wrapper exposes the real package's source and hash.'''
+  expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(
+    encoding='utf-8'
+  )
+  assert 'inputDrvPaths = drvPath:' in expression
+  assert 'fetchSourceFromDrv = drvPath:' in expression
+  assert 'matchesName = path:' in expression
+  assert 'stripSuffix "-${name}" base != base' in expression
+  assert 'map fetchSourceFromDrv (builtins.filter matchesName drvPaths)' in (
+    expression
+  )
+  assert 'else if wrappedSources != [ ] then builtins.head wrappedSources' in (
+    expression
+  )
+  assert 'else if effective ? buildCommand then effective' in expression
 
 
 def payload(**overrides: object) -> dict[str, object]:

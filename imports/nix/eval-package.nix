@@ -147,6 +147,37 @@ let
         in
         if urls == [ ] then null else urls;
 
+  # Direct input derivation paths recorded in a ``.drv`` file.  Nixpkgs turns
+  # some packages (for example the bootstrap-stage ``libidn2`` override) into a
+  # ``runCommandLocal`` wrapper whose build command references the real package
+  # derivation while the wrapper itself carries no ``src``.
+  inputDrvPaths = drvPath:
+    let
+      read = builtins.tryEval (builtins.readFile drvPath);
+    in
+    if !read.success then [ ]
+    else
+      let
+        parts = builtins.split "\"(/nix/store/[^\\\"]+\\.drv)\"" read.value;
+        matches = builtins.filter builtins.isList parts;
+      in map builtins.head matches;
+
+  # Follow a package derivation to its own fixed-output source fetch.
+  fetchSourceFromDrv = drvPath:
+    let
+      inputs = inputDrvPaths drvPath;
+      sources = builtins.filter (item: item != null) (map (
+        input:
+        let
+          hash = fixedOutputHashFromDrv input;
+          urls = fixedOutputUrlsFromDrv input;
+        in
+        if hash == null || urls == null then null
+        else hash // { inherit urls; url = builtins.head urls; }
+      ) inputs);
+    in
+    if sources == [ ] then null else builtins.head sources;
+
   wrapperSource = value:
     let
       context = builtins.getContext (value.buildCommand or "");
@@ -162,8 +193,22 @@ let
         if hash == null || urls == null then null
         else hash // { inherit urls; url = builtins.head urls; }
       ) drvPaths);
+      # Fall back to a wrapped package derivation with the same store name as
+      # the wrapper (for example ``libidn2-2.3.8.drv`` inside the no-bootstrap
+      # reference wrapper for ``libidn2``).
+      name = value.name or "";
+      matchesName = path:
+        let
+          base = stripSuffix ".drv" (builtins.baseNameOf path);
+        in
+        name != "" && stripSuffix "-${name}" base != base;
+      wrappedSources = builtins.filter (item: item != null) (
+        map fetchSourceFromDrv (builtins.filter matchesName drvPaths)
+      );
     in
-    if sources == [ ] then null else builtins.head sources;
+    if sources != [ ] then builtins.head sources
+    else if wrappedSources != [ ] then builtins.head wrappedSources
+    else null;
 
   wrapperSourceHash = value:
     let
@@ -388,7 +433,9 @@ let
         if (effective ? src) && effective.src != null
         then effective.src
         else if effective ? srcs then effective.srcs
-        else jarSource;
+        else if jarSource != null then jarSource
+        else if effective ? buildCommand then effective
+        else null;
       src = sourceLeaf rawSrc 4;
       meta = package.meta or { };
       isFetchOnly = src == null && isFixedOutputFetch effective;
