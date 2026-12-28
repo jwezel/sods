@@ -93,8 +93,13 @@ class Hash:
   def from_base64(
     cls, text: str, algorithm: HashAlgorithm = HashAlgorithm.SHA256
   ) -> Hash:
-    '''Parse standard base64, padded or unpadded, as Nix accepts hashes.'''
-    padded = text + '=' * (-len(text) % 4)
+    '''Parse standard base64, padded or unpadded, as Nix accepts hashes.
+
+    Nix tolerates SRI hashes with redundant trailing padding (some Nixpkgs
+    recipes carry an extra ``=``), so normalize the padding before decoding.
+    '''
+    stripped = text.rstrip('=')
+    padded = stripped + '=' * (-len(stripped) % 4)
     try:
       digest = base64.b64decode(padded, validate=True)
     except (ValueError, binascii.Error) as error:
