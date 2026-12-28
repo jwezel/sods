@@ -723,7 +723,23 @@ mkdir -p "$site" "$out/bin"
 if "$python" -c 'import pip' >/dev/null 2>&1; then
   "$python" -m pip install --ignore-installed --no-deps --no-build-isolation --prefix="$out" .
 else
-  if [ ! -f setup.py ] && [ -f pyproject.toml ]; then
+  use_pyproject=0
+  if [ -f pyproject.toml ]; then
+    if [ ! -f setup.py ]; then
+      use_pyproject=1
+    elif ! "$python" - <<'PYCHECK'
+from setuptools.config.pyprojecttoml import read_configuration
+
+read_configuration('pyproject.toml', True)
+PYCHECK
+    then
+      # A setup.py shim can still defer all metadata to pyproject.toml, which
+      # older host setuptools releases cannot parse (for example PEP 639
+      # ``license = "MIT"``).  Fall back to the generated setup.py below.
+      use_pyproject=1
+    fi
+  fi
+  if [ "$use_pyproject" = 1 ]; then
     "$python" - <<'PY'
 import fnmatch
 import os

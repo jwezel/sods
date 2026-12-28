@@ -233,6 +233,8 @@ def test_setuptools_phases_install_without_pip_and_build_dist() -> None:
   assert 'packaging.version import Version' in PYTHON_BUILD_SCRIPT.value
   assert 're.sub(r\'[^A-Za-z0-9]+\', \'.\', rest)' in PYTHON_BUILD_SCRIPT.value
   assert 'entry_points' in PYTHON_BUILD_SCRIPT.value
+  assert "read_configuration('pyproject.toml', True)" in PYTHON_BUILD_SCRIPT.value
+  assert 'use_pyproject=1' in PYTHON_BUILD_SCRIPT.value
 
 
 def test_documentation_phase_compresses_man_and_info() -> None:
