@@ -728,6 +728,7 @@ else
 import fnmatch
 import os
 import pathlib
+import re
 import tomllib
 
 root = pathlib.Path('.')
@@ -755,6 +756,29 @@ if version is None and store_name:
     version = store_name.rsplit('-', 1)[-1]
 if not version:
   version = '0'
+# setuptools validates the version as PEP 440.  Nixpkgs uses versions such as
+# ``2.0.0-unstable-2026-12-02`` that are not valid PEP 440, so map the
+# remainder into a local version segment before generating setup.py.
+try:
+  from packaging.version import Version
+except ImportError:
+  Version = None
+valid_version = False
+if Version is not None:
+  try:
+    Version(version)
+    valid_version = True
+  except Exception:
+    valid_version = False
+if not valid_version:
+  match = re.match(r'^(\\d+(?:\\.\\d+)*)(.*)$', version)
+  if match:
+    release, rest = match.groups()
+    local = re.sub(r'[^A-Za-z0-9]+', '.', rest).strip('.').lower()
+    version = f'{release}+{local}' if local else release
+  else:
+    local = re.sub(r'[^A-Za-z0-9]+', '.', version).strip('.').lower()
+    version = local or '0'
 
 tool_scm = data.get('tool', {}).get('setuptools_scm', {})
 if isinstance(tool_scm, dict):

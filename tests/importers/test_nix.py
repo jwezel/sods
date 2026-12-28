@@ -144,6 +144,24 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'else if (effective ? perlModule) then "perl"' in expression
 
 
+def test_eval_package_nix_follows_lazy_derivation_internals() -> None:
+  '''A lib.lazyDerivation plugin aggregator hides the build recipe in internals.'''
+  expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(
+    encoding='utf-8'
+  )
+  assert 'else if (value ? internals)' in expression
+  assert '&& builtins.isAttrs value.internals' in expression
+  assert '&& (value.internals ? rawPackage)' in expression
+  assert '&& builtins.isAttrs value.internals.rawPackage' in expression
+  assert (
+    'then packageWithSourceDepth (depth - 1) value.internals.rawPackage' in expression
+  )
+  assert 'attr = effective.pname or effective.name or "";' in expression
+  assert 'name = effective.name or "";' in expression
+  assert 'pname = effective.pname or "";' in expression
+  assert 'version = effective.version or "";' in expression
+
+
 def test_eval_package_nix_resolves_sibling_wrapper_sources() -> None:
   expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(
     encoding='utf-8'

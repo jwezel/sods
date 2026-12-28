@@ -260,6 +260,14 @@ let
       if hasFetchableSource resolved then resolved else value
     else if value ? unwrapped then packageWithSourceDepth (depth - 1) value.unwrapped
     else if value ? unresholved then packageWithSourceDepth (depth - 1) value.unresholved
+    # Plugin aggregators (for example nixops_unstable_full) expose a
+    # ``lib.lazyDerivation`` wrapper that keeps only generic derivation
+    # attributes and hides the real build recipe in ``internals.rawPackage``.
+    else if (value ? internals)
+            && builtins.isAttrs value.internals
+            && (value.internals ? rawPackage)
+            && builtins.isAttrs value.internals.rawPackage
+    then packageWithSourceDepth (depth - 1) value.internals.rawPackage
     else if value ? originalSrc then value // { src = value.originalSrc; }
     else if (value ? paths) && builtins.isList value.paths then
       let
@@ -608,10 +616,10 @@ let
         else "package";
     in
     {
-      attr = package.pname or package.name or "";
-      name = package.name or "";
-      pname = package.pname or "";
-      version = package.version or "";
+      attr = effective.pname or effective.name or "";
+      name = effective.name or "";
+      pname = effective.pname or "";
+      version = effective.version or "";
       description = meta.description or "";
       homepage = homepage;
       license = license;
