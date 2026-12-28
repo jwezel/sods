@@ -182,6 +182,22 @@ let
     in
     if sources == [ ] then null else builtins.head sources;
 
+  # Aggregators such as ``symlinkJoin`` keep ``paths`` as store path strings
+  # whose string context names the wrapped derivations.  Follow each context
+  # derivation to its fixed-output source so the aggregator exposes a real
+  # fetchable origin instead of reporting missing source metadata.
+  storePathSource = value:
+    let
+      context = builtins.getContext value;
+      drvPaths = builtins.filter (
+        path: builtins.match ".*\\.drv$" path != null
+      ) (builtins.attrNames context);
+      sources = builtins.filter (item: item != null) (
+        map fetchSourceFromDrv drvPaths
+      );
+    in
+    if sources == [ ] then null else builtins.head sources;
+
   wrapperSource = value:
     let
       context = builtins.getContext (value.buildCommand or "");
@@ -271,15 +287,16 @@ let
     else if value ? originalSrc then value // { src = value.originalSrc; }
     else if (value ? paths) && builtins.isList value.paths then
       let
-        candidates = builtins.filter builtins.isAttrs value.paths;
-        found = builtins.filter (
-          item: hasFetchableSource (packageWithSourceDepth (depth - 1) item)
-        ) candidates;
+        sourceOf = item:
+          if builtins.isAttrs item then
+            let resolved = packageWithSourceDepth (depth - 1) item;
+            in if hasFetchableSource resolved then resolved.src else null
+          else if builtins.isString item then storePathSource item
+          else null;
+        found = builtins.filter (item: item != null) (map sourceOf value.paths);
       in
       if found == [ ] then value
-      else
-        let resolved = packageWithSourceDepth (depth - 1) (builtins.head found);
-        in value // { src = resolved.src; }
+      else value // { src = builtins.head found; }
     else value;
   packageWithSource = value: packageWithSourceDepth 4 value;
 

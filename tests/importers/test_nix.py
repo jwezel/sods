@@ -48,6 +48,9 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
     in (expression)
   )
   assert 'else if (value ? paths) && builtins.isList value.paths then' in expression
+  assert 'storePathSource = value:' in expression
+  assert 'sourceOf = item:' in expression
+  assert 'else if builtins.isString item then storePathSource item' in (expression)
   assert 'else if value ? originalSrc then value // { src = value.originalSrc; }' in (
     expression
   )
