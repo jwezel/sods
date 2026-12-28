@@ -703,6 +703,7 @@ def evaluate_nix_package(
     'android_sdk.accept_license = true; '
     'nvidia.acceptLicense = true; '
     'dyalog.acceptLicense = true; '
+    'segger-jlink.acceptLicense = true; '
     f'{target_license_flag}}}; }}; '
     f'extract = import {json.dumps(str(expression_path))}; '
     f'attr = {json.dumps(attr)}; '
