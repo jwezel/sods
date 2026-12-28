@@ -128,6 +128,7 @@ def test_unpack_phase_enters_source_root() -> None:
 
 def test_gnu_phases_configure_with_input_paths() -> None:
   assert 'PKG_CONFIG_PATH' in GNU_ENVIRONMENT_SCRIPT.value
+  assert 'ACLOCAL_PATH' in GNU_ENVIRONMENT_SCRIPT.value
   assert 'CPATH' in GNU_ENVIRONMENT_SCRIPT.value
   assert 'LIBRARY_PATH' in GNU_ENVIRONMENT_SCRIPT.value
   assert 'PYTHONPATH' in GNU_ENVIRONMENT_SCRIPT.value
@@ -265,6 +266,8 @@ def test_meson_phases_configure_compile_and_install() -> None:
   assert names == ('unpack', 'configure', 'build', 'install')
   assert 'meson setup build --prefix="$out"' in MESON_CONFIGURE_SCRIPT.value
   assert 'PKG_CONFIG_PATH' in MESON_ENVIRONMENT_SCRIPT.value
+  assert 'CPATH' in MESON_ENVIRONMENT_SCRIPT.value
+  assert 'LIBRARY_PATH' in MESON_ENVIRONMENT_SCRIPT.value
   assert 'PYTHONPATH' in MESON_ENVIRONMENT_SCRIPT.value
   steps = meson_build_system.phases.get('configure').steps
   assert isinstance(steps[0], Shell)

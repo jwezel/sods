@@ -298,7 +298,11 @@ for entry in ${SODS_INPUTS:-}; do
   if [ -d "$prefix/include" ]; then
     CPATH=${CPATH:+$CPATH:}$prefix/include
   fi
+  if [ -d "$prefix/share/aclocal" ]; then
+    ACLOCAL_PATH=${ACLOCAL_PATH:+$ACLOCAL_PATH:}$prefix/share/aclocal
+  fi
 done
+export ACLOCAL_PATH
 export CPATH
 export LD_LIBRARY_PATH
 export LIBRARY_PATH
@@ -308,7 +312,13 @@ export PKG_CONFIG_PATH''')
 def _gnu_phases() -> Phases:
   return Phases.of(
     Phase('unpack', (Shell(UNPACK_SCRIPT),)),
-    Phase('bootstrap', (Shell(BOOTSTRAP_SCRIPT),)),
+    Phase(
+      'bootstrap',
+      (
+        Shell(GNU_ENVIRONMENT_SCRIPT),
+        Shell(BOOTSTRAP_SCRIPT),
+      ),
+    ),
     Phase(
       'configure',
       (Shell(GNU_ENVIRONMENT_SCRIPT), Shell(CONFIGURE_SCRIPT)),
@@ -894,9 +904,15 @@ for entry in ${SODS_INPUTS:-}; do
   for directory in lib lib64; do
     if [ -d "$prefix/$directory" ]; then
       LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$prefix/$directory
+      LIBRARY_PATH=${LIBRARY_PATH:+$LIBRARY_PATH:}$prefix/$directory
     fi
   done
+  if [ -d "$prefix/include" ]; then
+    CPATH=${CPATH:+$CPATH:}$prefix/include
+  fi
 done
+export CPATH
+export LIBRARY_PATH
 export PKG_CONFIG_PATH
 export LD_LIBRARY_PATH''')
 
