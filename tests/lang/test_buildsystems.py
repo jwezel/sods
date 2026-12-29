@@ -218,6 +218,14 @@ def test_openssl_phases_run_perl_configure_and_install_sw() -> None:
   assert 'check' not in openssl_build_system.phases.names()
 
 
+def test_python_build_script_bootstraps_in_tree_setuptools_without_pip() -> None:
+  '''setuptools itself cannot run pip before its commands are installed.'''
+  script = PYTHON_BUILD_SCRIPT.value
+  assert '[ -f setuptools/build_meta.py ]' in script
+  assert "grep -q 'backend-path' pyproject.toml" in script
+  assert 'use_pip=' in script
+
+
 def test_setuptools_phases_install_without_pip_and_build_dist() -> None:
   assert setuptools_build_system.phases.names() == ('unpack', 'build')
   assert 'import pip' in PYTHON_BUILD_SCRIPT.value

@@ -720,7 +720,16 @@ fi
   + '''
 site="$out/lib/python$("$python" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')/site-packages"
 mkdir -p "$site" "$out/bin"
-if "$python" -c 'import pip' >/dev/null 2>&1; then
+# A project that ships setuptools as its in-tree build backend cannot run
+# through pip until setuptools' own command entry points are installed; use
+# its setup.py directly instead (this is how setuptools bootstraps itself).
+use_pip=
+if [ -f setup.py ] && [ -f setuptools/build_meta.py ] && grep -q 'backend-path' pyproject.toml 2>/dev/null; then
+  use_pip=
+elif "$python" -c 'import pip' >/dev/null 2>&1; then
+  use_pip=1
+fi
+if [ -n "$use_pip" ]; then
   "$python" -m pip install --ignore-installed --no-deps --no-build-isolation --prefix="$out" .
 else
   use_pyproject=0
