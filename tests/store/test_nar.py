@@ -84,6 +84,26 @@ def test_read_only_restore(tmp_path: Path) -> None:
   assert stat.S_IMODE((destination / 'file').stat().st_mode) == 0o444
 
 
+def test_restore_uses_canonical_modification_times(tmp_path: Path) -> None:
+  # Nix store objects carry mtime 1 so sources do not look newer than the
+  # generated files checked into them (for example autotools output).
+  node = NarDirectory(
+    (
+      NarEntry('file', NarRegular(b'x')),
+      NarEntry('sub', NarDirectory((NarEntry('nested', NarRegular(b'y')),))),
+    )
+  )
+  destination = tmp_path / 'normalized'
+  restore_node(node, destination)
+  paths = (
+    destination,
+    destination / 'file',
+    destination / 'sub',
+    destination / 'sub' / 'nested',
+  )
+  assert {path.stat().st_mtime for path in paths} == {1}
+
+
 def test_parse_rejects_bad_magic() -> None:
   with pytest.raises(NarError):
     parse_nar(s(b'not-a-nar'))

@@ -276,6 +276,7 @@ def _restore(node: NarNode, destination: Path, read_only: bool) -> None:
       destination.chmod(0o555 if read_only else 0o755)
     else:
       destination.chmod(0o444 if read_only else 0o644)
+    os.utime(destination, (1, 1))
   elif isinstance(node, NarDirectory):
     destination.mkdir()
     for entry in node.entries:
@@ -283,6 +284,7 @@ def _restore(node: NarNode, destination: Path, read_only: bool) -> None:
         raise NarError(f'invalid NAR entry name: {entry.name!r}')
       _restore(entry.node, destination / entry.name, read_only)
     destination.chmod(0o555 if read_only else 0o755)
+    os.utime(destination, (1, 1))
   elif isinstance(node, NarSymlink):
     os.symlink(node.target, destination)
   else:
