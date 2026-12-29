@@ -89,6 +89,12 @@ IMPORT_RETRY_TIMEOUT_SECONDS = 900
 BUILD_VALIDATION_TIMEOUT_SECONDS = 1800
 TEST_VALIDATION_TIMEOUT_SECONDS = 1200
 SESSION_TIMEOUT_SECONDS = 2100
+# When the validation build rejects a session's claimed package, its output is
+# the only explanation for the failure.  Keep the tail of that output (or the
+# timeout/launch reason) next to the outcome so the queue entry can record why
+# the build did not validate instead of a generic message.
+VALIDATION_DETAIL_FILE = 'validation-failure.log'
+VALIDATION_DETAIL_CHARS = 1200
 WORST_CASE_SESSION_SECONDS = (
   STORE_PRUNE_TIMEOUT_SECONDS
   + IMPORT_RETRY_TIMEOUT_SECONDS
@@ -197,6 +203,11 @@ class TriagePaths:
   @property
   def queue_dir(self) -> Path:
     return self.packages_repo / 'imports' / 'queue' / 'nix'
+
+  @property
+  def validation_detail_file(self) -> Path:
+    '''Tail of the failing validation build kept for the queue entry.'''
+    return self.root / VALIDATION_DETAIL_FILE
 
   @property
   def preserved_dir(self) -> Path:
@@ -829,6 +840,44 @@ def _default_import_retrier(paths: TriagePaths, attr: str) -> str | None:
   return None
 
 
+def _write_validation_detail(paths: TriagePaths, text: str) -> None:
+  '''Record or clear the reason the last validation build was rejected.'''
+  path = paths.validation_detail_file
+  detail = text.strip()
+  try:
+    if detail:
+      path.write_text(detail[-VALIDATION_DETAIL_CHARS:], encoding='utf-8')
+    elif path.exists():
+      path.unlink()
+  except OSError:
+    pass
+
+
+def _validation_failure_detail(paths: TriagePaths) -> str:
+  try:
+    detail = paths.validation_detail_file.read_text(encoding='utf-8').strip()
+  except OSError:
+    return ''
+  return detail[-VALIDATION_DETAIL_CHARS:]
+
+
+def _claimed_build_failure(
+  paths: TriagePaths, package: str, build_validated: bool
+) -> str:
+  '''Name why a session's claimed build was rejected.
+
+  The validator's output used to be discarded, so the queue entry only said
+  "hermes failed (exit 0) or build validation failed" and the next session had
+  to rediscover the cause from scratch.  Carry the failing build's tail (or
+  name the offline suite as the failing step) into the entry's error instead.
+  '''
+  if not build_validated:
+    detail = _validation_failure_detail(paths)
+    message = f'build validation failed for {package}'
+    return f'{message}: {detail}' if detail else message
+  return f'offline test suite failed after validating {package}'
+
+
 def _default_validator(paths: TriagePaths, package: str) -> bool:
   paths.log_dir.mkdir(parents=True, exist_ok=True)
   command = [
@@ -851,9 +900,22 @@ def _default_validator(paths: TriagePaths, package: str) -> bool:
       check=False,
       timeout=BUILD_VALIDATION_TIMEOUT_SECONDS,
     )
-  except (OSError, subprocess.TimeoutExpired):
+  except subprocess.TimeoutExpired:
+    _write_validation_detail(
+      paths, f'sods build {package} timed out after {BUILD_VALIDATION_TIMEOUT_SECONDS}s'
+    )
     return False
-  return completed.returncode == 0
+  except OSError as error:
+    _write_validation_detail(paths, f'sods build {package} did not start: {error}')
+    return False
+  if completed.returncode == 0:
+    _write_validation_detail(paths, '')
+    return True
+  output = '\n'.join(part for part in (completed.stdout, completed.stderr) if part)
+  _write_validation_detail(
+    paths, f'sods build {package} exited {completed.returncode}\n{output}'
+  )
+  return False
 
 
 def _default_test_validator(paths: TriagePaths) -> bool:
@@ -1313,6 +1375,7 @@ def run_one(
   paths.prompt_file.write_text(prompt_text, encoding='utf-8')
   if paths.outcome_file.exists():
     paths.outcome_file.unlink()
+  _write_validation_detail(paths, '')
   runner = hermes_runner or _default_hermes_runner
   hermes_status = runner(paths, hermes_bin, timeout)
   outcome = _read_outcome(paths.outcome_file)
@@ -1334,9 +1397,8 @@ def run_one(
       f'triage: hermes exited {hermes_status} after declaring {package} built; '
       'validating the result'
     )
-  build_ok = (
-    claimed_build and isinstance(package, str) and validate(package) and run_tests()
-  )
+  build_validated = claimed_build and isinstance(package, str) and validate(package)
+  build_ok = build_validated and run_tests()
   if build_ok:
     assert package is not None
     if _record_target_alias(paths.packages_repo, entry.attr, package):
@@ -1360,7 +1422,11 @@ def run_one(
     else (
       f'hermes failed or timed out without an outcome (exit {hermes_status})'
       if no_verdict
-      else f'hermes failed (exit {hermes_status}) or build validation failed'
+      else (
+        _claimed_build_failure(paths, str(package), build_validated)
+        if claimed_build
+        else f'hermes failed (exit {hermes_status}) or build validation failed'
+      )
     )
   )
   terminal_status = (

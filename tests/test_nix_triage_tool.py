@@ -520,6 +520,115 @@ def test_failed_validation_after_timeout_still_spends_attempt(tmp_path: Path) ->
   assert saved['status'] == 'needs-triage'
 
 
+def test_claimed_build_validation_failure_records_validator_detail(
+  tmp_path: Path,
+) -> None:
+  '''A rejected built outcome must carry the validator's reason to the retry.
+
+  Otherwise the queue entry only says "hermes failed (exit 0) or build
+  validation failed" and the next session has to rediscover the build error
+  that rejected the session's work.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  path = _entry(queue_dir / 'demo.json', 'demo')
+  pushed: list[tuple[str, str]] = []
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    paths.outcome_file.write_text(
+      json.dumps({'status': 'built', 'package': 'demo'}),
+      encoding='utf-8',
+    )
+    return 0
+
+  def fake_validator(package: str) -> bool:
+    paths.validation_detail_file.write_text(
+      'sods build demo exited 1\nerror: install phase: missing npush input',
+      encoding='utf-8',
+    )
+    return False
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      hermes_bin='hermes',
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=fake_validator,
+      test_validator=lambda: True,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_FakePublisher('packages', pushed),
+    )
+    == 0
+  )
+  error = json.loads(path.read_text(encoding='utf-8'))['last_triage_error']
+  assert error.startswith('build validation failed for demo:')
+  assert 'missing npush input' in error
+  assert 'hermes failed (exit 0)' not in error
+
+
+def test_claimed_build_test_failure_names_the_offline_suite(tmp_path: Path) -> None:
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  path = _entry(queue_dir / 'demo.json', 'demo')
+  pushed: list[tuple[str, str]] = []
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    paths.outcome_file.write_text(
+      json.dumps({'status': 'built', 'package': 'demo'}),
+      encoding='utf-8',
+    )
+    return 0
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      hermes_bin='hermes',
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: False,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_FakePublisher('packages', pushed),
+    )
+    == 0
+  )
+  error = json.loads(path.read_text(encoding='utf-8'))['last_triage_error']
+  assert error == 'offline test suite failed after validating demo'
+
+
+def test_default_validator_records_failure_output_and_clears_on_success(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  paths.packages_repo.mkdir(parents=True)
+
+  def failing(command: list[str], **kwargs: object) -> object:
+    return types.SimpleNamespace(
+      returncode=1, stdout='Building demo\n', stderr='error: missing source\n'
+    )
+
+  monkeypatch.setattr(tool.subprocess, 'run', failing)
+  assert tool._default_validator(paths, 'demo') is False  # type: ignore[attr-defined]
+  detail = paths.validation_detail_file.read_text(encoding='utf-8')
+  assert 'sods build demo exited 1' in detail
+  assert 'error: missing source' in detail
+
+  def passing(command: list[str], **kwargs: object) -> object:
+    return types.SimpleNamespace(returncode=0, stdout='', stderr='')
+
+  monkeypatch.setattr(tool.subprocess, 'run', passing)
+  assert tool._default_validator(paths, 'demo') is True  # type: ignore[attr-defined]
+  assert not paths.validation_detail_file.exists()
+
+
 def test_record_failure_incomplete_keeps_entry_selectable(tmp_path: Path) -> None:
   tool = _load_tool()
   path = _entry(tmp_path / 'x.json', 'x', attempts=2)
