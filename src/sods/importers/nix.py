@@ -687,7 +687,12 @@ def evaluate_nix_package(
   target_license_flag = (
     ''
     if config_root in {'android_sdk', 'nvidia', 'dyalog'}
-    else f'{json.dumps(config_root)} = {{ acceptLicense = true; }}; '
+    else (
+      # Nixpkgs recipes gate evaluation on either spelling of the license
+      # acceptance flag; accept both so the metadata can be extracted.
+      f'{json.dumps(config_root)} = '
+      '{ acceptLicense = true; accept_license = true; }; '
+    )
   )
   expression = (
     'let pkgs = import (builtins.getFlake '
