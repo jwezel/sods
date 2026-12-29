@@ -291,7 +291,13 @@ for entry in ${SODS_INPUTS:-}; do
   done
   for directory in lib lib64; do
     if [ -d "$prefix/$directory" ]; then
-      LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$prefix/$directory
+      # Never put a C library input on the runtime loader path: host tools
+      # such as /bin/sh start with the host dynamic loader, which cannot load
+      # a foreign libc.so.6 (undefined symbol: __pointer_chk_guard,
+      # version GLIBC_PRIVATE).  The compile-time search path keeps it.
+      if [ ! -e "$prefix/$directory/libc.so.6" ]; then
+        LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$prefix/$directory
+      fi
       LIBRARY_PATH=${LIBRARY_PATH:+$LIBRARY_PATH:}$prefix/$directory
     fi
   done
@@ -956,7 +962,13 @@ for entry in ${SODS_INPUTS:-}; do
   done
   for directory in lib lib64; do
     if [ -d "$prefix/$directory" ]; then
-      LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$prefix/$directory
+      # Never put a C library input on the runtime loader path: host tools
+      # such as /bin/sh start with the host dynamic loader, which cannot load
+      # a foreign libc.so.6 (undefined symbol: __pointer_chk_guard,
+      # version GLIBC_PRIVATE).  The compile-time search path keeps it.
+      if [ ! -e "$prefix/$directory/libc.so.6" ]; then
+        LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$prefix/$directory
+      fi
       LIBRARY_PATH=${LIBRARY_PATH:+$LIBRARY_PATH:}$prefix/$directory
     fi
   done
@@ -1005,7 +1017,13 @@ for entry in ${SODS_INPUTS:-}; do
   done
   for directory in lib lib64; do
     if [ -d "$prefix/$directory" ]; then
-      LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$prefix/$directory
+      # Never put a C library input on the runtime loader path: host tools
+      # such as /bin/sh start with the host dynamic loader, which cannot load
+      # a foreign libc.so.6 (undefined symbol: __pointer_chk_guard,
+      # version GLIBC_PRIVATE).  The compile-time search path keeps it.
+      if [ ! -e "$prefix/$directory/libc.so.6" ]; then
+        LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$prefix/$directory
+      fi
       LIBRARY_PATH=${LIBRARY_PATH:+$LIBRARY_PATH:}$prefix/$directory
     fi
   done

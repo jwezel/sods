@@ -144,6 +144,38 @@ def test_gnu_environment_exposes_host_aclocal_macros() -> None:
   assert '[ -d "$directory" ]' in script
 
 
+def test_build_environment_keeps_libc_inputs_off_loader_path(tmp_path: Path) -> None:
+  # A C library input on LD_LIBRARY_PATH breaks every host tool that starts
+  # with the host dynamic loader (glibc-locales died in /bin/sh with
+  # ``undefined symbol: __pointer_chk_guard, version GLIBC_PRIVATE``).
+  libc_prefix = tmp_path / 'glibc'
+  (libc_prefix / 'lib').mkdir(parents=True)
+  (libc_prefix / 'lib' / 'libc.so.6').write_bytes(b'')
+  dependency = tmp_path / 'dependency'
+  (dependency / 'lib').mkdir(parents=True)
+  (dependency / 'lib' / 'libfoo.so').write_bytes(b'')
+  probe = '\nprintf "%s\\n%s\\n" "$LD_LIBRARY_PATH" "$LIBRARY_PATH"'
+  for script in (
+    GNU_ENVIRONMENT_SCRIPT,
+    CMAKE_ENVIRONMENT_SCRIPT,
+    MESON_ENVIRONMENT_SCRIPT,
+  ):
+    result = subprocess.run(
+      ['bash', '-e', '-c', script.value + probe],
+      env=dict(
+        PATH=os.environ['PATH'],
+        SODS_INPUTS=f'glibc={libc_prefix}\ndependency={dependency}\n',
+      ),
+      capture_output=True,
+      text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    loader_path, library_path = result.stdout.splitlines()
+    assert str(dependency / 'lib') in loader_path
+    assert str(libc_prefix / 'lib') not in loader_path
+    assert str(libc_prefix / 'lib') in library_path
+
+
 def test_gnu_phases_configure_skips_missing_configure_script() -> None:
   steps = gnu_build_system.phases.get('configure').steps
   assert isinstance(steps[1], Shell)
