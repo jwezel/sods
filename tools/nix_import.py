@@ -403,6 +403,124 @@ def _refresh_check_phase_skips(
   return refreshed
 
 
+def _refresh_dependency_inputs(
+  output_repo: Path,
+  metadata: dict[str, Any],
+  manifest: dict[str, dict[str, Any]] | None = None,
+) -> list[str]:
+  '''Add missing propagated dependency inputs to generated modules.
+
+  Nixpkgs propagates a dependency's ``propagatedBuildInputs`` through build
+  environment files, so a package can use a module that its direct input only
+  receives transitively.  ``eval-package.nix`` now records that closure in the
+  dependency graph; existing generated modules still carry only the direct
+  inputs they were rendered with, so add the missing graph dependencies before
+  conversion.
+  '''
+  graph = metadata.get('dependencyGraph')
+  if not isinstance(graph, dict):
+    return []
+  refreshed: list[str] = []
+  known = manifest or {}
+  node_modules: dict[str, str] = {}
+  node_values: dict[str, Package] = {}
+  for key, node in graph.items():
+    if not isinstance(node, dict):
+      continue
+    try:
+      value = package_from_nix(node)
+    except SodsError:
+      continue
+    entry = known.get(value.name)
+    if isinstance(entry, dict):
+      module = entry.get('module')
+      if isinstance(module, str) and module:
+        node_modules[key] = module
+        node_values[key] = value
+  seen: set[str] = set()
+  imports_cache: dict[str, frozenset[str]] = {}
+  for key, node in graph.items():
+    if not isinstance(node, dict):
+      continue
+    module = node_modules.get(key)
+    value = node_values.get(key)
+    if module is None or value is None or module in seen:
+      continue
+    seen.add(module)
+    raw_dependencies = node.get('dependencies')
+    if not isinstance(raw_dependencies, list):
+      continue
+    wanted: list[str] = []
+    for dependency_key in raw_dependencies:
+      dependency_module = node_modules.get(dependency_key)
+      if (
+        dependency_module is not None
+        and dependency_module != module
+        and dependency_module not in wanted
+        and _existing_import_cycle(
+          output_repo, module, [dependency_module], imports_cache
+        )
+        is None
+      ):
+        wanted.append(dependency_module)
+    if not wanted:
+      continue
+    path = _module_path(output_repo, module)
+    try:
+      text = path.read_text(encoding='utf-8')
+    except OSError:
+      continue
+    if not text.startswith(GENERATED_MODULE_HEADER):
+      continue
+    if not _module_matches_package(output_repo, module, value):
+      continue
+    imports = set(
+      re.findall(r'^from sods_packages\.imported\.(\w+) import \w+$', text, re.MULTILINE)
+    )
+    imports.update(
+      re.findall(r'^from sods\.pkgs import (\w+)$', text, re.MULTILINE)
+    )
+    block = re.search(r'(?ms)^  inputs=\(\n(.*?)^  \),$', text)
+    existing = (
+      set(re.findall(r'^\s+(\w+),$', block.group(1), re.MULTILINE)) if block else set()
+    )
+    missing = [name for name in wanted if name not in existing]
+    if not missing:
+      continue
+    missing_imports = [name for name in missing if name not in imports]
+    if missing_imports:
+      import_lines = ''.join(
+        f'from sods_packages.imported.{name} import {name}\n'
+        for name in missing_imports
+      )
+      import_matches = list(
+        re.finditer(r'^from \S+ import \w+\n', text, re.MULTILINE)
+      )
+      if import_matches:
+        position = import_matches[-1].end()
+      else:
+        position = len(GENERATED_MODULE_HEADER) + 1
+      text = text[:position] + import_lines + text[position:]
+    entry_lines = ''.join(f'    {name},\n' for name in missing)
+    block = re.search(r'(?ms)^  inputs=\(\n(.*?)^  \),$', text)
+    if block is not None:
+      position = block.end(1)
+      text = text[:position] + entry_lines + text[position:]
+    else:
+      marker = '  impure_host_toolchain=True,\n'
+      index = text.find(marker)
+      if index == -1:
+        marker = '  synopsis='
+        index = text.find(marker)
+      if index == -1:
+        continue
+      text = text[:index] + f'  inputs=(\n{entry_lines}  ),\n' + text[index:]
+    _write_if_changed(path, text)
+    refreshed.append(module)
+    imports_cache.pop(module, None)
+  return refreshed
+
+
 def _registry_path(output_repo: Path) -> Path:
   return output_repo / 'src' / 'sods_packages' / '__init__.py'
 
@@ -1015,6 +1133,7 @@ def run_import(
       # budget.
       _refresh_build_systems(output_root, metadata, manifest)
       _refresh_check_phase_skips(output_root, metadata, manifest)
+      _refresh_dependency_inputs(output_root, metadata, manifest)
       alias_attr = metadata.get('aliasOf')
       if isinstance(alias_attr, str) and alias_attr and alias_attr != attr:
         existing_name = next(

@@ -670,10 +670,34 @@ let
   directDependencies = package:
     let
       effective = packageWithSource package;
-      candidates =
+      drvKey = value:
+        builtins.unsafeDiscardStringContext (
+          value.drvPath or value.outPath or ""
+        );
+      propagatedOf = value:
+        (value.propagatedBuildInputs or [ ])
+        ++ (value.propagatedNativeBuildInputs or [ ]);
+      roots =
         (effective.nativeBuildInputs or [ ])
         ++ (effective.buildInputs or [ ])
         ++ (effective.propagatedBuildInputs or [ ]);
+      # Nixpkgs propagates build inputs through nix-support files at build
+      # time; include the transitive propagated closure here so the SODS
+      # package derives the same build environment from its direct inputs.
+      expanded = builtins.genericClosure {
+        startSet = builtins.filter (item: item.key != "") (
+          map (value: { key = drvKey value; pkg = value; }) (
+            builtins.filter builtins.isAttrs roots
+          )
+        );
+        operator = item:
+          builtins.filter (entry: entry.key != "") (
+            map (value: { key = drvKey value; pkg = value; }) (
+              builtins.filter builtins.isAttrs (propagatedOf item.pkg)
+            )
+          );
+      };
+      candidates = map (item: item.pkg) expanded;
       # A dependency's source is fetchable when it names a URL and a hash, or
       # when it is a runCommand wrapper around a fixed-output fetch (LLVM's
       # ``clang-src``/``llvm-src``, which copy the upstream tarball).  Resolve

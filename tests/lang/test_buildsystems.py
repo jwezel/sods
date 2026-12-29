@@ -348,6 +348,10 @@ def test_perl_build_system_configures_modules_and_exports_perl5lib(
   module = tmp_path / 'module'
   arch = module / 'lib' / 'perl5' / '5.42.3' / 'x86_64-linux'
   arch.mkdir(parents=True)
+  # Module directories inside lib/perl5 must not be added to PERL5LIB: a
+  # directory like 5.42.3/Net would make ``use Config`` load Net/Config.pm.
+  module_dir = module / 'lib' / 'perl5' / '5.42.3' / 'Net'
+  module_dir.mkdir()
   log = tmp_path / 'perl.log'
   perl = interpreter / 'bin' / 'perl'
   perl.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{log}"\n')
@@ -382,6 +386,7 @@ def test_perl_build_system_configures_modules_and_exports_perl5lib(
   ]
   assert str(module / 'lib' / 'perl5') in result.stdout
   assert str(arch) in result.stdout
+  assert str(module_dir) not in result.stdout
 
 
 def test_perl_build_system_builds_module_build_packages(tmp_path: Path) -> None:

@@ -497,13 +497,32 @@ _PERL_INTERPRETER_FUNCTION = '''sods_perl() {
 
 PERL_ENVIRONMENT_SCRIPT = Text(GNU_ENVIRONMENT_SCRIPT.value + '''
 
+add_perl5lib() {
+  case ":${PERL5LIB:-}:" in
+    *":$1:"*) ;;
+    *) PERL5LIB=${PERL5LIB:+$PERL5LIB:}$1 ;;
+  esac
+}
 for entry in ${SODS_INPUTS:-}; do
   prefix=${entry#*=}
   base="$prefix/lib/perl5"
   if [ -d "$base" ]; then
-    for directory in "$base" $(find "$base" -mindepth 1 -maxdepth 3 -type d 2>/dev/null | sort); do
-      PERL5LIB=${PERL5LIB:+$PERL5LIB:}$directory
+    add_perl5lib "$base"
+    # Add only versioned, site/vendor and architecture library roots.  Adding
+    # every module subdirectory would put e.g. ``5.42.3/Net`` on @INC and let
+    # ``Net/Config.pm`` shadow the core ``Config.pm`` for Module::Build.
+    for directory in $(find "$base" -mindepth 1 -maxdepth 3 -type d \\( -name 'site_perl' -o -name 'vendor_perl' -o -name '[0-9]*' -o -name '*-*' \\) 2>/dev/null | sort); do
+      add_perl5lib "$directory"
     done
+    # Nixpkgs propagates perl module dependencies through the build
+    # environment; in SODS each module records its full PERL5LIB closure so
+    # consumers that only declare the direct input still find transitive
+    # modules such as ExtUtils::Config.
+    if [ -f "$base/.sods-perl5lib" ]; then
+      while IFS= read -r directory; do
+        [ -n "$directory" ] && add_perl5lib "$directory"
+      done < "$base/.sods-perl5lib"
+    fi
   fi
 done
 export PERL5LIB
@@ -570,7 +589,21 @@ if [ -f Build ] && [ ! -f Makefile ]; then
   "$perl" Build install
 else
   make install
-fi''')
+fi
+# Record the library roots of this package's declared inputs so downstream
+# perl packages inherit transitive dependencies the way Nixpkgs propagates
+# them through the build environment.  Only declared inputs are recorded:
+# copying the expanded PERL5LIB would reference store paths the package does
+# not declare and fail output closure validation.
+mkdir -p "$out/lib/perl5"
+for entry in ${SODS_INPUTS:-}; do
+  prefix=${entry#*=}
+  base="$prefix/lib/perl5"
+  if [ -d "$base" ]; then
+    printf '%s\\n' "$base"
+    find "$base" -mindepth 1 -maxdepth 3 -type d \\( -name 'site_perl' -o -name 'vendor_perl' -o -name '[0-9]*' -o -name '*-*' \\) 2>/dev/null
+  fi
+done | sort -u > "$out/lib/perl5/.sods-perl5lib"''')
 
 perl_build_system = BuildSystem(
   'perl-build-system',
