@@ -138,6 +138,12 @@ def test_gnu_phases_configure_with_input_paths() -> None:
   assert steps[0].script is GNU_ENVIRONMENT_SCRIPT
 
 
+def test_gnu_environment_exposes_host_aclocal_macros() -> None:
+  script = GNU_ENVIRONMENT_SCRIPT.value
+  assert 'for directory in /usr/share/aclocal /usr/local/share/aclocal; do' in script
+  assert '[ -d "$directory" ]' in script
+
+
 def test_gnu_phases_configure_skips_missing_configure_script() -> None:
   steps = gnu_build_system.phases.get('configure').steps
   assert isinstance(steps[1], Shell)
@@ -239,7 +245,7 @@ def test_setuptools_phases_install_without_pip_and_build_dist() -> None:
   assert 'setuptools_scm' in PYTHON_BUILD_SCRIPT.value
   assert 'SODS_VERSION' in PYTHON_BUILD_SCRIPT.value
   assert 'packaging.version import Version' in PYTHON_BUILD_SCRIPT.value
-  assert 're.sub(r\'[^A-Za-z0-9]+\', \'.\', rest)' in PYTHON_BUILD_SCRIPT.value
+  assert "re.sub(r'[^A-Za-z0-9]+', '.', rest)" in PYTHON_BUILD_SCRIPT.value
   assert 'entry_points' in PYTHON_BUILD_SCRIPT.value
   assert "read_configuration('pyproject.toml', True)" in PYTHON_BUILD_SCRIPT.value
   assert 'use_pyproject=1' in PYTHON_BUILD_SCRIPT.value

@@ -302,6 +302,16 @@ for entry in ${SODS_INPUTS:-}; do
     ACLOCAL_PATH=${ACLOCAL_PATH:+$ACLOCAL_PATH:}$prefix/share/aclocal
   fi
 done
+# The Nix importer treats pkg-config as a host-provided build tool, so its
+# Autoconf macros (pkg.m4) never arrive as SODS inputs.  An automake supplied
+# by SODS inputs searches only its own prefix for macros, so expose the host
+# macro directory when the host-toolchain sandbox mounts /usr; pure sandboxes
+# have no /usr and leave ACLOCAL_PATH unchanged.
+for directory in /usr/share/aclocal /usr/local/share/aclocal; do
+  if [ -d "$directory" ]; then
+    ACLOCAL_PATH=${ACLOCAL_PATH:+$ACLOCAL_PATH:}$directory
+  fi
+done
 export ACLOCAL_PATH
 export CPATH
 export LD_LIBRARY_PATH
