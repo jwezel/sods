@@ -113,6 +113,27 @@ def test_build_prompt_substitutes_queue_and_paths(tmp_path: Path) -> None:
   assert str(tmp_path / 'venv') in text
 
 
+def test_triage_prompt_mirrors_nix_prefetch_scripts_precedent() -> None:
+  '''Nixpkgs-tree fetch scripts must not pull git/mercurial build chains.
+
+  nix-prefetch-git and nix-prefetch-hg have no upstream source and Nixpkgs
+  wraps them like nix-prefetch-scripts, which is already imported with only
+  bash/coreutils-like inputs.  Adding git or mercurial to `inputs` drags
+  perl/python chains into the SODS build that exceed the session budget, so
+  the prompt and skill must name the precedent and forbid the VCS inputs.
+  '''
+  prompt = (ROOT / 'contrib' / 'hermes' / 'nix-triage-prompt.md').read_text(
+    encoding='utf-8'
+  )
+  skill = (
+    ROOT / 'contrib' / 'hermes' / 'skills' / 'sods-nix-triage' / 'SKILL.md'
+  ).read_text(encoding='utf-8')
+  for text in (prompt, skill):
+    assert 'nix_nix_prefetch_scripts.py' in text
+    assert 'VCS tools' in text
+    assert 'nix-prefetch-git' in text
+
+
 def test_build_prompt_summarizes_dependency_graph(tmp_path: Path) -> None:
   tool = _load_tool()
   queue_dir = tmp_path / 'sods-packages' / 'imports' / 'queue' / 'nix'

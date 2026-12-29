@@ -59,6 +59,15 @@ Rules:
    `runScript`), write a compact manual package using the real upstream
    URL/hash, or write a `needs-human` outcome naming the missing source. Never
    invent a URL or hash and never install host packages to satisfy the build.
+   Nixpkgs-tree fetch scripts (`nix-prefetch-git`, `nix-prefetch-hg`, other
+   `nix-prefetch-*` wrappers) have no upstream release: mirror the existing
+   `src/sods_packages/imported/nix_nix_prefetch_scripts.py` package, fetching
+   the script from the pinned Nixpkgs revision and wrapping it with
+   bash/coreutils (plus findutils/gawk/gnused when the script calls them). Do
+   not add VCS tools (git, mercurial, subversion) to `inputs`: their SODS build
+   chains exceed the session budget and Nixpkgs' wrapper leaves them on PATH as
+   nix-prefetch-scripts does. Drop a VCS input that a restored manual package
+   carries.
 9. If a queue entry is `source-unavailable`, it is not a triage target: its
    Nixpkgs source is a local path, a `requireFile`/custom download with no URL,
    an `applyPatches` wrapper whose patches SODS cannot represent, or a VCS

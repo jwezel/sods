@@ -27,6 +27,15 @@ Procedure:
    `runScript`), write a compact manual package using the real upstream
    URL/hash or write a `needs-human` outcome naming the missing source. Never
    invent a URL or hash, and never install host packages to satisfy the build.
+   Nixpkgs-tree fetch scripts (`nix-prefetch-git`, `nix-prefetch-hg`, other
+   `nix-prefetch-*` wrappers) have no upstream release: follow the existing
+   `src/sods_packages/imported/nix_nix_prefetch_scripts.py` package, which
+   fetches the script from the pinned Nixpkgs revision and wraps it with
+   `bash`/`coreutils` (plus `findutils`/`gawk`/`gnused`/`gnugrep`/`jq` when the
+   script calls them). Do not add VCS tools (`git`, `mercurial`, `subversion`)
+   to `inputs`: their SODS build chains (perl/python) exceed the session budget,
+   and Nixpkgs' wrapper leaves them on PATH as the existing nix-prefetch-scripts
+   package does. Drop a VCS input that a restored manual package carries.
    An error of the form `<attr>: importer retry converts it to <package>, but
    build validation failed` means the importer already converts the attr with
    the current code and the package is in the packages repository's manifest:
