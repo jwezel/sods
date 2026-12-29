@@ -449,6 +449,7 @@ def test_ruby_gem_build_system_unpacks_installs_and_wraps(tmp_path: Path) -> Non
   ruby.chmod(0o755)
   dependency = tmp_path / 'treetop'
   (dependency / 'lib' / 'ruby' / 'site_ruby').mkdir(parents=True)
+  (dependency / 'bin').mkdir(parents=True)
 
   data = io.BytesIO()
   with tarfile.open(fileobj=data, mode='w:gz') as archive:
@@ -494,6 +495,9 @@ def test_ruby_gem_build_system_unpacks_installs_and_wraps(tmp_path: Path) -> Non
   assert (out / 'lib' / 'ruby' / 'site_ruby' / 'demo.rb').is_file()
   wrapper = out / 'bin' / 'demo'
   assert wrapper.is_file()
+  wrapper_text = wrapper.read_text()
+  assert 'PATH=' in wrapper_text
+  assert f'PATH={interpreter}/bin:{dependency}/bin${{PATH:+:$PATH}}' in wrapper_text
   run = subprocess.run([str(wrapper)], capture_output=True, text=True)
   assert run.returncode == 0, run.stderr
   assert run.stdout == 'demo\n'

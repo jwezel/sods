@@ -640,25 +640,35 @@ fi
 if [ -d bin ]; then
   mkdir -p "$out/libexec"
   rubylib=''
+  rubypath=''
+  ldlibpath=''
   for entry in ${SODS_INPUTS:-}; do
     prefix=${entry#*=}
     if [ -d "$prefix/lib/ruby/site_ruby" ]; then
       rubylib=${rubylib:+$rubylib:}$prefix/lib/ruby/site_ruby
     fi
+    if [ -d "$prefix/bin" ]; then
+      rubypath=${rubypath:+$rubypath:}$prefix/bin
+    fi
+    for directory in "$prefix/lib" "$prefix/lib64"; do
+      if [ -d "$directory" ]; then
+        ldlibpath=${ldlibpath:+$ldlibpath:}$directory
+      fi
+    done
   done
   rubylib=${rubylib:+$rubylib:}$out/lib/ruby/site_ruby
+  interpreter=ruby
+  if [ -n "$ruby" ]; then
+    interpreter="$ruby/bin/ruby"
+  fi
   for script in bin/*; do
     [ -f "$script" ] || continue
     name=${script##*/}
     cp "$script" "$out/libexec/$name"
     chmod +x "$out/libexec/$name"
-    if [ -n "$ruby" ]; then
-      printf '#!/bin/sh\\nRUBYLIB=%s${RUBYLIB:+:$RUBYLIB}\\nexport RUBYLIB\\nexec "%s/bin/ruby" "%s/libexec/%s" "$@"\\n' \\
-        "$rubylib" "$ruby" "$out" "$name" > "$out/bin/$name"
-    else
-      printf '#!/bin/sh\\nRUBYLIB=%s${RUBYLIB:+:$RUBYLIB}\\nexport RUBYLIB\\nexec ruby "%s/libexec/%s" "$@"\\n' \\
-        "$rubylib" "$out" "$name" > "$out/bin/$name"
-    fi
+    printf '#!/bin/sh\\nRUBYLIB=%s${RUBYLIB:+:$RUBYLIB}\\nexport RUBYLIB\\nif [ -n "%s" ]; then\\n  PATH=%s${PATH:+:$PATH}\\n  export PATH\\nfi\\nif [ -n "%s" ]; then\\n  LD_LIBRARY_PATH=%s${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\\n  export LD_LIBRARY_PATH\\nfi\\nexec "%s" "%s/libexec/%s" "$@"\\n' \\
+        "$rubylib" "$rubypath" "$rubypath" "$ldlibpath" "$ldlibpath" \\
+        "$interpreter" "$out" "$name" > "$out/bin/$name"
     chmod +x "$out/bin/$name"
   done
 fi''')
