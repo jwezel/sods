@@ -1586,6 +1586,29 @@ def test_prune_stale_preserved_changes_drops_unqueued_attrs(tmp_path: Path) -> N
   assert (live / 'sods.patch').is_file()
 
 
+def test_prune_stale_preserved_changes_drops_retired_entries(tmp_path: Path) -> None:
+  '''A retired queue entry (any terminal status) is dead preserved state.
+
+  Reclassified entries stay in the queue directory with a terminal status, so
+  only ``needs-triage`` entries can still be selected for another attempt.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  paths.queue_dir.mkdir(parents=True)
+  _entry(paths.queue_dir / 'retired.json', 'retired', status='unsupported-platform')
+  retired = paths.preserved_dir / 'retired'
+  retired.mkdir(parents=True)
+  (retired / 'sods.patch').write_text('diff\n', encoding='utf-8')
+  _entry(paths.queue_dir / 'human.json', 'human', status='needs-human')
+  human = paths.preserved_dir / 'human'
+  human.mkdir(parents=True)
+  (human / 'sods.patch').write_text('diff\n', encoding='utf-8')
+  removed = tool._prune_stale_preserved_changes(paths)  # type: ignore[attr-defined]
+  assert removed == ['human', 'retired']
+  assert not retired.exists()
+  assert not human.exists()
+
+
 def test_prune_stale_preserved_changes_handles_missing_dir(tmp_path: Path) -> None:
   tool = _load_tool()
   paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]

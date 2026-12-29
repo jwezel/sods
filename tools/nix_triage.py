@@ -1087,14 +1087,15 @@ def _preserved_attr_dir(paths: TriagePaths, attr: str) -> Path:
 
 
 def _prune_stale_preserved_changes(paths: TriagePaths) -> list[str]:
-  '''Drop preserved change sets whose attr is no longer queued.
+  '''Drop preserved change sets whose attr can no longer be retried.
 
   A preserved patch only exists for the retry of the same attr.  When the
   queue entry disappears without a triage success (the importer worker
-  converted the attr in a batch, or a reclassification retired it), the patch
-  is dead state; if the attr is ever queued again the old diff would be
-  restored instead of a clean working tree.  An attr that is still queued
-  keeps its preserved changes for the next attempt.
+  converted the attr in a batch) or is reclassified to a terminal status, the
+  patch is dead state: a terminal entry stays in the queue directory but is
+  never selected again, so keeping its patch would restore an old diff if the
+  attr were ever queued afresh.  Only an attr whose entry is still
+  ``needs-triage`` keeps its preserved changes for the next attempt.
   '''
   if not paths.preserved_dir.is_dir():
     return []
@@ -1104,7 +1105,11 @@ def _prune_stale_preserved_changes(paths: TriagePaths) -> list[str]:
       data = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
       continue
-    if isinstance(data, dict) and isinstance(data.get('attr'), str):
+    if (
+      isinstance(data, dict)
+      and isinstance(data.get('attr'), str)
+      and data.get('status') == 'needs-triage'
+    ):
       queued.add(_preserved_key(data['attr']))
   removed: list[str] = []
   for directory in sorted(paths.preserved_dir.iterdir()):
