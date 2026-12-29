@@ -439,6 +439,87 @@ def test_missing_outcome_never_spends_last_attempt(tmp_path: Path) -> None:
   assert entry.attr == 'slow'
 
 
+def test_built_outcome_after_timeout_is_validated(tmp_path: Path) -> None:
+  '''A session killed at its budget after writing a built outcome still counts.
+
+  A session can run out of time after the package built (for example while it
+  writes its summary) and be killed with the timeout exit status.  The built
+  tree and outcome.json are already in place, so the result must be validated
+  instead of discarding the build and spending a queue attempt.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  _entry(queue_dir / 'demo.json', 'demo')
+  pushed: list[tuple[str, str]] = []
+  validated: list[str] = []
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    paths.outcome_file.write_text(
+      json.dumps({'status': 'built', 'package': 'demo', 'summary': 'ok'}),
+      encoding='utf-8',
+    )
+    return 124
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      hermes_bin='hermes',
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: validated.append(package) or True,
+      test_validator=lambda: True,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_FakePublisher('packages', pushed),
+    )
+    == 0
+  )
+  assert validated == ['demo']
+  assert not (queue_dir / 'demo.json').exists()
+  assert ('packages', 'nix-triage: buildable demo (demo)') in pushed
+
+
+def test_failed_validation_after_timeout_still_spends_attempt(tmp_path: Path) -> None:
+  '''Validating a timed-out built outcome is the gate, not the outcome alone.
+
+  When the session claims a build but the package does not rebuild, the entry
+  keeps its queue entry and spends an attempt exactly like any failed attempt.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  path = _entry(queue_dir / 'demo.json', 'demo')
+  pushed: list[tuple[str, str]] = []
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    paths.outcome_file.write_text(
+      json.dumps({'status': 'built', 'package': 'demo'}),
+      encoding='utf-8',
+    )
+    return 124
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      hermes_bin='hermes',
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: False,
+      test_validator=lambda: True,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_FakePublisher('packages', pushed),
+    )
+    == 0
+  )
+  saved = json.loads(path.read_text(encoding='utf-8'))
+  assert saved['attempts'] == 1
+  assert saved['status'] == 'needs-triage'
+
+
 def test_record_failure_incomplete_keeps_entry_selectable(tmp_path: Path) -> None:
   tool = _load_tool()
   path = _entry(tmp_path / 'x.json', 'x', attempts=2)

@@ -1317,14 +1317,25 @@ def run_one(
   hermes_status = runner(paths, hermes_bin, timeout)
   outcome = _read_outcome(paths.outcome_file)
   package = outcome.get('package') if isinstance(outcome, dict) else None
-  build_ok = (
-    hermes_status == 0
-    and isinstance(outcome, dict)
+  claimed_build = (
+    isinstance(outcome, dict)
     and outcome.get('status') == 'built'
     and isinstance(package, str)
     and bool(package)
-    and validate(package)
-    and run_tests()
+  )
+  if claimed_build and hermes_status != 0:
+    # A session that hits its turn or time budget after the package built (for
+    # example while writing its summary) still leaves a truthful outcome.json
+    # and the built tree behind.  Validate that result instead of throwing the
+    # build away and spending an attempt: validate() rebuilds the package from
+    # the working tree and run_tests() runs the offline suite, so an outcome
+    # written before the build really worked fails here anyway.
+    print(
+      f'triage: hermes exited {hermes_status} after declaring {package} built; '
+      'validating the result'
+    )
+  build_ok = (
+    claimed_build and isinstance(package, str) and validate(package) and run_tests()
   )
   if build_ok:
     assert package is not None
