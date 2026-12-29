@@ -43,9 +43,7 @@ def test_origin_hash_mismatch_is_an_origin_error(
     ensure_origin(store, value)
 
 
-def test_origin_supports_sha512_flat_hashes(
-  store: LocalStore, tmp_path: Path
-) -> None:
+def test_origin_supports_sha512_flat_hashes(store: LocalStore, tmp_path: Path) -> None:
   payload = b'sha512 payload\n'
   source = tmp_path / 'payload'
   source.write_bytes(payload)
@@ -61,9 +59,7 @@ def test_origin_supports_sha512_flat_hashes(
   assert store.is_valid_path(path)
 
 
-def test_origin_supports_sha1_flat_hashes(
-  store: LocalStore, tmp_path: Path
-) -> None:
+def test_origin_supports_sha1_flat_hashes(store: LocalStore, tmp_path: Path) -> None:
   payload = b'sha1 payload\n'
   source = tmp_path / 'payload'
   source.write_bytes(payload)
@@ -341,6 +337,51 @@ def test_origin_git_fetch_includes_submodules(
   path = ensure_origin(store, value)
   assert (Path(path.path) / 'modules' / 'sub' / 'README').read_text() == 'sub\n'
   assert not any(item.name == '.git' for item in Path(path.path).rglob('*'))
+
+
+@pytest.mark.skipif(shutil.which('git') is None, reason='git is required')
+def test_origin_git_fetch_checks_out_a_remote_branch_ref(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  subprocess.run(
+    ['git', 'init', '--quiet', '--initial-branch', 'main', str(repo)], check=True
+  )
+  subprocess.run(
+    ['git', '-C', str(repo), 'config', 'user.email', 'test@example.test'],
+    check=True,
+  )
+  subprocess.run(['git', '-C', str(repo), 'config', 'user.name', 'Test'], check=True)
+  (repo / 'MAIN').write_text('main\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(repo), 'add', 'MAIN'], check=True)
+  subprocess.run(
+    ['git', '-C', str(repo), 'commit', '--quiet', '-m', 'main'], check=True
+  )
+  subprocess.run(
+    ['git', '-C', str(repo), 'checkout', '--quiet', '-b', 'release-1'], check=True
+  )
+  (repo / 'RELEASE').write_text('release\n', encoding='utf-8')
+  subprocess.run(['git', '-C', str(repo), 'add', 'RELEASE'], check=True)
+  subprocess.run(
+    ['git', '-C', str(repo), 'commit', '--quiet', '-m', 'release'], check=True
+  )
+  subprocess.run(['git', '-C', str(repo), 'checkout', '--quiet', 'main'], check=True)
+  expected = tmp_path / 'expected'
+  expected.mkdir()
+  (expected / 'MAIN').write_text('main\n', encoding='utf-8')
+  (expected / 'RELEASE').write_text('release\n', encoding='utf-8')
+  value = origin(
+    'git-branch-ref',
+    sha256(dump_path(expected)),
+    url=str(repo),
+    method='git-fetch',
+    recursive=True,
+    directory=True,
+    commit='refs/heads/release-1',
+  )
+  path = ensure_origin(store, value)
+  assert (Path(path.path) / 'RELEASE').read_text() == 'release\n'
 
 
 def test_origin_git_failure_is_an_origin_error(store: LocalStore) -> None:

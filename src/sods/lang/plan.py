@@ -182,6 +182,33 @@ def _update_git_submodules(checkout: Path) -> None:
     subprocess.run(command, check=True, capture_output=True)
 
 
+def _checkout_git_commit(source: Path, commit: str) -> None:
+  '''Check out ``commit`` from a fresh clone, fetching a remote ref if needed.
+
+  ``git clone`` creates local branches only for the default branch, so a
+  Nixpkgs ``rev`` that names a remote branch (``refs/heads/release-x``)
+  cannot be resolved by ``git checkout`` even though the objects were cloned.
+  Fetch the ref explicitly and check out ``FETCH_HEAD``.  A ref that vanished
+  upstream (for example a deleted tag) then fails with git's clear
+  ``couldn't find remote ref`` message instead of a pathspec error.
+  '''
+  checkout = ['git', '-C', str(source), 'checkout', '--quiet', commit]
+  failed = subprocess.run(checkout, capture_output=True)
+  if failed.returncode == 0:
+    return
+  fetch = ['git', '-C', str(source), 'fetch', '--quiet', 'origin', commit]
+  fetched = subprocess.run(fetch, capture_output=True)
+  if fetched.returncode != 0:
+    raise subprocess.CalledProcessError(
+      fetched.returncode, fetch, fetched.stdout, fetched.stderr
+    )
+  subprocess.run(
+    ['git', '-C', str(source), 'checkout', '--quiet', 'FETCH_HEAD'],
+    check=True,
+    capture_output=True,
+  )
+
+
 def ensure_origin(store: Store, origin: Origin) -> StorePath:
   '''Fetch and verify an origin, returning its fixed-output store path.'''
   path = origin.store_path(store.store_dir)
@@ -257,11 +284,7 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
           capture_output=True,
         )
         if origin.commit is not None:
-          subprocess.run(
-            ['git', '-C', str(source), 'checkout', '--quiet', origin.commit],
-            check=True,
-            capture_output=True,
-          )
+          _checkout_git_commit(source, origin.commit)
         if origin.submodules:
           _update_git_submodules(source)
       except FileNotFoundError as error:
@@ -282,11 +305,7 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
       raise OriginError(f'{origin.name}: unsupported method {origin.method}')
 
     try:
-      payload = (
-        dump_path(source)
-        if origin.recursive
-        else Path(source).read_bytes()
-      )
+      payload = dump_path(source) if origin.recursive else Path(source).read_bytes()
       actual = hash_data(payload, origin.sha256.algorithm)
     except (OSError, ValueError) as error:
       raise OriginError(f'{origin.name}: cannot read source: {error}') from error
