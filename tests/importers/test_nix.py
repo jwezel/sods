@@ -150,6 +150,23 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'else if (effective ? perlModule) then "perl"' in expression
 
 
+def test_eval_package_nix_skips_forcing_unavailable_packages() -> None:
+  '''An unavailable package reports its platforms without forcing its recipe.'''
+  expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(
+    encoding='utf-8'
+  )
+  assert (
+    'if !(pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform pkg) then unavailableMetadata'
+    in expression
+  )
+  assert 'unavailableMetadata =' in expression
+  assert 'safeText = value:' in expression
+  assert 'result = builtins.tryEval (meta.platforms or [ ]);' in expression
+  assert 'availableOnHost = false;' in expression
+  assert 'dependencyGraph = { };' in expression
+  assert 'drvPath = "";' in expression
+
+
 def test_eval_package_nix_does_not_treat_gem_dependencies_as_package_sources() -> None:
   '''A Ruby bundler environment has no source of its own.'''
   expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(

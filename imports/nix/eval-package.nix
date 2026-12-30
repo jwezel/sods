@@ -770,7 +770,55 @@ let
     name = node.key;
     value = nodeMetadata node;
   }) closure);
+  # Nixpkgs recipes for packages that cannot build on the host platform (Darwin
+  # binaries, ARM firmware, EULA-gated installers) often throw while selecting
+  # their ``src`` or build system.  Report the platform list and the
+  # unavailability flag without forcing the recipe so the importer files the
+  # attr as unsupported-platform instead of failing its nix eval.
+  safeText = value:
+    let result = builtins.tryEval value;
+    in if result.success && builtins.isString result.value then result.value else "";
+  safePlatforms = value:
+    let
+      meta = value.meta or { };
+      result = builtins.tryEval (meta.platforms or [ ]);
+    in
+    if result.success && builtins.isList result.value
+    then builtins.filter builtins.isString result.value
+    else [ ];
+  unavailableMetadata =
+    let
+      meta = pkg.meta or { };
+      homepageValue = meta.homepage or "";
+      homepage =
+        if builtins.isList homepageValue then builtins.concatStringsSep " " homepageValue
+        else homepageValue;
+    in
+    {
+      attr = attr;
+      name = safeText (pkg.name or "");
+      pname = safeText (pkg.pname or "");
+      version = safeText (pkg.version or "");
+      description = safeText (meta.description or "");
+      homepage = safeText homepage;
+      license = "";
+      buildSystem = "unknown";
+      packageKind = "package";
+      platforms = safePlatforms pkg;
+      availableOnHost = false;
+      doCheck = true;
+      dontInstallFonts = false;
+      dontInstallWebfonts = false;
+      outputs = [ "out" ];
+      sourceRoot = null;
+      sourceReason = null;
+      source = null;
+      drvPath = "";
+      dependencyGraph = { };
+    };
 in
+if !(pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform pkg) then unavailableMetadata
+else
 (metadataFor attr pkg) // {
   drvPath = rootKey;
   dependencyGraph = dependencyGraph;
