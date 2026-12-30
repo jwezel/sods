@@ -696,7 +696,9 @@ if [ -d data ]; then
   mkdir -p "$out/lib/ruby"
   cp -a data "$out/lib/ruby/"
 fi
-if [ -d bin ]; then
+# Gems built with Bundler place executables in ``bin/`` or ``exe/``; wrap
+# both layouts so the command names are available under ``$out/bin``.
+if [ -d bin ] || [ -d exe ]; then
   mkdir -p "$out/libexec"
   rubylib=''
   rubypath=''
@@ -720,7 +722,9 @@ if [ -d bin ]; then
   if [ -n "$ruby" ]; then
     interpreter="$ruby/bin/ruby"
   fi
-  for script in bin/*; do
+  for bindir in bin exe; do
+    [ -d "$bindir" ] || continue
+    for script in "$bindir"/*; do
     [ -f "$script" ] || continue
     name=${script##*/}
     cp "$script" "$out/libexec/$name"
@@ -729,6 +733,7 @@ if [ -d bin ]; then
         "$rubylib" "$rubypath" "$rubypath" "$ldlibpath" "$ldlibpath" \\
         "$interpreter" "$out" "$name" > "$out/bin/$name"
     chmod +x "$out/bin/$name"
+    done
   done
 fi''')
 

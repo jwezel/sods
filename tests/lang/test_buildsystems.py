@@ -537,6 +537,7 @@ def test_ruby_gem_build_system_unpacks_installs_and_wraps(tmp_path: Path) -> Non
     for name, content in (
       ('lib/demo.rb', "puts 'demo'\n"),
       ('bin/demo', "#!/usr/bin/env ruby\nputs 'demo'\n"),
+      ('exe/demo_exe', "#!/usr/bin/env ruby\nputs 'demo-exe'\n"),
       ('data/demo.marshal.gz', 'demo-data'),
     ):
       info = tarfile.TarInfo(name)
@@ -578,6 +579,9 @@ def test_ruby_gem_build_system_unpacks_installs_and_wraps(tmp_path: Path) -> Non
   assert (out / 'lib' / 'ruby' / 'data' / 'demo.marshal.gz').is_file()
   wrapper = out / 'bin' / 'demo'
   assert wrapper.is_file()
+  exe_wrapper = out / 'bin' / 'demo_exe'
+  assert exe_wrapper.is_file()
+  assert f'{out}/libexec/demo_exe' in exe_wrapper.read_text()
   wrapper_text = wrapper.read_text()
   assert 'PATH=' in wrapper_text
   assert f'PATH={interpreter}/bin:{dependency}/bin${{PATH:+:$PATH}}' in wrapper_text
