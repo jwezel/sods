@@ -10,7 +10,7 @@ import sys
 import types
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, Callable
 
 import pytest
 
@@ -259,6 +259,19 @@ class _FakePublisher:
   def publish(self, message: str) -> bool:
     self.record.append((self.label, message))
     return True
+
+
+class _ResettingPublisher(_FakePublisher):
+  '''Publisher whose sync resets the checkout like the real GitPublisher.'''
+
+  def __init__(
+    self, label: str, record: list[tuple[str, str]], on_sync: Callable[[], None]
+  ) -> None:
+    super().__init__(label, record)
+    self.on_sync = on_sync
+
+  def sync(self) -> None:
+    self.on_sync()
 
 
 def test_needs_human_outcome_marks_entry_terminal(tmp_path: Path) -> None:
@@ -1008,6 +1021,115 @@ def test_import_retry_failure_prompts_with_refreshed_queue_error(
   assert saved['metadata'] == {'buildSystem': 'gnu'}
   assert saved['attempts'] == 1
   assert saved['nixpkgs_rev'] == 'a' * 40
+
+
+def test_import_retry_refresh_survives_failure_checkout_reset(
+  tmp_path: Path,
+) -> None:
+  '''The refreshed queue error must survive the failure-time checkout reset.
+
+  A failed session resets the packages checkout to upstream main, which
+  discards the queue entry the importer retry rewrote before the session
+  (``imports/queue`` is excluded from the preserved patch).  Recording the
+  failure from the reset entry would store the stale error and metadata the
+  retry just replaced and hand them to the next session, sending it after an
+  already-fixed failure.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  path = _entry(queue_dir / 'stale.json', 'stale')
+  original = path.read_text(encoding='utf-8')
+  pushed: list[tuple[str, str]] = []
+
+  def fake_retrier(triage_paths: object, attr: str) -> None:
+    path.write_text(
+      json.dumps(
+        {
+          'attr': 'stale',
+          'error': 'stale: missing source metadata',
+          'metadata': {'buildSystem': 'gnu'},
+          'nixpkgs_rev': 'a' * 40,
+          'status': 'needs-triage',
+        }
+      ),
+      encoding='utf-8',
+    )
+    return None
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    return 1
+
+  def reset_queue() -> None:
+    path.write_text(original, encoding='utf-8')
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: True,
+      test_validator=lambda: True,
+      import_retrier=fake_retrier,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_ResettingPublisher('packages', pushed, reset_queue),
+    )
+    == 0
+  )
+  saved = json.loads(path.read_text(encoding='utf-8'))
+  assert saved['error'] == 'stale: missing source metadata'
+  assert saved['metadata'] == {'buildSystem': 'gnu'}
+  assert saved['attempts'] == 1
+
+
+def test_import_retry_conversion_failure_keeps_conversion_hint(
+  tmp_path: Path,
+) -> None:
+  '''A converted attr whose build fails keeps the conversion hint as its error.
+
+  Once the importer converts the queued attr, the stale pre-fix error is
+  misleading: the next session must know that only the build is left.  The
+  hint has to survive the failure-time checkout reset like any other refresh.
+  '''
+  tool = _load_tool()
+  paths = tool.TriagePaths.for_root(tmp_path)  # type: ignore[attr-defined]
+  queue_dir = paths.packages_repo / 'imports' / 'queue' / 'nix'
+  queue_dir.mkdir(parents=True)
+  path = _entry(queue_dir / 'demo.json', 'demo')
+  original = path.read_text(encoding='utf-8')
+  pushed: list[tuple[str, str]] = []
+
+  def fake_retrier(triage_paths: object, attr: str) -> str:
+    path.unlink()
+    return 'demo'
+
+  def fake_hermes(*args: object, **kwargs: object) -> int:
+    return 1
+
+  def reset_queue() -> None:
+    path.write_text(original, encoding='utf-8')
+
+  assert (
+    tool.run_one(  # type: ignore[attr-defined]
+      paths,
+      max_attempts=3,
+      template='attr={{ATTR}}',
+      hermes_runner=fake_hermes,
+      validator=lambda package: False,
+      test_validator=lambda: True,
+      import_retrier=fake_retrier,
+      publisher_sods=_FakePublisher('sods', pushed),
+      publisher_packages=_ResettingPublisher('packages', pushed, reset_queue),
+    )
+    == 0
+  )
+  saved = json.loads(path.read_text(encoding='utf-8'))
+  assert saved['error'] == (
+    'demo: importer retry converts it to demo, but build validation failed'
+  )
+  assert saved['attempts'] == 1
 
 
 def test_import_retry_reclassification_skips_hermes_session(tmp_path: Path) -> None:

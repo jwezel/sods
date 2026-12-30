@@ -652,6 +652,35 @@ def _entry_after_import_retry(
   return data
 
 
+# Queue fields the importer retry refreshes from the current importer's
+# re-evaluation of the attr (fresh failure message, build system, metadata).
+_QUEUE_REFRESHED_FIELDS = ('error', 'metadata', 'nixpkgs_rev')
+
+
+def _restore_refreshed_entry_fields(
+  current: dict[str, Any],
+  original: dict[str, Any],
+  refreshed: dict[str, Any],
+) -> dict[str, Any]:
+  '''Re-apply queue fields lost when the failed session reset the checkout.
+
+  The importer retry rewrites the queue entry before the session runs, but a
+  failed session resets the checkout to upstream main (``imports/queue`` is
+  excluded from the preserved patch), discarding that uncommitted write.
+  Recording the failure from the reset entry would store the stale error and
+  metadata the retry just replaced and hand them to the next session.  Only
+  fields still at their original value are restored, so an entry the session
+  itself published wins.
+  '''
+  merged = dict(current)
+  for key in _QUEUE_REFRESHED_FIELDS:
+    if key not in refreshed:
+      continue
+    if current.get(key) == original.get(key) and refreshed[key] != original.get(key):
+      merged[key] = refreshed[key]
+  return merged
+
+
 def _import_retry_can_help(data: dict[str, Any]) -> bool:
   '''Return False when re-running the importer cannot clear the queued error.
 
@@ -1339,7 +1368,7 @@ def run_one(
       publisher_packages.publish(f'nix-triage: buildable {entry.attr} ({retried})')
       print(f'triage: success {entry.attr} -> {retried} (importer retry)')
       return 0
-    if original_queue is not None and not entry.path.is_file():
+    if original_queue is not None:
       # The importer now converts the attr but the package does not build yet;
       # keep the queue entry so triage and failure accounting still see it.
       entry.data = _entry_after_import_retry(
@@ -1363,6 +1392,7 @@ def run_one(
     )
     entry.path.write_text(_queue_entry_text(entry.data), encoding='utf-8')
   prompt_text = build_prompt(entry, paths.root, template)
+  session_entry_data = dict(entry.data)
   if restored:
     # The session must know its working tree is not pristine main, otherwise it
     # may treat the restored diff as foreign or revert it.
@@ -1454,6 +1484,12 @@ def run_one(
         target = QueueEntry(path=path_for_entry, attr=entry.attr, data=data)
     except (OSError, ValueError):
       target = None
+  if target is not None:
+    merged_data = _restore_refreshed_entry_fields(
+      target.data, original_entry, session_entry_data
+    )
+    if merged_data != target.data:
+      target = QueueEntry(path=target.path, attr=target.attr, data=merged_data)
   if terminal_status is not None:
     # The session confirmed an importer terminal classification (for example
     # a Nix setup hook with ``not-a-package``): record that exact status so
