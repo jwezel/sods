@@ -689,6 +689,13 @@ mkdir -p "$out/lib/ruby/site_ruby" "$out/bin"
 if [ -d lib ]; then
   cp -a lib/. "$out/lib/ruby/site_ruby/"
 fi
+# Gems ship root-level ``data/`` archives and locate them relative to their
+# nested lib files; under the site_ruby layout that relative path resolves to
+# ``lib/ruby/data``.
+if [ -d data ]; then
+  mkdir -p "$out/lib/ruby"
+  cp -a data "$out/lib/ruby/"
+fi
 if [ -d bin ]; then
   mkdir -p "$out/libexec"
   rubylib=''

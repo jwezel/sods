@@ -537,6 +537,7 @@ def test_ruby_gem_build_system_unpacks_installs_and_wraps(tmp_path: Path) -> Non
     for name, content in (
       ('lib/demo.rb', "puts 'demo'\n"),
       ('bin/demo', "#!/usr/bin/env ruby\nputs 'demo'\n"),
+      ('data/demo.marshal.gz', 'demo-data'),
     ):
       info = tarfile.TarInfo(name)
       payload = content.encode()
@@ -574,6 +575,7 @@ def test_ruby_gem_build_system_unpacks_installs_and_wraps(tmp_path: Path) -> Non
   )
   assert result.returncode == 0, result.stderr
   assert (out / 'lib' / 'ruby' / 'site_ruby' / 'demo.rb').is_file()
+  assert (out / 'lib' / 'ruby' / 'data' / 'demo.marshal.gz').is_file()
   wrapper = out / 'bin' / 'demo'
   assert wrapper.is_file()
   wrapper_text = wrapper.read_text()
