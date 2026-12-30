@@ -645,6 +645,8 @@ let
       platforms = platforms;
       availableOnHost = availableOnHost;
       doCheck = effective.doCheck or true;
+      dontInstallFonts = effective.dontInstallFonts or false;
+      dontInstallWebfonts = effective.dontInstallWebfonts or false;
       outputs = package.outputs or [ "out" ];
       sourceRoot = sourceRoot;
       sourceReason = sourceReason;

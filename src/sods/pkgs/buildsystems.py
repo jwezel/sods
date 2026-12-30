@@ -223,24 +223,26 @@ install_font() {
   destination=$2
   find . -iname "*.$extension" -print0 | xargs -0 -r install -m644 -D -t "$destination"
 }
-install_font ttf "$out/share/fonts/truetype"
-install_font ttc "$out/share/fonts/truetype"
-install_font otf "$out/share/fonts/opentype"
-install_font otc "$out/share/fonts/opentype"
-install_font pfa "$out/share/fonts/type1"
-install_font pfb "$out/share/fonts/type1"
-install_font pfm "$out/share/fonts/type1"
-install_font afm "$out/share/fonts/type1"
-install_font bdf "$out/share/fonts/misc"
-install_font pcf "$out/share/fonts/misc"
-install_font otb "$out/share/fonts/misc"
-install_font pcf.gz "$out/share/fonts/misc"
-install_font psf "$out/share/consolefonts"
-install_font psfu "$out/share/consolefonts"
+if [ "${dontInstallFonts:-}" != 1 ]; then
+  install_font ttf "$out/share/fonts/truetype"
+  install_font ttc "$out/share/fonts/truetype"
+  install_font otf "$out/share/fonts/opentype"
+  install_font otc "$out/share/fonts/opentype"
+  install_font pfa "$out/share/fonts/type1"
+  install_font pfb "$out/share/fonts/type1"
+  install_font pfm "$out/share/fonts/type1"
+  install_font afm "$out/share/fonts/type1"
+  install_font bdf "$out/share/fonts/misc"
+  install_font pcf "$out/share/fonts/misc"
+  install_font otb "$out/share/fonts/misc"
+  install_font pcf.gz "$out/share/fonts/misc"
+  install_font psf "$out/share/consolefonts"
+  install_font psfu "$out/share/consolefonts"
+fi
 # Only install web fonts when the package declares a ``webfont`` output.
 # Recipes without that output ship web fonts in the source archive but
 # install only the desktop font files (for example league-gothic).
-if [ -n "${webfont:-}" ]; then
+if [ -n "${webfont:-}" ] && [ "${dontInstallWebfonts:-}" != 1 ]; then
   install_font woff "$webfont/share/fonts/woff"
   install_font woff2 "$webfont/share/fonts/woff2"
 fi''')

@@ -321,6 +321,15 @@ def test_documentation_phase_compresses_man_and_info() -> None:
   assert 'share/info/dir' in script
 
 
+def test_environment_scripts_skip_libc_inputs() -> None:
+  for script in (
+    GNU_ENVIRONMENT_SCRIPT,
+    CMAKE_ENVIRONMENT_SCRIPT,
+    MESON_ENVIRONMENT_SCRIPT,
+  ):
+    assert '[ ! -e "$prefix/$directory/libc.so.6" ]' in script.value
+
+
 def test_cmake_phases_configure_with_input_paths_and_flags() -> None:
   names = cmake_build_system.phases.names()
   assert names == ('unpack', 'configure', 'build', 'install')
@@ -371,6 +380,8 @@ def test_font_build_system_installs_fonts_and_webfonts() -> None:
   assert 'share/fonts/opentype' in script
   assert '$webfont/share/fonts/woff' in script
   assert 'webfont output missing' not in script
+  assert 'if [ "${dontInstallFonts:-}" != 1 ]; then' in script
+  assert 'dontInstallWebfonts' in script
   assert 'rm -rf __MACOSX' in script
   steps = font_build_system.phases.get('install').steps
   assert isinstance(steps[0], Shell)

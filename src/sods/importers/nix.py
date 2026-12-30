@@ -14,6 +14,8 @@ from urllib.parse import urlparse
 from sods.core.errors import SodsError
 from sods.core.hashing import Hash, HashAlgorithm
 from sods.core.storepath import valid_name
+from sods.core.text import Text
+from sods.core.values import Map
 from sods.pkgs.buildsystems import (
   BuildSystem,
   cargo_build_system,
@@ -533,6 +535,15 @@ def package_from_nix(
     phases = build_system.phases.skip('check')
   source = _nix_source(payload, package_name, version)
   source_root = _source_root(payload, package_name, version, source)
+  env = Map()
+  if build_name == 'fonts':
+    font_flags = [
+      flag
+      for flag in ('dontInstallFonts', 'dontInstallWebfonts')
+      if payload.get(flag) is True
+    ]
+    if font_flags:
+      env = Map([(flag, Text('1')) for flag in font_flags])
   try:
     return package(
       name=package_name,
@@ -543,6 +554,7 @@ def package_from_nix(
       outputs=outputs,
       source_root=source_root,
       inputs=dependencies,
+      env=env,
       impure_host_toolchain=True,
       synopsis=_text(payload.get('description')),
       home_page=_text(payload.get('homepage')),
@@ -620,6 +632,11 @@ def render_package(
     'from __future__ import annotations',
     '',
   ]
+  if value.env:
+    lines += [
+      'from sods.core.text import Text',
+      'from sods.core.values import Map',
+    ]
   if symbol:
     lines.append(f'from sods.pkgs.buildsystems import {symbol}')
   lines += [
@@ -653,6 +670,13 @@ def render_package(
     lines.append(f'  outputs={value.outputs!r},')
   if value.source_root:
     lines.append(f'  source_root={value.source_root!r},')
+  if value.env:
+    lines.append('  env=Map(')
+    lines.append('    (')
+    for key, text in value.env.items():
+      lines.append(f'      ({key!r}, Text({text.value!r})),')
+    lines.append('    )')
+    lines.append('  ),')
   if input_variables:
     lines.extend(
       ['  inputs=(', *(f'    {module},' for module in input_variables), '  ),']

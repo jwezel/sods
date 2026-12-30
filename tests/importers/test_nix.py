@@ -55,6 +55,8 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
     expression
   )
   assert 'doCheck = effective.doCheck or true;' in expression
+  assert 'dontInstallFonts = effective.dontInstallFonts or false;' in expression
+  assert 'dontInstallWebfonts = effective.dontInstallWebfonts or false;' in expression
   assert '(effective ? src) && effective.src != null' in expression
   assert 'else if effective ? srcs then effective.srcs' in expression
   assert 'selectFetchableSource = value:' in expression
@@ -358,6 +360,23 @@ def test_package_from_nix_preserves_multiple_outputs() -> None:
   value = package_from_nix(payload(outputs=['out', 'doc']))
   assert value.outputs == ('out', 'doc')
   assert "  outputs=('out', 'doc')," in render_package(value)
+
+
+def test_package_from_nix_passes_font_install_flags() -> None:
+  value = package_from_nix(
+    payload(
+      buildSystem='fonts',
+      dontInstallFonts=True,
+      dontInstallWebfonts=True,
+    )
+  )
+  assert value.env.get('dontInstallFonts') is not None
+  assert value.env['dontInstallWebfonts'].value == '1'
+  text = render_package(value)
+  assert 'from sods.core.text import Text' in text
+  assert 'from sods.core.values import Map' in text
+  assert "('dontInstallFonts', Text('1'))," in text
+  assert "('dontInstallWebfonts', Text('1'))," in text
 
 
 def test_package_from_nix_applies_source_root() -> None:
