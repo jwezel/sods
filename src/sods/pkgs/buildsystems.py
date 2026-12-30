@@ -780,6 +780,12 @@ fi
   + '''
 site="$out/lib/python$("$python" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')/site-packages"
 mkdir -p "$site" "$out/bin"
+# Source archives fetched from GitHub/GitLab tarballs carry no VCS metadata,
+# so setuptools-scm (and hatch-vcs) cannot infer the package version from the
+# checkout.  Pretend the Nix package version when nothing else set one.
+if [ -n "${SODS_VERSION:-}" ]; then
+  export SETUPTOOLS_SCM_PRETEND_VERSION="${SETUPTOOLS_SCM_PRETEND_VERSION:-$SODS_VERSION}"
+fi
 # A project that ships setuptools as its in-tree build backend cannot run
 # through pip until setuptools' own command entry points are installed; use
 # its setup.py directly instead (this is how setuptools bootstraps itself).
@@ -936,9 +942,17 @@ PY
     --install-scripts="$out/bin" --single-version-externally-managed \\
     --record=/dev/null
 fi
-if [ -n "${dist:-}" ] && [ -f setup.py ]; then
-  mkdir -p "$dist"
-  "$python" setup.py sdist --dist-dir="$dist"
+if [ -n "${dist:-}" ]; then
+  if [ -f setup.py ] && "$python" -c 'import setuptools' >/dev/null 2>&1; then
+    mkdir -p "$dist"
+    "$python" setup.py sdist --dist-dir="$dist"
+  else
+    # Some sdists ship a legacy setup.py shim that imports setuptools, while
+    # the project builds with another backend (flit, hatchling) and does not
+    # need setuptools.  Skip the source distribution instead of failing on a
+    # missing import, but keep the declared output directory.
+    mkdir -p "$dist"
+  fi
 fi'''
 )
 
