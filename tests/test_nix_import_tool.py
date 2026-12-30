@@ -858,6 +858,50 @@ def test_stale_dependency_module_gains_check_skip(
   assert manifest['demo']['attr'] == 'demo'
 
 
+def test_compact_custom_dependency_inputs_are_not_duplicated(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  '''A hand-edited compact ``inputs=(...)`` tuple must not gain a second block.
+
+  The importer appends missing graph inputs as a canonical ``inputs=(...)``
+  block.  Appending one to a module that already carries a compact tuple
+  duplicates the keyword argument and leaves the whole package registry
+  unimportable.
+  '''
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  helper = dict(_payload('dephelper'))
+  helper['drvPath'] = 'dephelper.drv'
+  helper['dependencies'] = []
+  graph['dephelper.drv'] = helper
+  dependency_node = graph['depdemo.drv']
+  assert isinstance(dependency_node, dict)
+  dependency_node['dependencies'] = ['dephelper.drv']
+  custom_text = _existing_gnu_module('depdemo').replace(
+    '  impure_host_toolchain=True,\n',
+    '  inputs=(nix_dephelper,),\n  impure_host_toolchain=True,\n',
+  )
+  custom_text = custom_text.replace(
+    'from sods.pkgs.package import package\n',
+    'from sods.pkgs.package import package\n'
+    'from sods_packages.imported.nix_dephelper import nix_dephelper\n',
+  )
+  module = _write_existing_module(repo, 'depdemo', custom_text)
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True, exist_ok=True)
+  manifest_path.write_text(
+    json.dumps(_manifest_with_dependencies(['depdemo', 'dephelper']), indent=2) + '\n',
+    encoding='utf-8',
+  )
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  assert module.read_text(encoding='utf-8') == custom_text
+
+
 def test_stale_dependency_check_skip_leaves_custom_modules_alone(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

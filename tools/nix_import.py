@@ -481,6 +481,12 @@ def _refresh_dependency_inputs(
       re.findall(r'^from sods\.pkgs import (\w+)$', text, re.MULTILINE)
     )
     block = re.search(r'(?ms)^  inputs=\(\n(.*?)^  \),$', text)
+    if block is None and re.search(r'^  inputs=', text, re.MULTILINE):
+      # A hand-edited recipe with a compact ``inputs=(a, b),`` tuple cannot
+      # take an appended ``inputs=`` block: two keyword arguments are a
+      # SyntaxError that breaks the generated package registry for every
+      # package.  Such modules are maintained by hand, so leave them alone.
+      continue
     existing = (
       set(re.findall(r'^\s+(\w+),$', block.group(1), re.MULTILINE)) if block else set()
     )
