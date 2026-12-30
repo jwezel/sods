@@ -59,6 +59,31 @@ def test_bootstrap_phase_runs_autoreconf_before_configure() -> None:
   assert names.index('bootstrap') + 1 == names.index('configure')
   assert 'autoreconf -vif' in BOOTSTRAP_SCRIPT.value
   assert '[ -f configure.ac ]' in BOOTSTRAP_SCRIPT.value
+  assert '[ -f configure.in ]' in BOOTSTRAP_SCRIPT.value
+
+
+def test_bootstrap_phase_handles_configure_in(tmp_path: Path) -> None:
+  '''Older autotools projects (CUnit) ship configure.in instead of configure.ac.'''
+  tools = tmp_path / 'tools'
+  tools.mkdir()
+  autoreconf = tools / 'autoreconf'
+  autoreconf.write_text(
+    '#!/bin/sh\necho "#!/bin/sh\\nexit 0\\n" > configure\nchmod +x configure\n'
+  )
+  autoreconf.chmod(0o755)
+  work = tmp_path / 'build'
+  work.mkdir()
+  (work / 'configure.in').write_text('AC_INIT([demo], [1])\nAC_OUTPUT\n')
+  environment = dict(os.environ, PATH=f'{tools}:{os.environ["PATH"]}')
+  result = subprocess.run(
+    ['bash', '-e', '-c', BOOTSTRAP_SCRIPT.value],
+    cwd=work,
+    env=environment,
+    capture_output=True,
+    text=True,
+  )
+  assert result.returncode == 0, result.stderr
+  assert (work / 'configure').is_file()
 
 
 def test_bootstrap_phase_falls_back_to_autogen_script(tmp_path: Path) -> None:
