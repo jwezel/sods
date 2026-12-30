@@ -47,7 +47,8 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
     'else if value ? unresholved then packageWithSourceDepth (depth - 1) value.unresholved'
     in (expression)
   )
-  assert 'else if (value ? paths) && builtins.isList value.paths then' in expression
+  assert 'else if (value ? paths) && builtins.isList value.paths' in expression
+  assert '&& !(isBundlerEnv value)' in (expression)
   assert 'storePathSource = value:' in expression
   assert 'sourceOf = item:' in expression
   assert 'else if builtins.isString item then storePathSource item' in (expression)
@@ -147,6 +148,22 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
     in expression
   )
   assert 'else if (effective ? perlModule) then "perl"' in expression
+
+
+def test_eval_package_nix_does_not_treat_gem_dependencies_as_package_sources() -> None:
+  '''A Ruby bundler environment has no source of its own.'''
+  expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(
+    encoding='utf-8'
+  )
+  assert 'isBundlerEnv = value:' in expression
+  assert '&& (value ? gems)' in expression
+  assert '&& builtins.isAttrs value.gems' in expression
+  assert '&& ((value ? bundler) || (value ? gemType) || (value ? wrappedRuby));' in (
+    expression
+  )
+  assert 'if isBundlerEnv value then null' in expression
+  assert 'else if (value ? paths) && builtins.isList value.paths' in expression
+  assert '&& !(isBundlerEnv value)' in expression
 
 
 def test_eval_package_nix_follows_lazy_derivation_internals() -> None:

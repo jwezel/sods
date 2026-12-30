@@ -64,6 +64,18 @@ let
     else if value ? src then sourceTransformed value.src (depth - 1)
     else false;
 
+  # Ruby bundler environments (``bundlerApp``/``bundlerEnv``) assemble a
+  # gemset: their ``buildCommand`` names every gem's fixed-output derivation,
+  # and the first one is an arbitrary dependency rather than the package's own
+  # source (``redis-dump`` would be imported from ``drydock-0.6.9.gem``).  They
+  # have no source of their own, so report missing source metadata instead of
+  # fabricating a package out of a dependency gem.
+  isBundlerEnv = value:
+    builtins.isAttrs value
+    && (value ? gems)
+    && builtins.isAttrs value.gems
+    && ((value ? bundler) || (value ? gemType) || (value ? wrappedRuby));
+
   # Follow a source value through wrapper derivations until a fetchable
   # URL/hash is found.
   sourceLeaf = value: depth:
@@ -81,8 +93,10 @@ let
             && isFixedOutputFetch value.jar then
       sourceLeaf value.jar (depth - 1)
     else if value ? buildCommand then
-      let wrapped = wrapperSource value;
-      in if wrapped == null then null else value // wrapped
+      if isBundlerEnv value then null
+      else
+        let wrapped = wrapperSource value;
+        in if wrapped == null then null else value // wrapped
     else null;
 
   # Some source wrappers are derivations that copy files out of a fixed-output
@@ -285,7 +299,9 @@ let
             && builtins.isAttrs value.internals.rawPackage
     then packageWithSourceDepth (depth - 1) value.internals.rawPackage
     else if value ? originalSrc then value // { src = value.originalSrc; }
-    else if (value ? paths) && builtins.isList value.paths then
+    else if (value ? paths) && builtins.isList value.paths
+            && !(isBundlerEnv value)
+    then
       let
         sourceOf = item:
           if builtins.isAttrs item then
