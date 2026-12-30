@@ -167,6 +167,21 @@ def test_eval_package_nix_skips_forcing_unavailable_packages() -> None:
   assert 'drvPath = "";' in expression
 
 
+def test_eval_package_nix_detects_local_recipe_files_as_sources() -> None:
+  '''Recipes that copy in-tree Nixpkgs files have a local, unfetchable source.'''
+  expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(
+    encoding='utf-8'
+  )
+  assert 'localPathInString = value:' in expression
+  assert 'context = builtins.getContext value;' in expression
+  assert 'path: context.${path}.path or false' in expression
+  assert 'recipePhaseFields = [' in expression
+  assert '"installPhase"' in expression
+  assert 'localRecipeSource = builtins.any (' in expression
+  assert 'result.success && result.value' in expression
+  assert 'else if localRecipeSource then "local"' in expression
+
+
 def test_eval_package_nix_does_not_treat_gem_dependencies_as_package_sources() -> None:
   '''A Ruby bundler environment has no source of its own.'''
   expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(

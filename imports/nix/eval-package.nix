@@ -513,10 +513,40 @@ let
         builtins.isString value
         || builtins.isPath value
         || (builtins.isList value && builtins.any localSource value);
+      # Wrapper recipes (for example ``writeShellApplication`` or
+      # ``installPhase`` copying in-tree scripts, udev rules or docs) embed
+      # Nixpkgs files directly instead of unpacking a fetched ``src``.  Nix
+      # records those copied files in the string context with ``path = true``,
+      # so their presence in a build phase means the recipe's only source is a
+      # local file that cannot be fetched upstream.
+      localPathInString = value:
+        builtins.isString value
+        && (
+          let
+            context = builtins.getContext value;
+          in builtins.any (
+            path: context.${path}.path or false
+          ) (builtins.attrNames context)
+        );
+      recipePhaseFields = [
+        "buildCommand"
+        "buildPhase"
+        "installPhase"
+        "preInstall"
+        "postInstall"
+        "text"
+      ];
+      localRecipeSource = builtins.any (
+        name:
+        let
+          result = builtins.tryEval (localPathInString (effective.${name} or null));
+        in result.success && result.value
+      ) recipePhaseFields;
       sourceReason =
         if fetchSource != null then null
         else if rawSrc != null && sourceTransformed rawSrc 4 then "patched"
         else if rawSrc != null && localSource rawSrc then "local"
+        else if localRecipeSource then "local"
         else "missing";
       # Multi-project repositories (for example pypa/setuptools-scm, whose
       # ``vcs-versioning`` subdirectory carries its own pyproject.toml, or
