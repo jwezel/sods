@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import lzma
 import posixpath
+import re
 import shlex
 import shutil
 import stat
@@ -18,7 +19,7 @@ import tempfile
 import time
 import urllib.request
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path, PurePosixPath
 
 from sods.core.hashing import Hash, hash_data, sha256
@@ -332,10 +333,39 @@ def ensure_origin(store: Store, origin: Origin) -> StorePath:
       shutil.rmtree(temporary, ignore_errors=True)
 
 
-def _flags_text(flags: Iterable[Text]) -> Text:
-  values = tuple(flag.value for flag in flags)
+_INPUT_PLACEHOLDER = re.compile(r'@INPUT:([^@]+)@')
+
+
+def _expand_inputs(text: Text, inputs: Mapping[str, StorePath]) -> Text:
+  '''Replace ``@INPUT:<name>@`` placeholders with input store paths.
+
+  Package definitions are pure, so a recipe cannot interpolate the store path
+  of a dependency when it is evaluated.  Flags and build scripts write
+  ``@INPUT:<name>@`` instead, using the dependency names that ``SODS_INPUTS``
+  exposes (``<name>``, ``<store-name>`` and, for extra outputs,
+  ``<name>-<output>``); the planner substitutes the planned path and adds it
+  to the value's references so the derivation depends on the input.
+  '''
+  if '@INPUT:' not in text.value:
+    return text
+  context: set[StorePath] = set(text.context)
+
+  def replace(match: re.Match[str]) -> str:
+    key = match.group(1)
+    path = inputs.get(key)
+    if path is None:
+      raise PackageError(f'unknown input in @INPUT placeholder: {key}')
+    context.add(path)
+    return path.path
+
+  return Text(_INPUT_PLACEHOLDER.sub(replace, text.value), frozenset(context))
+
+
+def _flags_text(flags: Iterable[Text], inputs: Mapping[str, StorePath]) -> Text:
+  expanded = tuple(_expand_inputs(flag, inputs) for flag in flags)
+  values = tuple(flag.value for flag in expanded)
   context: set[StorePath] = set()
-  for flag in flags:
+  for flag in expanded:
     context.update(flag.context)
   return Text('\n'.join(values), frozenset(context))
 
@@ -512,8 +542,17 @@ class PackagePlan:
             f'{package.store_name}: duplicate extra source {extra.name!r}'
           )
         extra_sources[extra.name] = self._origin_path(extra)
+      input_names: dict[str, StorePath] = {}
+      for dependency, paths in input_paths.items():
+        for output_name, output in paths.items():
+          suffix = '' if output_name == 'out' else f'-{output_name}'
+          input_names[f'{dependency.name}{suffix}'] = output
+          input_names[f'{dependency.store_name}{suffix}'] = output
       phases = package.effective_phases
-      script = build_script(phases, create_source_dir=package.needs_source_dir)
+      script = _expand_inputs(
+        build_script(phases, create_source_dir=package.needs_source_dir),
+        input_names,
+      )
       configure_flags = package.build_system.configure_flags + package.configure_flags
       make_flags = package.build_system.make_flags + package.make_flags
 
@@ -550,8 +589,8 @@ class PackagePlan:
       )
       if package.source_root:
         environment['SODS_SOURCE_ROOT'] = Text(package.source_root)
-      environment['SODS_CONFIGURE_FLAGS'] = _flags_text(configure_flags)
-      environment['SODS_MAKE_FLAGS'] = _flags_text(make_flags)
+      environment['SODS_CONFIGURE_FLAGS'] = _flags_text(configure_flags, input_names)
+      environment['SODS_MAKE_FLAGS'] = _flags_text(make_flags, input_names)
       environment['SODS_PACKAGE'] = Text(package.store_name)
       environment['SODS_VERSION'] = Text(package.version)
 

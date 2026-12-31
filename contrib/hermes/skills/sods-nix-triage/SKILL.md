@@ -57,6 +57,13 @@ Procedure:
    target attr.
 3. Otherwise apply a minimal package fix in the generated package repository
    (`src/sods_packages/imported/nix_*.py`, manifest, generated registry).
+   Flag text (`configure_flags`, `make_flags`) and phase scripts may reference
+   paths with placeholders instead of shell plumbing: `@OUT@` is the package
+   output and `@INPUT:<name>@` is a dependency output's store path, where
+   `<name>` is the name `$SODS_INPUTS` lists (`@INPUT:expat@`,
+   `@INPUT:openssl-dev@`, or the store name `@INPUT:expat-2.7.1@`). The planner
+   substitutes them and records the dependency; an unknown name fails planning
+   with `unknown input in @INPUT placeholder`.
 4. Add/adjust tests for main-repository changes and run the offline pytest
    suite.
 5. Build the package with the exact `sods build` command in the prompt. Iterate

@@ -209,6 +209,93 @@ def test_package_inputs_expose_every_output(store: LocalStore) -> None:
   assert f'multi-output-base-1.0-lib={base_paths["lib"].path}' in inputs
 
 
+def test_plan_expands_input_placeholders_in_flags(store: LocalStore) -> None:
+  base = Package(
+    'placeholder-base',
+    '1.0',
+    build_system=trivial_build_system,
+    outputs=('out', 'dev'),
+    impure_host_toolchain=True,
+  )
+  dependent = Package(
+    'placeholder-user',
+    '1.0',
+    build_system=trivial_build_system,
+    inputs=(base,),
+    configure_flags=(
+      Text('--with-base=@INPUT:placeholder-base@/lib'),
+      Text('--with-dev=@INPUT:placeholder-base-dev@/include'),
+      Text('--prefix=@OUT@'),
+    ),
+    make_flags=(Text('BASE=@INPUT:placeholder-base-1.0@'),),
+    impure_host_toolchain=True,
+  )
+  plan = PackagePlan(store, system=SYSTEM)
+  paths = plan.graph.output_paths(plan.derivation(base))
+  derivation = plan.derivation(dependent)
+  flags = derivation.env['SODS_CONFIGURE_FLAGS']
+  assert flags.value.splitlines() == [
+    f'--with-base={paths["out"].path}/lib',
+    f'--with-dev={paths["dev"].path}/include',
+    '--prefix=@OUT@',
+  ]
+  assert paths['out'] in flags.context
+  assert paths['dev'] in flags.context
+  assert derivation.env['SODS_MAKE_FLAGS'].value == f'BASE={paths["out"].path}'
+
+
+def test_plan_expands_input_placeholders_in_phases(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  base = Package(
+    'script-base',
+    '1.0',
+    build_system=trivial_build_system,
+    phases=Phases.of(
+      Phase(
+        'install',
+        (Shell(Text('mkdir -p "$out"\nprintf "stamp" > "$out/stamp"')),),
+      )
+    ),
+    impure_host_toolchain=True,
+  )
+  dependent = Package(
+    'script-user',
+    '1.0',
+    build_system=trivial_build_system,
+    inputs=(base,),
+    phases=Phases.of(
+      Phase(
+        'install',
+        (Shell(Text('mkdir -p "$out"\n' 'cp @INPUT:script-base@/stamp "$out/stamp"')),),
+      )
+    ),
+    impure_host_toolchain=True,
+  )
+  plan = PackagePlan(store, system=SYSTEM)
+  base_path = plan.graph.output_paths(plan.derivation(base))['out']
+  derivation = plan.derivation(dependent)
+  script = derivation.args[1]
+  assert f'cp {base_path.path}/stamp "$out/stamp"' in script.value
+  assert base_path in script.context
+  engine = BuildEngine(store, plan.graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+  result = engine.build(derivation)
+  assert (Path(result.outputs['out'].path) / 'stamp').read_text() == 'stamp'
+
+
+def test_plan_rejects_unknown_input_placeholders(store: LocalStore) -> None:
+  package = Package(
+    'placeholder-unknown',
+    '1.0',
+    build_system=trivial_build_system,
+    configure_flags=(Text('--with-missing=@INPUT:nowhere@'),),
+    impure_host_toolchain=True,
+  )
+  plan = PackagePlan(store, system=SYSTEM)
+  with pytest.raises(PackageError, match='@INPUT placeholder: nowhere'):
+    plan.derivation(package)
+
+
 def test_pure_packages_need_an_explicit_builder(store: LocalStore) -> None:
   plan = PackagePlan(store, system=SYSTEM)
   with pytest.raises(PackageError, match='pure packages'):

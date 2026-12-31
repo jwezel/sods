@@ -11,6 +11,10 @@ releases are reserved for compatible fixes.
 
 ### Added
 
+- `@INPUT:<name>@` placeholders in package flags (`configure_flags`,
+  `make_flags`) and phase scripts expand to the planned store path of an
+  input, using the names `$SODS_INPUTS` exposes; `@OUT@` remains the package
+  output.
 - Nixpkgs package importer (`sods.importers.nix`) and batch import tool
   (`tools/nix_import.py`) that converts Nixpkgs attributes into SODS package
   modules; generated output lives in the separate `jwezel/sods-packages`
