@@ -827,6 +827,103 @@ def _manifest_with_dependencies(names: list[str]) -> dict[str, object]:
   }
 
 
+def test_stale_dependency_module_gains_static_build_flags(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency_node = graph['depdemo.drv']
+  assert isinstance(dependency_node, dict)
+  dependency_node['configureFlags'] = [
+    '--enable-demo',
+    '--with-datadir=$(out)/share',
+    '--with-expat=/nix/store/00000000000000000000000000000000-expat',
+  ]
+  root = graph['root.drv']
+  assert isinstance(root, dict)
+  metadata['buildSystem'] = 'unknown'
+  root['buildSystem'] = 'unknown'
+  module = _write_existing_module(repo, 'depdemo', _existing_gnu_module('depdemo'))
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True, exist_ok=True)
+  manifest_path.write_text(
+    json.dumps(_manifest_with_dependencies(['depdemo']), indent=2) + '\n',
+    encoding='utf-8',
+  )
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 0 imported, 1 queued' in capsys.readouterr().out
+  text = module.read_text(encoding='utf-8')
+  assert 'from sods.core.text import Text' in text
+  assert "  configure_flags=(\n    Text('--enable-demo')," in text
+  assert "    Text('--with-datadir=@OUT@/share')," in text
+  assert '/nix/store/' not in text
+  compile(text, f'nix_depdemo.py', 'exec')
+  # A second pass over the refreshed graph is a no-op.
+  manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  assert tool._refresh_build_system_flags(repo, metadata, manifest) == []  # type: ignore[attr-defined]
+  assert module.read_text(encoding='utf-8') == text
+
+
+def test_static_build_flag_refresh_leaves_hand_edited_modules_alone(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  root = graph['root.drv']
+  assert isinstance(root, dict)
+  dependency_keys = ['depdemo.drv']
+  for name in ('depcustom', 'dephand'):
+    node = dict(_payload(name))
+    node['drvPath'] = f'{name}.drv'
+    node['dependencies'] = []
+    node['configureFlags'] = ['--enable-demo']
+    graph[f'{name}.drv'] = node
+    dependency_keys.append(f'{name}.drv')
+  root['dependencies'] = dependency_keys
+  dependency_node = graph['depdemo.drv']
+  assert isinstance(dependency_node, dict)
+  dependency_node['configureFlags'] = ['--enable-demo']
+  stale = _write_existing_module(repo, 'depdemo', _existing_gnu_module('depdemo'))
+  custom = _write_existing_module(
+    repo,
+    'depcustom',
+    _existing_gnu_module('depcustom').replace(
+      '  build_system=gnu_build_system,\n',
+      '  build_system=gnu_build_system,\n'
+      "  configure_flags=(\n    Text('--enable-custom'),\n  ),\n",
+    ),
+  )
+  hand = _write_existing_module(
+    repo, 'dephand', _existing_gnu_module('dephand', header=False)
+  )
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True, exist_ok=True)
+  manifest_path.write_text(
+    json.dumps(
+      _manifest_with_dependencies(['depdemo', 'depcustom', 'dephand']),
+      indent=2,
+    )
+    + '\n',
+    encoding='utf-8',
+  )
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  assert "    Text('--enable-demo')," in stale.read_text(encoding='utf-8')
+  assert "Text('--enable-demo')" not in custom.read_text(encoding='utf-8')
+  assert "Text('--enable-custom')" in custom.read_text(encoding='utf-8')
+  assert hand.read_text(encoding='utf-8') == _existing_gnu_module(
+    'dephand', header=False
+  )
+
+
 def test_stale_dependency_module_gains_check_skip(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

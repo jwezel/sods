@@ -334,6 +334,77 @@ def _refresh_build_systems(
   return refreshed
 
 
+def _refresh_build_system_flags(
+  output_repo: Path,
+  metadata: dict[str, Any],
+  manifest: dict[str, dict[str, Any]] | None = None,
+) -> list[str]:
+  '''Backfill static upstream build flags into stale generated modules.
+
+  The importer carries Nix ``configureFlags``, ``cmakeFlags`` and
+  ``mesonFlags`` into generated recipes, but modules rendered before that
+  rule existed never receive them: dependency modules are reused by name, so
+  a retry only re-renders the root package and its closure keeps building
+  with upstream's default feature set (curl without ``--with-openssl`` fails
+  on the missing TLS backend, gtk-doc without ``-Dtests=false`` builds its
+  test suite).  Walk the evaluated graph and add the flags the current
+  importer would render; a module that already sets ``configure_flags``, or
+  whose recipe was edited by hand, stays untouched.
+  '''
+  graph = metadata.get('dependencyGraph')
+  if not isinstance(graph, dict):
+    return []
+  refreshed: list[str] = []
+  seen: set[str] = set()
+  known = manifest or {}
+  owners = _module_owners(known)
+  for node in graph.values():
+    if not isinstance(node, dict):
+      continue
+    try:
+      value = package_from_nix(node)
+    except SodsError:
+      continue
+    flags = value.configure_flags
+    if not flags:
+      continue
+    module = _graph_module_name(known, owners, value.name)
+    if module is None or module in seen:
+      continue
+    seen.add(module)
+    path = _module_path(output_repo, module)
+    try:
+      text = path.read_text(encoding='utf-8')
+    except OSError:
+      continue
+    if not text.startswith(GENERATED_MODULE_HEADER):
+      continue
+    if 'configure_flags=' in text or 'make_flags=' in text:
+      continue
+    match = re.search(r'^  build_system=(\w+),$', text, re.MULTILINE)
+    if match is None:
+      continue
+    if not _module_matches_package(output_repo, module, value):
+      continue
+    if 'from sods.core.text import Text' not in text:
+      position = text.find('from sods.')
+      if position == -1:
+        continue
+      text = text[:position] + 'from sods.core.text import Text\n' + text[position:]
+      match = re.search(r'^  build_system=(\w+),$', text, re.MULTILINE)
+      if match is None:
+        continue
+    block = (
+      '\n  configure_flags=(\n'
+      + ''.join(f'    Text({flag.value!r}),\n' for flag in flags)
+      + '  ),'
+    )
+    updated = text[: match.end()] + block + text[match.end() :]
+    _write_if_changed(path, updated)
+    refreshed.append(module)
+  return refreshed
+
+
 def _refresh_check_phase_skips(
   output_repo: Path,
   metadata: dict[str, Any],
@@ -475,11 +546,11 @@ def _refresh_dependency_inputs(
     if not _module_matches_package(output_repo, module, value):
       continue
     imports = set(
-      re.findall(r'^from sods_packages\.imported\.(\w+) import \w+$', text, re.MULTILINE)
+      re.findall(
+        r'^from sods_packages\.imported\.(\w+) import \w+$', text, re.MULTILINE
+      )
     )
-    imports.update(
-      re.findall(r'^from sods\.pkgs import (\w+)$', text, re.MULTILINE)
-    )
+    imports.update(re.findall(r'^from sods\.pkgs import (\w+)$', text, re.MULTILINE))
     block = re.search(r'(?ms)^  inputs=\(\n(.*?)^  \),$', text)
     if block is None and re.search(r'^  inputs=', text, re.MULTILINE):
       # A hand-edited recipe with a compact ``inputs=(a, b),`` tuple cannot
@@ -499,9 +570,7 @@ def _refresh_dependency_inputs(
         f'from sods_packages.imported.{name} import {name}\n'
         for name in missing_imports
       )
-      import_matches = list(
-        re.finditer(r'^from \S+ import \w+\n', text, re.MULTILINE)
-      )
+      import_matches = list(re.finditer(r'^from \S+ import \w+\n', text, re.MULTILINE))
       if import_matches:
         position = import_matches[-1].end()
       else:
@@ -1138,6 +1207,7 @@ def run_import(
       # phases and the right build system keep the session inside its build
       # budget.
       _refresh_build_systems(output_root, metadata, manifest)
+      _refresh_build_system_flags(output_root, metadata, manifest)
       _refresh_check_phase_skips(output_root, metadata, manifest)
       _refresh_dependency_inputs(output_root, metadata, manifest)
       alias_attr = metadata.get('aliasOf')
