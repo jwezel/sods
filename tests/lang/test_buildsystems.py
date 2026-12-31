@@ -294,6 +294,8 @@ def test_setuptools_phases_install_without_pip_and_build_dist() -> None:
   assert 'import pip' in PYTHON_BUILD_SCRIPT.value
   assert 'PYTHONPATH' in PYTHON_BUILD_SCRIPT.value
   assert 'lib/python*/site-packages' in PYTHON_BUILD_SCRIPT.value
+  assert 'LIBRARY_PATH' in PYTHON_BUILD_SCRIPT.value
+  assert 'CPATH' in PYTHON_BUILD_SCRIPT.value
   assert '--ignore-installed' in PYTHON_BUILD_SCRIPT.value
   assert 'setup.py install' in PYTHON_BUILD_SCRIPT.value
   assert 'setup.py sdist --dist-dir="$dist"' in PYTHON_BUILD_SCRIPT.value

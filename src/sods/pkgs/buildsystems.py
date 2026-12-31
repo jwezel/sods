@@ -282,6 +282,23 @@ done
 export PYTHONPATH''')
 
 
+# Python projects with native extensions compile C code and need the compiler
+# and compiler search paths to find libraries and headers from SODS inputs.
+PYTHON_BUILD_ENVIRONMENT_SCRIPT = Text(PYTHON_ENVIRONMENT_SCRIPT.value + '''
+for entry in ${SODS_INPUTS:-}; do
+  prefix=${entry#*=}
+  for directory in lib lib64; do
+    if [ -d "$prefix/$directory" ]; then
+      LIBRARY_PATH=${LIBRARY_PATH:+$LIBRARY_PATH:}$prefix/$directory
+    fi
+  done
+  if [ -d "$prefix/include" ]; then
+    CPATH=${CPATH:+$CPATH:}$prefix/include
+  fi
+done
+export LIBRARY_PATH CPATH''')
+
+
 # Let pkg-config, the compiler, and the dynamic loader find libraries supplied
 # by SODS inputs during autotools builds.
 GNU_ENVIRONMENT_SCRIPT = Text(PYTHON_ENVIRONMENT_SCRIPT.value + '''
@@ -801,7 +818,7 @@ if [ -z "$python" ]; then
   exit 1
 fi
 '''
-  + PYTHON_ENVIRONMENT_SCRIPT.value
+  + PYTHON_BUILD_ENVIRONMENT_SCRIPT.value
   + '''
 site="$out/lib/python$("$python" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')/site-packages"
 mkdir -p "$site" "$out/bin"
