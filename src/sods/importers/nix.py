@@ -470,6 +470,31 @@ def _source_root(
   return '/'.join(parts)
 
 
+def _build_system_flags(payload: dict[str, Any], build_name: str) -> tuple[Text, ...]:
+  '''Return static upstream flags for the package's build system.
+
+  Nixpkgs recipes set ``configureFlags`` (autotools), ``cmakeFlags`` and
+  ``mesonFlags`` to enable required features and paths.  The evaluation keeps
+  only flags without Nix store context (flags referencing dependencies cannot
+  be mapped to SODS inputs).  ``$(out)`` and ``${out}`` are rewritten to
+  ``@OUT@``, which the configure scripts expand to the package output at build
+  time.
+  '''
+  attribute = {
+    'cmake': 'cmakeFlags',
+    'meson': 'mesonFlags',
+  }.get(build_name, 'configureFlags')
+  raw = payload.get(attribute)
+  if not isinstance(raw, list):
+    return ()
+  flags: list[Text] = []
+  for item in raw:
+    if not isinstance(item, str) or not item or '/nix/store/' in item:
+      continue
+    flags.append(Text(item.replace('$(out)', '@OUT@').replace('${out}', '@OUT@')))
+  return tuple(flags)
+
+
 def package_from_nix(
   payload: dict[str, Any],
   *,
@@ -535,6 +560,7 @@ def package_from_nix(
     phases = build_system.phases.skip('check')
   source = _nix_source(payload, package_name, version)
   source_root = _source_root(payload, package_name, version, source)
+  configure_flags = _build_system_flags(payload, build_name)
   env = Map()
   if build_name == 'fonts':
     font_flags = [
@@ -551,6 +577,7 @@ def package_from_nix(
       source=source,
       build_system=build_system,
       phases=phases,
+      configure_flags=configure_flags,
       outputs=outputs,
       source_root=source_root,
       inputs=dependencies,
@@ -632,11 +659,10 @@ def render_package(
     'from __future__ import annotations',
     '',
   ]
+  if value.env or value.configure_flags:
+    lines.append('from sods.core.text import Text')
   if value.env:
-    lines += [
-      'from sods.core.text import Text',
-      'from sods.core.values import Map',
-    ]
+    lines.append('from sods.core.values import Map')
   if symbol:
     lines.append(f'from sods.pkgs.buildsystems import {symbol}')
   lines += [
@@ -670,6 +696,11 @@ def render_package(
     lines.append(f'  outputs={value.outputs!r},')
   if value.source_root:
     lines.append(f'  source_root={value.source_root!r},')
+  if value.configure_flags:
+    lines.append('  configure_flags=(')
+    for flag in value.configure_flags:
+      lines.append(f'    Text({flag.value!r}),')
+    lines.append('  ),')
   if value.env:
     lines.append('  env=Map(')
     lines.append('    (')

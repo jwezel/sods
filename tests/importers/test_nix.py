@@ -58,6 +58,17 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'doCheck = effective.doCheck or true;' in expression
   assert 'dontInstallFonts = effective.dontInstallFonts or false;' in expression
   assert 'dontInstallWebfonts = effective.dontInstallWebfonts or false;' in expression
+  assert 'staticFlags = name:' in expression
+  assert 'raw = effective.${name} or [ ];' in expression
+  assert 'item: builtins.isString item && builtins.getContext item == { }' in (
+    expression
+  )
+  assert 'configureFlags = staticFlags "configureFlags";' in expression
+  assert 'cmakeFlags = staticFlags "cmakeFlags";' in expression
+  assert 'mesonFlags = staticFlags "mesonFlags";' in expression
+  assert 'configureFlags = configureFlags;' in expression
+  assert 'cmakeFlags = cmakeFlags;' in expression
+  assert 'mesonFlags = mesonFlags;' in expression
   assert '(effective ? src) && effective.src != null' in expression
   assert 'else if effective ? srcs then effective.srcs' in expression
   assert 'selectFetchableSource = value:' in expression
@@ -426,6 +437,65 @@ def test_package_from_nix_passes_font_install_flags() -> None:
   assert 'from sods.core.values import Map' in text
   assert "('dontInstallFonts', Text('1'))," in text
   assert "('dontInstallWebfonts', Text('1'))," in text
+
+
+def test_package_from_nix_passes_static_configure_flags() -> None:
+  value = package_from_nix(
+    payload(
+      configureFlags=[
+        '--with-fontrootdir=$(out)/share/fonts/X11',
+        '--disable-docs',
+      ]
+    )
+  )
+  assert [flag.value for flag in value.configure_flags] == [
+    '--with-fontrootdir=@OUT@/share/fonts/X11',
+    '--disable-docs',
+  ]
+  text = render_package(value)
+  assert 'from sods.core.text import Text' in text
+  assert 'from sods.core.values import Map' not in text
+  assert (
+    '  configure_flags=(\n'
+    "    Text('--with-fontrootdir=@OUT@/share/fonts/X11'),\n"
+    "    Text('--disable-docs'),\n"
+    '  ),\n'
+  ) in text
+
+
+def test_package_from_nix_passes_static_meson_and_cmake_flags() -> None:
+  meson = package_from_nix(
+    payload(
+      buildSystem='meson',
+      mesonFlags=['-Dtests=false', '-Dfake=$(out)/share/fake'],
+      configureFlags=['--ignored-by-meson'],
+    )
+  )
+  assert [flag.value for flag in meson.configure_flags] == [
+    '-Dtests=false',
+    '-Dfake=@OUT@/share/fake',
+  ]
+  cmake = package_from_nix(
+    payload(
+      buildSystem='cmake',
+      cmakeFlags=['-DBUILD_TESTING=OFF'],
+      configureFlags=['--ignored-by-cmake'],
+    )
+  )
+  assert [flag.value for flag in cmake.configure_flags] == ['-DBUILD_TESTING=OFF']
+  assert 'configure_flags=(' in render_package(cmake)
+
+
+def test_package_from_nix_skips_store_path_configure_flags() -> None:
+  value = package_from_nix(
+    payload(
+      configureFlags=[
+        '--with-xkb-dir=/nix/store/abc-xkeyboard/share/X11/xkb',
+        '--disable-x',
+      ]
+    )
+  )
+  assert [flag.value for flag in value.configure_flags] == ['--disable-x']
 
 
 def test_package_from_nix_applies_source_root() -> None:

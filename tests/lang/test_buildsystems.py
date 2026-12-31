@@ -13,12 +13,14 @@ from sods.pkgs.buildsystems import (
   CMAKE_CONFIGURE_SCRIPT,
   CMAKE_ENVIRONMENT_SCRIPT,
   COMPRESS_DOCUMENTATION_SCRIPT,
+  CONFIGURE_SCRIPT,
   FONT_INSTALL_SCRIPT,
   GNU_ENVIRONMENT_SCRIPT,
   GNU_OUT_OF_TREE_CONFIGURE_SCRIPT,
   JAR_INSTALL_SCRIPT,
   MESON_CONFIGURE_SCRIPT,
   MESON_ENVIRONMENT_SCRIPT,
+  OPENSSL_CONFIGURE_SCRIPT,
   PERL_BUILD_SCRIPT,
   PERL_CHECK_SCRIPT,
   PERL_CONFIGURE_SCRIPT,
@@ -208,6 +210,46 @@ def test_gnu_phases_configure_skips_missing_configure_script() -> None:
   assert script.startswith('if [ -x ./configure ]; then\n')
   assert script.endswith('\nfi')
   assert './configure --prefix="$out"' in script
+
+
+def test_gnu_phases_configure_expands_out_placeholders(tmp_path: Path) -> None:
+  stub = tmp_path / 'configure'
+  stub.write_text(
+    '#!/bin/sh\nprintf "%s\\n" "$@" > marker\n',
+    encoding='utf-8',
+  )
+  stub.chmod(0o755)
+  result = subprocess.run(
+    ['/bin/sh', '-c', CONFIGURE_SCRIPT.value],
+    cwd=tmp_path,
+    env={
+      'PATH': os.environ['PATH'],
+      'out': '/tmp/get-outer',
+      'SODS_CONFIGURE_FLAGS': (
+        '--with-fontrootdir=@OUT@/share/fonts/X11\n' '--enable-@OUT@-@OUT@\n'
+      ),
+    },
+    capture_output=True,
+    text=True,
+    check=False,
+  )
+  assert result.returncode == 0, result.stderr
+  recorded = (tmp_path / 'marker').read_text(encoding='utf-8').splitlines()
+  assert '--prefix=/tmp/get-outer' in recorded
+  assert '--with-fontrootdir=/tmp/get-outer/share/fonts/X11' in recorded
+  assert '--enable-/tmp/get-outer-/tmp/get-outer' in recorded
+
+
+def test_configure_scripts_expand_out_placeholders() -> None:
+  for script in (
+    CONFIGURE_SCRIPT,
+    GNU_OUT_OF_TREE_CONFIGURE_SCRIPT,
+    OPENSSL_CONFIGURE_SCRIPT,
+    PERL_CONFIGURE_SCRIPT,
+    CMAKE_CONFIGURE_SCRIPT,
+    MESON_CONFIGURE_SCRIPT,
+  ):
+    assert '*@OUT@*) flag=${flag%%@OUT@*}$out${flag#*@OUT@} ;;' in script.value
 
 
 def test_gnu_out_of_tree_phases_configure_and_build_in_build_directory(

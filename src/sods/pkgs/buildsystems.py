@@ -55,7 +55,15 @@ fi''')
 CONFIGURE_SCRIPT = Text('''if [ -x ./configure ]; then
   set --
   while IFS= read -r flag; do
-    if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+    if [ -n "$flag" ]; then
+      while :; do
+        case "$flag" in
+          *@OUT@*) flag=${flag%%@OUT@*}$out${flag#*@OUT@} ;;
+          *) break ;;
+        esac
+      done
+      set -- "$@" "$flag"
+    fi
   done <<EOF
 $SODS_CONFIGURE_FLAGS
 EOF
@@ -382,7 +390,15 @@ GNU_OUT_OF_TREE_CONFIGURE_SCRIPT = Text('''if [ -x ./configure ]; then
   mkdir -p build
   set --
   while IFS= read -r flag; do
-    if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+    if [ -n "$flag" ]; then
+      while :; do
+        case "$flag" in
+          *@OUT@*) flag=${flag%%@OUT@*}$out${flag#*@OUT@} ;;
+          *) break ;;
+        esac
+      done
+      set -- "$@" "$flag"
+    fi
   done <<EOF
 $SODS_CONFIGURE_FLAGS
 EOF
@@ -467,7 +483,15 @@ case $(uname -m 2>/dev/null || echo x86_64) in
 esac
 set --
 while IFS= read -r flag; do
-  if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+  if [ -n "$flag" ]; then
+    while :; do
+      case "$flag" in
+        *@OUT@*) flag=${flag%%@OUT@*}$out${flag#*@OUT@} ;;
+        *) break ;;
+      esac
+    done
+    set -- "$@" "$flag"
+  fi
 done <<EOF
 $SODS_CONFIGURE_FLAGS
 EOF
@@ -572,7 +596,15 @@ if [ -z "$perl" ]; then
 fi
 set --
 while IFS= read -r flag; do
-  if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+  if [ -n "$flag" ]; then
+    while :; do
+      case "$flag" in
+        *@OUT@*) flag=${flag%%@OUT@*}$out${flag#*@OUT@} ;;
+        *) break ;;
+      esac
+    done
+    set -- "$@" "$flag"
+  fi
 done <<EOF
 $SODS_CONFIGURE_FLAGS
 EOF
@@ -1042,7 +1074,15 @@ export LD_LIBRARY_PATH''')
 
 CMAKE_CONFIGURE_SCRIPT = Text('''set --
 while IFS= read -r flag; do
-  if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+  if [ -n "$flag" ]; then
+    while :; do
+      case "$flag" in
+        *@OUT@*) flag=${flag%%@OUT@*}$out${flag#*@OUT@} ;;
+        *) break ;;
+      esac
+    done
+    set -- "$@" "$flag"
+  fi
 done <<EOF
 $SODS_CONFIGURE_FLAGS
 EOF
@@ -1095,7 +1135,15 @@ export LD_LIBRARY_PATH''')
 
 MESON_CONFIGURE_SCRIPT = Text('''set --
 while IFS= read -r flag; do
-  if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+  if [ -n "$flag" ]; then
+    while :; do
+      case "$flag" in
+        *@OUT@*) flag=${flag%%@OUT@*}$out${flag#*@OUT@} ;;
+        *) break ;;
+      esac
+    done
+    set -- "$@" "$flag"
+  fi
 done <<EOF
 $SODS_CONFIGURE_FLAGS
 EOF

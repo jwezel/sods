@@ -446,6 +446,24 @@ let
              builtins.split "share/fonts" (effective.installPhase or "")
            )
            > 1;
+      # Upstream build flags (``configureFlags`` for autotools, ``cmakeFlags``
+      # for CMake, ``mesonFlags`` for Meson) carry required feature and path
+      # settings.  Carry static flags verbatim; flags that reference Nix store
+      # paths or placeholders cannot be mapped to SODS inputs and are dropped.
+      staticFlags = name:
+        let
+          raw = effective.${name} or [ ];
+          items =
+            if builtins.isList raw then raw
+            else if builtins.isString raw then [ raw ]
+            else [ ];
+        in
+        builtins.filter (
+          item: builtins.isString item && builtins.getContext item == { }
+        ) items;
+      configureFlags = staticFlags "configureFlags";
+      cmakeFlags = staticFlags "cmakeFlags";
+      mesonFlags = staticFlags "mesonFlags";
       # OpenSSL-style recipes ship a perl ``Configure`` script (capital C)
       # instead of an autotools ``configure``; they need a build system that
       # passes the host target and installs with ``make install_sw``.  The
@@ -694,6 +712,9 @@ let
       dontInstallFonts = effective.dontInstallFonts or false;
       dontInstallWebfonts = effective.dontInstallWebfonts or false;
       outputs = package.outputs or [ "out" ];
+      configureFlags = configureFlags;
+      cmakeFlags = cmakeFlags;
+      mesonFlags = mesonFlags;
       sourceRoot = sourceRoot;
       sourceReason = sourceReason;
       source =
