@@ -1096,7 +1096,10 @@ cmake_build_system = BuildSystem(
       'configure',
       (Shell(CMAKE_ENVIRONMENT_SCRIPT), Shell(CMAKE_CONFIGURE_SCRIPT)),
     ),
-    Phase('build', (Shell(Text('cmake --build build')),)),
+    Phase(
+      'build',
+      (Shell(Text('cmake --build build --parallel "${SODS_JOBS:-1}"')),),
+    ),
     Phase('install', (Shell(Text('cmake --install build')),)),
   ),
 )

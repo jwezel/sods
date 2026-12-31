@@ -389,6 +389,7 @@ def test_cmake_phases_configure_with_input_paths_and_flags() -> None:
   build = cmake_build_system.phases.get('build').steps[0]
   assert isinstance(build, Shell)
   assert 'cmake --build build' in build.script.value
+  assert '--parallel "${SODS_JOBS:-1}"' in build.script.value
 
 
 def test_meson_phases_configure_compile_and_install() -> None:
