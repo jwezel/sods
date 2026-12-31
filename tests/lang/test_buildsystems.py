@@ -576,6 +576,7 @@ def test_ruby_gem_build_system_unpacks_installs_and_wraps(tmp_path: Path) -> Non
   )
   assert result.returncode == 0, result.stderr
   assert (out / 'lib' / 'ruby' / 'site_ruby' / 'demo.rb').is_file()
+  assert (out / 'lib' / 'demo.rb').is_symlink()
   assert (out / 'lib' / 'ruby' / 'data' / 'demo.marshal.gz').is_file()
   wrapper = out / 'bin' / 'demo'
   assert wrapper.is_file()

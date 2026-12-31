@@ -688,6 +688,17 @@ fi
 mkdir -p "$out/lib/ruby/site_ruby" "$out/bin"
 if [ -d lib ]; then
   cp -a lib/. "$out/lib/ruby/site_ruby/"
+  # Executables commonly resolve their library relative to ``bin/../lib``.
+  # Expose the gem's top-level library entries there as well as under the
+  # site_ruby directory used by RUBYLIB.
+  for entry in "$out/lib/ruby/site_ruby"/*; do
+    [ -e "$entry" ] || continue
+    name=${entry##*/}
+    [ "$name" = ruby ] && continue
+    if [ ! -e "$out/lib/$name" ]; then
+      ln -s "ruby/site_ruby/$name" "$out/lib/$name"
+    fi
+  done
 fi
 # Gems ship root-level ``data/`` archives and locate them relative to their
 # nested lib files; under the site_ruby layout that relative path resolves to
