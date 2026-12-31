@@ -685,11 +685,66 @@ def test_select_next_entry_rotates_saturated_attempts(tmp_path: Path) -> None:
   assert updated['attempts'] == 2
   assert isinstance(updated['last_triage_at'], str)
   assert updated['last_triage_at'] != ''
-  # gamma was just attempted; alpha is now the least recently attempted.
+  # The interrupted entry is resumed once before the rotation takes over.
+  assert updated['resume'] is True
+  resumed = tool.select_next_entry(tmp_path, max_attempts=3)  # type: ignore[attr-defined]
+  assert resumed is not None
+  assert resumed.attr == 'gamma'
+  yielded = tool.record_failure(resumed, 'still compiling', 3, incomplete=True)  # type: ignore[attr-defined]
+  assert yielded['resume'] is False
+  # gamma was just attempted twice; alpha is now the least recently attempted.
   selected = tool.select_next_entry(tmp_path, max_attempts=3)  # type: ignore[attr-defined]
   assert selected is not None
   assert selected.attr == 'alpha'
   assert older.is_file()
+
+
+def test_incomplete_entry_resumes_before_rotation(tmp_path: Path) -> None:
+  '''An interrupted build continues in the next session before rotating.
+
+  Resuming the same entry keeps its recipe hashes (and therefore the built
+  dependency closure) valid; letting another package run in between rebuilds
+  the shared base derivations for a few minutes of progress.
+  '''
+  tool = _load_tool()
+  _entry(
+    tmp_path / 'alpha.json',
+    'alpha',
+    attempts=2,
+    last_triage_at='2026-12-26T00:00:00Z',
+  )
+  slow = _entry(tmp_path / 'slow.json', 'slow', attempts=2)
+  entry = tool.select_next_entry(tmp_path, max_attempts=3)  # type: ignore[attr-defined]
+  assert entry is not None
+  assert entry.attr == 'slow'
+  first = tool.record_failure(entry, 'still compiling', 3, incomplete=True)  # type: ignore[attr-defined]
+  assert first['resume'] is True
+  assert tool.select_next_entry(tmp_path, max_attempts=3).attr == 'slow'  # type: ignore[attr-defined]
+  second = tool.record_failure(  # type: ignore[attr-defined]
+    tool.QueueEntry(path=slow, attr='slow', data=first),  # type: ignore[attr-defined]
+    'still compiling',
+    3,
+    incomplete=True,
+  )
+  assert second['resume'] is False
+  assert tool.select_next_entry(tmp_path, max_attempts=3).attr == 'alpha'  # type: ignore[attr-defined]
+
+
+def test_real_failure_clears_resume_flag(tmp_path: Path) -> None:
+  '''A definite failure must not keep an entry pinned ahead of the rotation.'''
+  tool = _load_tool()
+  _entry(
+    tmp_path / 'alpha.json', 'alpha', attempts=2, last_triage_at='2026-12-26T00:00:00Z'
+  )
+  path = _entry(tmp_path / 'slow.json', 'slow', attempts=2, resume=True)
+  entry = tool.select_next_entry(tmp_path, max_attempts=4)  # type: ignore[attr-defined]
+  assert entry is not None
+  assert entry.attr == 'slow'
+  updated = tool.record_failure(entry, 'build failed', 4)  # type: ignore[attr-defined]
+  assert 'resume' not in updated
+  assert updated['attempts'] == 3
+  assert tool.select_next_entry(tmp_path, max_attempts=4).attr == 'alpha'  # type: ignore[attr-defined]
+  assert path.is_file()
 
 
 def test_record_failure_terminal_status_records_classification(tmp_path: Path) -> None:

@@ -473,6 +473,13 @@ def select_next_entry(queue_dir: Path, *, max_attempts: int = 3) -> QueueEntry |
   ending ``incomplete``: their count saturates below ``max_attempts``, so the
   alphabetically first entry would be selected on every tick and starve the
   rest.  Ordering saturated entries by their last attempt time rotates them.
+
+  An entry whose last attempt ended ``incomplete`` carries a ``resume`` flag
+  (see ``record_failure``) and is selected ahead of the rotation: the next
+  session continues the interrupted build with the same recipe hashes, so the
+  built dependency closure stays valid.  Interleaving another package's recipe
+  edits changes the shared base derivations (python3, glibc, ...) and forces
+  rebuilding the whole chain for a few minutes of progress each time.
   '''
   candidates: list[QueueEntry] = []
   if not queue_dir.is_dir():
@@ -496,6 +503,7 @@ def select_next_entry(queue_dir: Path, *, max_attempts: int = 3) -> QueueEntry |
     candidates,
     key=lambda entry: (
       int(entry.data.get('attempts', 0)),
+      0 if entry.data.get('resume') is True else 1,
       str(entry.data.get('last_triage_at') or ''),
       entry.path.name,
     ),
@@ -537,6 +545,11 @@ def record_failure(
   still sorting behind entries that failed fewer times.  The attempt time is
   recorded so saturated entries rotate instead of the alphabetically first
   one being retried forever.
+
+  The first ``incomplete`` attempt arms the ``resume`` flag so the next
+  session continues that same entry with its warm build closure; the second
+  clears it again and hands the turn back to the rotation, so a build that
+  never fits the session budget still cannot starve the other entries.
   '''
   data = dict(entry.data)
   attempts = data.get('attempts', 0)
@@ -548,8 +561,14 @@ def record_failure(
   data['last_triage_at'] = _utc_timestamp()
   if status is not None:
     data['status'] = status
+    data.pop('resume', None)
   elif terminal or attempts >= max_attempts:
     data['status'] = 'needs-human'
+    data.pop('resume', None)
+  elif incomplete:
+    data['resume'] = not bool(data.get('resume'))
+  else:
+    data.pop('resume', None)
   entry.path.write_text(
     json.dumps(data, indent=2, sort_keys=True) + '\n', encoding='utf-8'
   )
