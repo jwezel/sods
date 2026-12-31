@@ -14,6 +14,12 @@ Environment=PATH=/home/j/.local/bin:/home/j/.hermes/hermes-agent/.hermes/bin:/us
 Environment=HERMES_HOME=/home/j/.hermes
 Environment=TMPDIR=/tmp
 Environment=PYTHONUNBUFFERED=1
+# Hermes runs a foreground command with a 600s cap by default and kills it at
+# that timeout; a dependency-chain `sods build` or the offline test suite
+# regularly runs longer, so a session's build dies mid-compile on every
+# attempt.  Lift the cap to the harness's own build-validation budget so the
+# agent can let one build finish inside SESSION_TIMEOUT_SECONDS.
+Environment=TERMINAL_MAX_FOREGROUND_TIMEOUT=1800
 ExecStart=/usr/bin/flock -n /home/j/sods-import/triage.lock /home/j/sods-import/triage/venv/bin/python /home/j/sods-import/triage/sods/tools/nix_triage.py --triage-root /home/j/sods-import/triage --hermes-bin /home/j/.local/bin/hermes --max-attempts 3 run-one
 # One session runs store pruning, an importer retry, the Hermes session, the
 # build validation and the test suite in sequence; the subprocess timeouts in

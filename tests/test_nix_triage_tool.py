@@ -70,6 +70,52 @@ def test_unit_start_timeout_covers_worst_case_session() -> None:
   )
 
 
+def test_unit_raises_hermes_foreground_timeout_cap() -> None:
+  '''Hermes kills a foreground command at its default 600 s cap.
+
+  A dependency-chain `sods build` or the offline test suite regularly runs
+  longer, so a session's build dies mid-compile and the entry exhausts its
+  budget without a verdict.  The triage unit must raise the Hermes foreground
+  cap to the harness's build-validation budget, still inside the session
+  budget.
+  '''
+  tool = _load_tool()
+  unit = (ROOT / 'contrib' / 'systemd' / 'sods-nix-triage.service').read_text(
+    encoding='utf-8'
+  )
+  caps = [
+    int(line.split('TERMINAL_MAX_FOREGROUND_TIMEOUT=', 1)[1])
+    for line in unit.splitlines()
+    if line.startswith('Environment=TERMINAL_MAX_FOREGROUND_TIMEOUT=')
+  ]
+  assert len(caps) == 1
+  assert caps[0] >= tool.BUILD_VALIDATION_TIMEOUT_SECONDS  # type: ignore[attr-defined]
+  assert caps[0] <= tool.SESSION_TIMEOUT_SECONDS  # type: ignore[attr-defined]
+
+
+def test_triage_prompt_and_skill_name_the_raised_command_timeout() -> None:
+  '''The session must know long commands need the raised command timeout.
+
+  The prompt and skill tell the agent to give long builds and the offline test
+  suite the unit's raised timeout and to re-run a timed-out command so it
+  continues from the store instead of starting over.
+  '''
+  prompt = ' '.join(
+    (ROOT / 'contrib' / 'hermes' / 'nix-triage-prompt.md')
+    .read_text(encoding='utf-8')
+    .split()
+  )
+  skill = ' '.join(
+    (ROOT / 'contrib' / 'hermes' / 'skills' / 'sods-nix-triage' / 'SKILL.md')
+    .read_text(encoding='utf-8')
+    .split()
+  )
+  for text in (prompt, skill):
+    assert '1800 seconds' in text
+    assert 'keeps the dependencies it already built' in text
+    assert 're-run the same command' in text
+
+
 def test_select_next_entry_skips_done_attempted_and_corrupt(tmp_path: Path) -> None:
   tool = _load_tool()
   queue = tmp_path / 'queue'

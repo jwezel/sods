@@ -87,6 +87,12 @@ Useful commands:
   `cd {{SODS_REPO}} && {{VENV}}/bin/python -m pytest -q -m "not network" --ignore=tests/lang/test_hashseed.py`
 - Build a package:
   `cd {{PACKAGES_REPO}} && {{VENV}}/bin/sods build --store-dir {{TRIAGE_ROOT}}/store --db {{TRIAGE_ROOT}}/state/db/db.sqlite --log-dir {{TRIAGE_ROOT}}/logs/builds <package>`
+- Dependency-chain builds and the full offline test suite regularly run past
+  the default command timeout, which kills the command mid-compile. Give those
+  commands the maximum command timeout (this triage unit raises Hermes'
+  foreground timeout cap to 1800 seconds). A command killed at its timeout
+  still keeps the dependencies it already built in the store, so re-run the
+  same command to continue instead of starting over.
 - Build system definitions are in `{{SODS_REPO}}/src/sods/pkgs/buildsystems.py`;
   importer build-system mapping is in `{{SODS_REPO}}/src/sods/importers/nix.py`.
 - Generated package modules are in `{{PACKAGES_REPO}}/src/sods_packages/imported/`;
