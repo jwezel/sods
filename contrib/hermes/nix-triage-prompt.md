@@ -101,7 +101,10 @@ Useful commands:
   manifest entry. Remove the queue entry file when the package is promoted and
   buildable.
 
-When finished, write {{OUTCOME_FILE}} as JSON (no markdown fences):
+Write {{OUTCOME_FILE}} before starting any long-running build and refresh it
+after each milestone: a session killed at its time budget cannot write it
+afterwards, and the last recorded outcome carries your progress notes to the
+next session. The final outcome is JSON (no markdown fences):
 {"status": "built", "package": "<package-name>", "summary": "<short summary>"}
 when the package builds with SODS and the offline test suite passes. If the
 attempt did not reach a verdict, choose the outcome that matches why:

@@ -72,7 +72,11 @@ Procedure:
    mid-compile: pass the maximum command timeout (the triage unit raises
    Hermes' foreground timeout cap to 1800 seconds). A command killed at its
    timeout keeps the dependencies it already built in the store, so re-run the
-   same command to continue instead of starting over.
+   same command to continue instead of starting over. Write the outcome JSON
+   (see the prompt) before starting any long-running build and refresh it after
+   each milestone: a session killed at its time budget cannot write it
+   afterwards, and the last recorded outcome carries your progress notes to the
+   next session.
 6. Do not commit or push. Write the outcome JSON exactly as requested in the
    prompt. Reserve `needs-human` for a definitive conclusion (source-less
    recipe, unsupported build system, graph above the importer limit, missing

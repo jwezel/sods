@@ -116,6 +116,31 @@ def test_triage_prompt_and_skill_name_the_raised_command_timeout() -> None:
     assert 're-run the same command' in text
 
 
+def test_triage_prompt_and_skill_write_outcome_before_long_builds() -> None:
+  '''A session killed at its time budget must still leave its progress notes.
+
+  Hermes is killed at the session budget without running any final step, so a
+  session that only writes outcome.json at the end loses every note about the
+  fixes it applied (the harness records a bare "timed out without an outcome").
+  Both the prompt and the skill therefore require writing an ``incomplete``
+  outcome before a long build starts and refreshing it after each milestone.
+  '''
+  prompt = ' '.join(
+    (ROOT / 'contrib' / 'hermes' / 'nix-triage-prompt.md')
+    .read_text(encoding='utf-8')
+    .split()
+  )
+  skill = ' '.join(
+    (ROOT / 'contrib' / 'hermes' / 'skills' / 'sods-nix-triage' / 'SKILL.md')
+    .read_text(encoding='utf-8')
+    .split()
+  )
+  for text in (prompt, skill):
+    assert 'before starting any long-running build' in text
+    assert 'refresh it after each milestone' in text
+    assert 'killed at its time budget' in text
+
+
 def test_select_next_entry_skips_done_attempted_and_corrupt(tmp_path: Path) -> None:
   tool = _load_tool()
   queue = tmp_path / 'queue'
