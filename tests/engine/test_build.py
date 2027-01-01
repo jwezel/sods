@@ -341,3 +341,80 @@ def test_input_addressed_outputs_may_reference_themselves(
   assert info is not None
   assert output in info.references
   assert store.verify() == ()
+
+
+def test_build_exposes_input_closure_libraries_on_loader_path(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  # A build tool from an input (cmake) needs its own dependency libraries
+  # (libssl) at runtime; they are not direct inputs of the consumer and SODS
+  # outputs carry no RUNPATH, so the engine puts the input closure's library
+  # directories on LD_LIBRARY_PATH.
+  graph = DerivationGraph(store.store_dir)
+  libc = host_derivation(
+    'libc-closure', 'mkdir -p "$out/lib"; : > "$out/lib/libc.so.6"'
+  )
+  libc_path = graph.add(libc)
+  libc_out = graph.output_paths(libc)['out']
+  hidden = host_derivation(
+    'hidden-lib', 'mkdir -p "$out/lib"; printf hidden > "$out/lib/libssl.so.3"'
+  )
+  hidden_path = graph.add(hidden)
+  hidden_out = graph.output_paths(hidden)['out']
+  direct = host_derivation(
+    'direct-lib', 'mkdir -p "$out/lib"; printf direct > "$out/lib/libfoo.so"'
+  )
+  direct_path = graph.add(direct)
+  direct_out = graph.output_paths(direct)['out']
+  tool = Derivation(
+    'closure-tool',
+    SYSTEM,
+    Text('/bin/sh'),
+    args=(Text('-c'), Text('mkdir -p "$out"')),
+    input_drvs=Map([(hidden_path, frozenset({'out'}))]),
+    impure_host_toolchain=True,
+    substitutable=False,
+  )
+  tool_path = graph.add(tool)
+  consumer = Derivation(
+    'closure-consumer',
+    SYSTEM,
+    Text('/bin/sh'),
+    args=(
+      Text('-c'),
+      Text('mkdir -p "$out"; printf "%s" "$LD_LIBRARY_PATH" >&2'),
+    ),
+    input_drvs=Map(
+      [
+        (tool_path, frozenset({'out'})),
+        (direct_path, frozenset({'out'})),
+        (libc_path, frozenset({'out'})),
+      ]
+    ),
+    impure_host_toolchain=True,
+    substitutable=False,
+  )
+  graph.add(consumer)
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+  result = engine.build(consumer)
+  assert result.log_path is not None
+  entries = result.log_path.read_text().split(':')
+  assert f'{hidden_out}/lib' in entries
+  assert f'{direct_out}/lib' in entries
+  assert entries.index(f'{direct_out}/lib') < entries.index(f'{hidden_out}/lib')
+  assert f'{libc_out}/lib' not in entries
+
+
+def test_build_without_input_libraries_leaves_loader_path_unset(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  graph = DerivationGraph(store.store_dir)
+  derivation = host_derivation(
+    'no-libraries',
+    'mkdir -p "$out"; printf "%s" "${LD_LIBRARY_PATH:-unset}" >&2',
+  )
+  graph.add(derivation)
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+  result = engine.build(derivation)
+  assert result.log_path is not None
+  assert result.log_path.read_text().strip() == 'unset'

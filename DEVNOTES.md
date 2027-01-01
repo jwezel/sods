@@ -97,6 +97,13 @@ the repository.
   and `SODS_PACKAGE` (`name-version`).
 - Pure source builds get `/bin/sh` and `/bin/bash` symlinks to the seeded shell
   (`SODS_SHELL`); autoconf and make expect them to exist.
+- The engine exports the library directories of the input derivation closure
+  (`lib`, `lib64`) on `LD_LIBRARY_PATH`, breadth-first so direct inputs win,
+  skipping directories that provide `libc.so.6`. Build tools from inputs
+  (cmake, meson) link against their own dependency libraries, and SODS
+  outputs carry no RUNPATH, so the loader otherwise falls back to the host
+  library (cmake failed with `OPENSSL_3.2.0 not found` from host libssl).
+  This is computed at build time and does not change derivation hashes.
 
 ---
 

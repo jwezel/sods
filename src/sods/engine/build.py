@@ -188,6 +188,44 @@ class BuildEngine:
       raise BuildError(f'output path already exists: {final}')
     remove_path(final)
 
+  def _input_library_path(self, derivation: Derivation) -> str:
+    '''Return the library directories of the derivation's input closure.
+
+    A build tool supplied by an input (cmake, meson, pkg-config, ...) links
+    against its own dependency libraries, which are not direct inputs of the
+    package being built.  SODS outputs carry no RUNPATH, so the dynamic loader
+    finds those libraries only when their directories are on LD_LIBRARY_PATH.
+    Inputs are visited breadth first, so a direct input's library wins over a
+    same-named library deeper in the closure.  A directory providing
+    libc.so.6 stays off the path: host tools started through the host loader
+    abort when they load a foreign C library.
+    '''
+    directories: list[str] = []
+    seen: set[StorePath] = set()
+    frontier = list(derivation.input_drvs)
+    while frontier:
+      next_frontier: list[StorePath] = []
+      for input_path in frontier:
+        if input_path in seen:
+          continue
+        seen.add(input_path)
+        input_derivation = self.graph.get(input_path)
+        if input_derivation is None:
+          raise BuildError(f'input derivation is not in the graph: {input_path}')
+        for output in self.graph.output_paths(input_derivation).values():
+          for name in ('lib', 'lib64'):
+            directory = Path(output.path, name)
+            if not directory.is_dir() or (directory / 'libc.so.6').exists():
+              continue
+            text = str(directory)
+            if text not in directories:
+              directories.append(text)
+        for child in input_derivation.input_drvs:
+          if child not in seen:
+            next_frontier.append(child)
+      frontier = next_frontier
+    return ':'.join(directories)
+
   def _run(
     self,
     derivation: Derivation,
@@ -251,6 +289,12 @@ class BuildEngine:
       env['NIX_STORE'] = self.store.store_dir
       env['SODS_STORE'] = self.store.store_dir
       env['PWD'] = '/mnt'
+      library_path = self._input_library_path(derivation)
+      if library_path:
+        existing = env.get('LD_LIBRARY_PATH')
+        env['LD_LIBRARY_PATH'] = (
+          f'{existing}:{library_path}' if existing else library_path
+        )
       if derivation.impure_host_toolchain:
         env.setdefault('PATH', '/usr/local/bin:/usr/bin:/bin')
 
