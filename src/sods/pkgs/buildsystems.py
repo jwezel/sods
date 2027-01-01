@@ -85,19 +85,21 @@ make -j"${SODS_JOBS:-1}" "$@"''')
 # the read-only sandbox ``/etc``).  Expand ``@OUT@`` the same way configure
 # flags are expanded.
 INSTALL_SCRIPT = Text('''set --
-while IFS= read -r flag; do
-  if [ -n "$flag" ]; then
-    while :; do
-      case "$flag" in
-        *@OUT@*) flag=${flag%%@OUT@*}$out${flag#*@OUT@} ;;
-        *) break ;;
-      esac
-    done
-    set -- "$@" "$flag"
-  fi
-done <<EOF
-$SODS_INSTALL_FLAGS
+for flags in "$SODS_MAKE_FLAGS" "$SODS_INSTALL_FLAGS"; do
+  while IFS= read -r flag; do
+    if [ -n "$flag" ]; then
+      while :; do
+        case "$flag" in
+          *@OUT@*) flag=${flag%%@OUT@*}$out${flag#*@OUT@} ;;
+          *) break ;;
+        esac
+      done
+      set -- "$@" "$flag"
+    fi
+  done <<EOF
+$flags
 EOF
+done
 make install "$@"''')
 
 # Strip ELF files and archives the way Guix's ``strip`` phase does.  ``strip``

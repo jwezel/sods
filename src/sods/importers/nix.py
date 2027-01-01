@@ -610,6 +610,7 @@ def package_from_nix(
   source_root = _source_root(payload, package_name, version, source)
   source_root = _cmake_source_root(payload, package_name, build_name, source_root)
   configure_flags = _build_system_flags(payload, build_name)
+  make_flags = _static_flags(payload, 'makeFlags')
   install_flags = _static_flags(payload, 'installFlags')
   env = Map()
   if build_name == 'fonts':
@@ -628,6 +629,7 @@ def package_from_nix(
       build_system=build_system,
       phases=phases,
       configure_flags=configure_flags,
+      make_flags=make_flags,
       install_flags=install_flags,
       outputs=outputs,
       source_root=source_root,
@@ -711,7 +713,7 @@ def render_package(
     'from __future__ import annotations',
     '',
   ]
-  if value.env or value.configure_flags or value.install_flags:
+  if value.env or value.configure_flags or value.make_flags or value.install_flags:
     lines.append('from sods.core.text import Text')
   if value.env:
     lines.append('from sods.core.values import Map')
@@ -751,6 +753,11 @@ def render_package(
   if value.configure_flags:
     lines.append('  configure_flags=(')
     for flag in value.configure_flags:
+      lines.append(f'    Text({flag.value!r}),')
+    lines.append('  ),')
+  if value.make_flags:
+    lines.append('  make_flags=(')
+    for flag in value.make_flags:
       lines.append(f'    Text({flag.value!r}),')
     lines.append('  ),')
   if value.install_flags:

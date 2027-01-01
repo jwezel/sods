@@ -481,16 +481,23 @@ let
             if builtins.isList raw then raw
             else if builtins.isString raw then [ raw ]
             else [ ];
+          normalize = item:
+            builtins.replaceStrings
+              [ (builtins.placeholder "out") ]
+              [ "@OUT@" ]
+              item;
         in
-        builtins.filter (
-          item:
-          builtins.isString item
-          && builtins.getContext item == { }
-          && !(hasPlaceholder item)
-        ) items;
+        builtins.filter (item: !(hasPlaceholder item)) (
+          builtins.map normalize (
+            builtins.filter (
+              item: builtins.isString item && builtins.getContext item == { }
+            ) items
+          )
+        );
       configureFlags = staticFlags "configureFlags";
       cmakeFlags = staticFlags "cmakeFlags";
       mesonFlags = staticFlags "mesonFlags";
+      makeFlags = staticFlags "makeFlags";
       installFlags = staticFlags "installFlags";
       # The Nixpkgs cmake hook creates ``cmakeBuildDir`` (default ``build``)
       # inside the source tree, enters it and runs ``cmake $cmakeDir`` with
@@ -772,6 +779,7 @@ let
       configureFlags = configureFlags;
       cmakeFlags = cmakeFlags;
       mesonFlags = mesonFlags;
+      makeFlags = makeFlags;
       installFlags = installFlags;
       cmakeDir = cmakeDir;
       cmakeBuildDir = cmakeBuildDir;

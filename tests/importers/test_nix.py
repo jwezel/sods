@@ -62,11 +62,15 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'raw = effective.${name} or [ ];' in expression
   assert 'placeholders = map builtins.placeholder (' in expression
   assert 'hasPlaceholder = item:' in expression
-  assert '&& !(hasPlaceholder item)' in expression
+  assert 'builtins.filter (item: !(hasPlaceholder item)) (' in expression
+  assert 'normalize = item:' in expression
   assert 'configureFlags = staticFlags "configureFlags";' in expression
   assert 'cmakeFlags = staticFlags "cmakeFlags";' in expression
   assert 'mesonFlags = staticFlags "mesonFlags";' in expression
+  assert 'makeFlags = staticFlags "makeFlags";' in expression
   assert 'installFlags = staticFlags "installFlags";' in expression
+  assert '[ (builtins.placeholder "out") ]' in expression
+  assert '[ "@OUT@" ]' in expression
   assert 'staticString = name:' in expression
   assert 'raw = effective.${name} or "";' in expression
   assert 'cmakeDir = staticString "cmakeDir";' in expression
@@ -78,6 +82,7 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'configureFlags = configureFlags;' in expression
   assert 'cmakeFlags = cmakeFlags;' in expression
   assert 'mesonFlags = mesonFlags;' in expression
+  assert 'makeFlags = makeFlags;' in expression
   assert 'installFlags = installFlags;' in expression
   assert '(effective ? src) && effective.src != null' in expression
   assert 'else if effective ? srcs then effective.srcs' in expression
@@ -480,6 +485,32 @@ def test_package_from_nix_records_license_free_flag() -> None:
   assert '  license_free=False,\n' in text
 
 
+def test_package_from_nix_passes_static_make_flags() -> None:
+  value = package_from_nix(
+    payload(
+      makeFlags=[
+        'PREFIX=@OUT@',
+        'BASEDIR=@OUT@',
+        'CFLAGS=-O2',
+        'PATH=/nix/store/abc-tool/bin',
+      ],
+    )
+  )
+  assert [flag.value for flag in value.make_flags] == [
+    'PREFIX=@OUT@',
+    'BASEDIR=@OUT@',
+    'CFLAGS=-O2',
+  ]
+  text = render_package(value)
+  assert (
+    '  make_flags=(\n'
+    "    Text('PREFIX=@OUT@'),\n"
+    "    Text('BASEDIR=@OUT@'),\n"
+    "    Text('CFLAGS=-O2'),\n"
+    '  ),\n'
+  ) in text
+
+
 def test_package_from_nix_passes_static_install_flags() -> None:
   value = package_from_nix(
     payload(
@@ -543,11 +574,15 @@ def test_package_from_nix_skips_placeholder_path_configure_flags() -> None:
       configureFlags=[
         '-Dsysconfdir_install=/02qcpld1y6xhs5gz9bchpxaw0xdhmsp5dv88lh25r2ss44kh8dxz/etc',
         '--bindir=/02qcpld1y6xhs5gz9bchpxaw0xdhmsp5dv88lh25r2ss44kh8dxz/bin',
+        '-Dsysconfdir_root=@OUT@/etc',
         '-Dtests=false',
       ]
     )
   )
-  assert [flag.value for flag in value.configure_flags] == ['-Dtests=false']
+  assert [flag.value for flag in value.configure_flags] == [
+    '-Dsysconfdir_root=@OUT@/etc',
+    '-Dtests=false',
+  ]
 
 
 def test_package_from_nix_applies_source_root() -> None:
