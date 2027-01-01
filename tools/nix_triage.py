@@ -83,12 +83,18 @@ PRESERVED_EXCLUDED_PATHS = ('imports/queue',)
 # after validation, leaves the queue entry untouched so the next timer fires at
 # it again.  Keep the unit in sync with these budgets (see the unit test).
 # SESSION_TIMEOUT_SECONDS covers the Hermes session including its transient
-# retries, which share one deadline.
+# retries, which share one deadline.  It must fit at least two of the
+# maximum-length foreground commands the unit allows (two build windows): a
+# dependency-chain `sods build` is killed at the raised foreground cap, keeps
+# the outputs it already built in the store, and the session needs a second
+# window to re-run the same command and finish the chain.  With a budget only
+# slightly above one command timeout, every long chain died at the budget
+# mid-build and the next session restarted it from the same point.
 STORE_PRUNE_TIMEOUT_SECONDS = 900
 IMPORT_RETRY_TIMEOUT_SECONDS = 900
 BUILD_VALIDATION_TIMEOUT_SECONDS = 1800
 TEST_VALIDATION_TIMEOUT_SECONDS = 1200
-SESSION_TIMEOUT_SECONDS = 2100
+SESSION_TIMEOUT_SECONDS = 3900
 # When the validation build rejects a session's claimed package, its output is
 # the only explanation for the failure.  Keep the tail of that output (or the
 # timeout/launch reason) next to the outcome so the queue entry can record why

@@ -77,7 +77,10 @@ def test_unit_raises_hermes_foreground_timeout_cap() -> None:
   longer, so a session's build dies mid-compile and the entry exhausts its
   budget without a verdict.  The triage unit must raise the Hermes foreground
   cap to the harness's build-validation budget, still inside the session
-  budget.
+  budget, and the session budget must fit two such commands: a build killed at
+  the cap resumes from the warm store when the same command is re-run inside
+  the same session, which is what lets a long dependency chain finish instead
+  of dying at the session budget mid-build on every attempt.
   '''
   tool = _load_tool()
   unit = (ROOT / 'contrib' / 'systemd' / 'sods-nix-triage.service').read_text(
@@ -91,6 +94,7 @@ def test_unit_raises_hermes_foreground_timeout_cap() -> None:
   assert len(caps) == 1
   assert caps[0] >= tool.BUILD_VALIDATION_TIMEOUT_SECONDS  # type: ignore[attr-defined]
   assert caps[0] <= tool.SESSION_TIMEOUT_SECONDS  # type: ignore[attr-defined]
+  assert 2 * caps[0] <= tool.SESSION_TIMEOUT_SECONDS  # type: ignore[attr-defined]
 
 
 def test_triage_prompt_and_skill_name_the_raised_command_timeout() -> None:
