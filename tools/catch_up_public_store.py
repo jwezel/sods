@@ -1,6 +1,7 @@
 '''Build imported SODS packages incrementally and publish them to the public cache.
 
-This runs on starfish under a systemd timer.  It builds one package at a time
+This runs on the public-store build host under a systemd timer.  It builds one
+package at a time
 in a child process, writes outputs into the canonical /sods/store, signs and
 adds missing closure paths to /srv/sods-cache, and updates paths.json
 atomically.  State is persisted after every attempted package.

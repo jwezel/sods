@@ -88,7 +88,7 @@ and add links for the new tag.
 The public cache is signed by `sods-cache-1`. Do not rotate or delete an old
 key without publishing the new key alongside it and documenting a transition
 period, because clients pin the key name and public key string they trust.
-The starfish public-store host is the trusted signing host; its key is at
-`/home/j/.config/sods/cache.key` (mode `0600`, outside `/srv/sods-cache`).
-Back up the secret key offline outside the repository and never place it in
+The public-store signing host is the trusted signing host; keep its secret key
+at a restricted location outside `/srv/sods-cache` (mode `0600`). Back up the
+secret key offline outside the repository and never place it in
 `/srv/sods-cache` or another web root.

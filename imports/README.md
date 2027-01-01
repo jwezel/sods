@@ -180,8 +180,8 @@ Run against real Nixpkgs (requires `nix` with flakes):
 python tools/nix_import.py --output-repo /home/j/Projects/python/sods-packages
 ```
 
-There is no GitHub Actions import workflow in `sods`; the starfish systemd
-worker is the long-running automation and opens no pull requests.
+There is no GitHub Actions import workflow in `sods`; the long-running
+systemd worker is the automation and opens no pull requests.
 
 ## Running Nix evaluation without installing Nix on the host
 
@@ -202,26 +202,25 @@ same absolute path, and flakes enabled. `evaluate_nix_package()` passes
 via ordinary HTTPS using the converted `source.url`; Nix never builds or
 downloads package outputs for this import workflow.
 
-On starfish, use the wrapper instead of installing Nix:
+Use the Docker wrapper on hosts where Nix should not be installed directly:
 
-- Do not run the Nix installer or install `nix-bin` on the host.
+- Do not run the Nix installer or install `nix-bin` on the build host.
 - Verify Docker and pull the pinned image:
   ```sh
   docker --version
   docker pull nixos/nix:2.34.8@sha256:c03c1081ba8fb98528dee2a677dee6f42bdddb6b90e1c14c67aba8c1e31ed4bb
   ```
-- The worker's `ExecStart` must pass
-  `--nix-bin /home/j/sods-import/sods/tools/nix-docker`.
+- The worker's `ExecStart` must pass `--nix-bin /path/to/sods/tools/nix-docker`.
 
-## All-packages worker on starfish
+## All-packages worker
 
 The long-running worker enumerates every top-level derivation in the pinned
 Nixpkgs `legacyPackages.x86_64-linux` and runs batches until every attribute
 has either a generated module or a queue entry in the separate checkout:
 
 ```sh
-python tools/nix_import_all.py --repo-root /home/j/sods-import/sods \
-  --output-repo /home/j/sods-import/sods-packages \
+python tools/nix_import_all.py --repo-root /path/to/sods \
+  --output-repo /path/to/sods-packages \
   --nix-bin "$PWD/tools/nix-docker" --publish
 ```
 
@@ -231,12 +230,12 @@ outcome for the current `nixpkgs.rev` are skipped, so restarting the process
 or host resumes where it stopped. `--max-batches` is for smoke tests; omit it
 for the full run.
 
-On starfish the worker runs as the systemd unit
-`contrib/systemd/sods-nix-import.service` from a dedicated clone at
-`/home/j/sods-import/sods`, and publishes batches to the separate clone at
-`/home/j/sods-import/sods-packages` (`jwezel/sods-packages`). Check progress
-with:
+The worker runs as the systemd unit
+`contrib/systemd/sods-nix-import.service` from a dedicated clone and publishes
+batches to the separate package-set clone (`jwezel/sods-packages`). Check
+progress with:
 
 ```sh
-ssh starfish.ocean 'systemctl status sods-nix-import --no-pager; journalctl -u sods-nix-import -n 30 --no-pager'
+systemctl status sods-nix-import --no-pager
+journalctl -u sods-nix-import -n 30 --no-pager
 ```

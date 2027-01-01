@@ -3,7 +3,7 @@
 ## Supported versions
 
 Security fixes are applied to the latest released version (currently the
-`0.2.x` series).
+`0.3.x` series).
 
 ## Reporting a vulnerability
 
@@ -28,7 +28,7 @@ Areas of particular interest include:
   `src/sods/cli/builder.py`;
 - integrity of the public substitute repository at `https://cache.sods.dev/`
   and the `sods-cache-1` signing key;
-- the starfish public-store builder (`tools/catch_up_public_store.py`), its
+- the public-store builder (`tools/catch_up_public_store.py`), its
   generated cache contents/source archives, and the public-store signing-key
   boundary (the secret key must stay outside the web root with restricted
   permissions and an offline backup).

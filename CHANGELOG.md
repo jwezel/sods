@@ -23,11 +23,11 @@ releases are reserved for compatible fixes.
   repository. The importer maps `installFlags` and the Nixpkgs license `free`
   flag into package metadata.
 - Resumable all-Nixpkgs import worker (`tools/nix_import_all.py`) and
-  starfish systemd unit (`contrib/systemd/sods-nix-import.service`) that
+  systemd unit (`contrib/systemd/sods-nix-import.service`) that
   commits converted packages and queue entries in batches until every
   enumerated Nixpkgs attribute has an outcome.
 - Incremental public-store catch-up builder
-  (`tools/catch_up_public_store.py`) with starfish systemd service/timer:
+  (`tools/catch_up_public_store.py`) with systemd service/timer:
   builds license-compatible imported packages into `/sods/store`, signs and
   publishes closures, publishes corresponding sources, and records per-package
   state and failure cooldowns.
@@ -43,16 +43,17 @@ releases are reserved for compatible fixes.
   `jwezel/sods-packages` repository; `sods` discovers them via the
   `sods.package_sets` entry-point group.
 - `tools/nix_import.py` and `tools/nix_import_all.py` accept `--output-repo`.
-- The public cache is served only from the starfish origin; remote1 no longer
+- The public cache is served only from the build-host origin; no other host
   stores a cache mirror or failover copy.
-- Security and release documentation describe the starfish signing boundary
+- Security and release documentation describe the public-store signing boundary
   and PyPI publication step.
 
 ### Removed
 
-- `.github/workflows/nix-import.yml`, superseded by the starfish worker that
+- `.github/workflows/nix-import.yml`, superseded by the package-set import
+  worker that
   writes to `jwezel/sods-packages`.
-- The remote1 public-cache mirror and Caddy failover configuration.
+- The public-cache mirror and Caddy failover configuration on secondary hosts.
 
 ## [0.2.0] - 2026-12-21
 
