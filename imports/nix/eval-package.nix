@@ -978,6 +978,7 @@ let
       description = safeText (meta.description or "");
       homepage = safeText homepage;
       license = "";
+      licenseFree = null;
       buildSystem = "unknown";
       packageKind = "package";
       platforms = safePlatforms pkg;
