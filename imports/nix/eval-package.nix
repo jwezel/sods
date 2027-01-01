@@ -159,7 +159,7 @@ let
         let
           tail = builtins.head (builtins.split "]" (builtins.elemAt parts 2));
           matches = builtins.filter builtins.isList (
-            builtins.split "(https?://[^\"\\\\]+)" tail
+            builtins.split "((https?|ftp|mirror)://[^\"\\\\]+)" tail
           );
           urls = map builtins.head matches;
         in
