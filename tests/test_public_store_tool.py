@@ -124,9 +124,67 @@ def test_run_catch_up_records_success_and_failure(tmp_path: Path) -> None:
     now_func=lambda: 1.0,
   )
 
-  assert summary == {'attempted': 2, 'built': 1, 'failed': 1}
+  assert summary == {'attempted': 2, 'built': 1, 'excluded': 0, 'failed': 1}
   state = json.loads(state_path.read_text(encoding='utf-8'))
   assert state['packages']['demo']['status'] == 'built'
   assert state['packages']['bad']['status'] == 'failed'
   assert state['cursor'] == 'demo'
   assert runs == ['bad', 'demo']
+
+
+def test_license_gate_excludes_unfree_and_unknown() -> None:
+  tool = _load_tool()
+  assert tool._license_allowed('MIT') is True
+  assert tool._license_allowed('Apache-2.0 OR MIT') is True
+  assert tool._license_allowed('Unfree') is False
+  assert tool._license_allowed('unfreeRedistributable') is False
+  assert tool._license_allowed('') is False
+  assert tool._license_allowed(None) is False
+
+
+def test_dependency_manifest_entries_are_not_root_candidates() -> None:
+  tool = _load_tool()
+  manifest = {
+    'root': {'attr': 'root'},
+    'dep': {'attr': 'dependency:/nix/store/abc-foo.drv'},
+  }
+  assert tool._root_names(manifest) == ['root']
+
+
+def test_candidates_skip_excluded_packages() -> None:
+  tool = _load_tool()
+  state = {'cursor': None, 'packages': {'proprietary': {'status': 'excluded'}}}
+  assert tool._candidates(['a', 'proprietary'], state) == ['a']
+
+
+def test_publish_package_sources_merges_into_sources_manifest(
+  tmp_path: Path,
+) -> None:
+  tool = _load_tool()
+  from sods.core.hashing import sha256
+  from sods.pkgs.origin import Origin
+  from sods.pkgs.package import Package
+  from sods.store.store import LocalStore
+
+  source = tmp_path / 'demo-1.0.tar.gz'
+  source.write_bytes(b'demo source\n')
+  store_dir = tmp_path / 'store'
+  cache = tmp_path / 'cache'
+  sources = cache / 'sources'
+  sources.mkdir(parents=True)
+  (sources / 'SOURCES.json').write_text(
+    '{"packages": ["stage4"], "sources": []}\n', encoding='utf-8'
+  )
+  with LocalStore(str(store_dir), tmp_path / 'db.sqlite') as store:
+    store.add_path_to_store('demo-1.0.tar.gz', source, recursive=False)
+    origin = Origin(
+      'demo-1.0.tar.gz', sha256(b'demo source\n'), url='https://example.org/demo'
+    )
+    package = Package('demo', '1.0', source=origin)
+    tool._publish_package_sources(package, store, cache)
+
+  data = json.loads((sources / 'SOURCES.json').read_text(encoding='utf-8'))
+  assert 'stage4' in data['packages']
+  assert 'demo-1.0' in data['packages']
+  assert any(item['name'] == 'demo-1.0.tar.gz' for item in data['sources'])
+  assert (sources / 'demo-1.0.tar.gz').is_file()

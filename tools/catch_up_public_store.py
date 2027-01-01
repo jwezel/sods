@@ -80,7 +80,7 @@ def _candidates(
       eligible.append(name)
       continue
     status = record.get('status')
-    if status == 'built':
+    if status in ('built', 'excluded'):
       continue
     if status == 'failed':
       last = record.get('last_attempt_at')
@@ -137,6 +137,83 @@ def _parse_build_result(stdout: str) -> dict[str, Any]:
   raise ValueError('child did not return PUBLIC_BUILD_RESULT')
 
 
+UNFREE_MARKERS = ('unfree', 'proprietary')
+
+
+def _license_allowed(license_text: str | None) -> bool:
+  '''Return whether a package license is safe to publish publicly.'''
+  text = (license_text or '').strip()
+  if not text:
+    return False
+  lowered = text.lower()
+  return not any(marker in lowered for marker in UNFREE_MARKERS)
+
+
+def _root_names(manifest: dict[str, Any]) -> list[str]:
+  '''Return sorted manifest keys that are not graph dependency entries.'''
+  return sorted(
+    name
+    for name, entry in manifest.items()
+    if not (
+      isinstance(entry, dict) and str(entry.get('attr', '')).startswith('dependency:')
+    )
+  )
+
+
+def _publish_package_sources(package: Any, store: Any, cache_dir: Path) -> None:
+  '''Copy a package's source origins into the public cache and merge manifest.'''
+  sources_dir = cache_dir / 'sources'
+  sources_dir.mkdir(parents=True, exist_ok=True)
+  manifest_path = sources_dir / 'SOURCES.json'
+  try:
+    data = json.loads(manifest_path.read_text(encoding='utf-8'))
+  except (OSError, ValueError):
+    data = {'packages': [], 'sources': []}
+  if not isinstance(data, dict):
+    data = {'packages': [], 'sources': []}
+  packages = list(data.get('packages', []))
+  entries = list(data.get('sources', []))
+  seen = {
+    str(entry.get('name')): str(entry.get('sha256'))
+    for entry in entries
+    if isinstance(entry, dict) and entry.get('name')
+  }
+  origins = ([package.source] if package.source is not None else []) + list(
+    package.sources
+  )
+  for origin in origins:
+    store_path = origin.store_path(store.store_dir)
+    digest = origin.sha256.render()
+    if origin.name in seen and seen[origin.name] != digest:
+      raise ValueError(f'source name collision: {origin.name} has conflicting hashes')
+    source = Path(store_path.path)
+    if not source.exists():
+      raise FileNotFoundError(f'source is missing from the store: {store_path}')
+    target = sources_dir / origin.name
+    if not target.exists():
+      if source.is_dir():
+        shutil.copytree(source, target)
+      else:
+        shutil.copy2(source, target)
+    if origin.name not in seen:
+      seen[origin.name] = digest
+      entries.append(
+        {
+          'package': package.store_name,
+          'name': origin.name,
+          'filename': origin.name,
+          'method': origin.method,
+          'sha256': digest,
+          'urls': list(origin.endpoints()),
+          'local_path': str(origin.path) if origin.path is not None else None,
+          'store_path': str(store_path),
+        }
+      )
+  if package.store_name not in packages:
+    packages.append(package.store_name)
+  _write_json_atomic(manifest_path, {'packages': packages, 'sources': entries})
+
+
 def _build_one(name: str, arguments: argparse.Namespace) -> int:
   from sods.core.storepath import StorePath
   from sods.engine.build import BuildEngine
@@ -151,11 +228,25 @@ def _build_one(name: str, arguments: argparse.Namespace) -> int:
   if name not in PACKAGES:
     print(f'unknown package: {name}', file=sys.stderr)
     return 2
+  package = PACKAGES[name]
+  if not _license_allowed(getattr(package, 'license', '') or ''):
+    print(
+      'PUBLIC_BUILD_RESULT '
+      + json.dumps(
+        {
+          'excluded': True,
+          'reason': f'license: {getattr(package, "license", "") or "unknown"}',
+        },
+        sort_keys=True,
+      ),
+      flush=True,
+    )
+    return 0
   arguments.log_dir.mkdir(parents=True, exist_ok=True)
   with LocalStore(str(arguments.store_dir), arguments.db) as store:
     plan = PackagePlan(store)
     engine = BuildEngine(store, plan.graph, BwrapSandbox(), log_dir=arguments.log_dir)
-    result = engine.build(plan.derivation(PACKAGES[name]))
+    result = engine.build(plan.derivation(package))
     outputs = {output: str(path) for output, path in result.outputs.items()}
     closure = sorted(
       (str(path) for path in store.closure(result.outputs.values())),
@@ -180,6 +271,7 @@ def _build_one(name: str, arguments: argparse.Namespace) -> int:
         except Exception:
           pass
       cache.add(store, path, compression='xz')
+    _publish_package_sources(package, store, arguments.cache_dir)
   print(
     'PUBLIC_BUILD_RESULT '
     + json.dumps({'outputs': outputs, 'closure': closure}, sort_keys=True),
@@ -211,11 +303,12 @@ def run_catch_up(
   manifest = json.loads(imported_manifest.read_text(encoding='utf-8'))
   if not isinstance(manifest, dict):
     raise ValueError('imported manifest must be a JSON object')
-  names = sorted(only if only is not None else manifest.keys())
+  names = sorted(only if only is not None else _root_names(manifest))
   state = _load_state(state_path)
   deadline = monotonic() + max_seconds
   attempted: set[str] = set()
   built = 0
+  excluded = 0
   failed = 0
   while True:
     if monotonic() >= deadline or _free_bytes(store_dir) < min_free_bytes:
@@ -276,24 +369,33 @@ def run_catch_up(
     if completed.returncode == 0:
       try:
         result = _parse_build_result(completed.stdout)
-        outputs = result['outputs']
-        closure = result['closure']
-        if not isinstance(outputs, dict) or not isinstance(closure, list):
-          raise ValueError('invalid build result')
-        _update_paths_manifest(
-          cache_dir / 'paths.json',
-          name,
-          {str(k): str(v) for k, v in outputs.items()},
-          [str(value) for value in closure],
-          key_name,
-        )
-        state['packages'][name] = {
-          'status': 'built',
-          'outputs': outputs,
-          'attempts': int(previous.get('attempts', 0)) + 1,
-          'last_attempt_at': now_func(),
-        }
-        built += 1
+        if result.get('excluded'):
+          state['packages'][name] = {
+            'status': 'excluded',
+            'reason': str(result.get('reason', 'excluded by launch policy')),
+            'attempts': int(previous.get('attempts', 0)) + 1,
+            'last_attempt_at': now_func(),
+          }
+          excluded += 1
+        else:
+          outputs = result['outputs']
+          closure = result['closure']
+          if not isinstance(outputs, dict) or not isinstance(closure, list):
+            raise ValueError('invalid build result')
+          _update_paths_manifest(
+            cache_dir / 'paths.json',
+            name,
+            {str(k): str(v) for k, v in outputs.items()},
+            [str(value) for value in closure],
+            key_name,
+          )
+          state['packages'][name] = {
+            'status': 'built',
+            'outputs': outputs,
+            'attempts': int(previous.get('attempts', 0)) + 1,
+            'last_attempt_at': now_func(),
+          }
+          built += 1
       except (OSError, ValueError, KeyError, TypeError) as error:
         state['packages'][name] = {
           **previous,
@@ -314,7 +416,12 @@ def run_catch_up(
       }
       failed += 1
     _write_json_atomic(state_path, state)
-  return {'attempted': len(attempted), 'built': built, 'failed': failed}
+  return {
+    'attempted': len(attempted),
+    'built': built,
+    'excluded': excluded,
+    'failed': failed,
+  }
 
 
 def _parser() -> argparse.ArgumentParser:

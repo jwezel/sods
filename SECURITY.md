@@ -3,7 +3,7 @@
 ## Supported versions
 
 Security fixes are applied to the latest released version (currently the
-`0.1.x` series).
+`0.2.x` series).
 
 ## Reporting a vulnerability
 
@@ -27,7 +27,10 @@ Areas of particular interest include:
 - daemon and remote-builder authorization in `src/sods/daemon/` and
   `src/sods/cli/builder.py`;
 - integrity of the public substitute repository at `https://cache.sods.dev/`
-  and the `sods-cache-1` signing key.
+  and the `sods-cache-1` signing key;
+- the starfish public-store builder (`tools/catch_up_public_store.py`), its
+  generated cache contents/source archives, and the signing-key boundary at
+  `/home/j/.config/sods/cache.key` (mode `0600`, outside `/srv/sods-cache`).
 
 Vulnerabilities in upstream packages or their build systems are generally out
 of scope unless SODS's integration makes them exploitable in a new way.

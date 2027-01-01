@@ -91,11 +91,13 @@ poetry run python tools/publish_sources.py \
   --cache-dir /srv/sods-cache
 ```
 
-This copies the source archives and patches for the `stage4-base` packages and
-the stage-4 glibc into `sources/` and writes `sources/SOURCES.json` with each
-package, origin name, SHA-256, upstream URL(s), local patch path, and store
-path. Build scripts and patches also live in this repository at the matching
-release tag.
+The builder also copies the corresponding source origins for each successfully
+built package into `sources/` and merges them into `sources/SOURCES.json`
+without overwriting the existing stage4 entries. This copies the source archives
+and patches for the `stage4-base` packages and the stage-4 glibc into
+`sources/` and writes `sources/SOURCES.json` with each package, origin name,
+SHA-256, upstream URL(s), local patch path, and store path. Build scripts and
+patches also live in this repository at the matching release tag.
 
 ## Public store catch-up
 

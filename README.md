@@ -375,11 +375,15 @@ poetry run sods cache serve \
 ```
 
 The public substitute repository is `https://cache.sods.dev/`, signed by
-`sods-cache-1:PoEgIIfRg7pl5oTUxRiQNT+lgsNeqUXrhCnMedP0vVQ=`. See
-[`OPERATIONS.md`](OPERATIONS.md) for the cache layout, verification, and
-mirroring notes; corresponding source archives for the published closure are
-available at `https://cache.sods.dev/sources/`. A local development endpoint
-remains at `https://cache.sods.test/`.
+`sods-cache-1:PoEgIIfRg7pl5oTUxRiQNT+lgsNeqUXrhCnMedP0vVQ=`. It serves the
+self-hosted stage-4 closure and grows incrementally with license-compatible
+packages from the imported `sods-packages` set; proprietary/unfree or
+unknown-license packages are excluded, and corresponding sources for published
+packages are under `https://cache.sods.dev/sources/`. See
+[`OPERATIONS.md`](OPERATIONS.md) for the cache layout, verification, source
+publication, and the no-mirror policy (all cache data stays on starfish). A
+public cache is experimental: imported packages can fail to build or be
+incomplete. A local development endpoint remains at `https://cache.sods.test/`.
 
 Substitute a store path from an empty target store:
 
@@ -491,8 +495,11 @@ For the unattended all-Nixpkgs worker used on starfish, see
   from source. Existing store objects make subsequent builds incremental.
 * **Cache distribution:** signed xz caches are published at
   `https://cache.sods.dev/` with key `sods-cache-1`, and have been verified
-  over HTTPS. Automated publication to the public repository is the next
-  distribution milestone.
+  over HTTPS. The starfish catch-up service (`sods-public-store.timer`) builds
+  license-compatible imported packages every 8 hours and publishes their
+  closures and corresponding sources; proprietary and unknown-license packages
+  are excluded. The store is experimental and not every imported package is
+  expected to build.
 
 ## Getting help
 
