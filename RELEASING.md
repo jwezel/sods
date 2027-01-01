@@ -71,6 +71,18 @@ and add links for the new tag.
    contracts, offline tests, and public cache test all agree, then builds the
    wheel and sdist and attaches them to the release.
 
+7. Publish the verified release artifacts to PyPI with maintainer credentials
+   from `~/.pypirc` (or `POETRY_PYPI_TOKEN_PYPI`):
+
+   ```sh
+   poetry build
+   poetry publish --dist-dir dist
+   ```
+
+   Verify `https://pypi.org/project/sods/` reports the new version and both
+   wheel and sdist before announcing it. Do not upload locally modified or
+   untagged artifacts.
+
 ## Cache key rotation
 
 The public cache is signed by `sods-cache-1`. Do not rotate or delete an old

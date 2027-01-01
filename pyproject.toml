@@ -8,6 +8,12 @@ license = "GPL-3.0-or-later"
 authors = [{ name = "SODS contributors" }]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/jwezel/sods"
+Repository = "https://github.com/jwezel/sods"
+Issues = "https://github.com/jwezel/sods/issues"
+Changelog = "https://github.com/jwezel/sods/blob/main/CHANGELOG.md"
+
 [project.scripts]
 sods = "sods.cli.main:main"
 

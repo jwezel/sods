@@ -138,6 +138,13 @@ def test_license_gate_excludes_unfree_and_unknown() -> None:
   assert tool._license_allowed('Apache-2.0 OR MIT') is True
   assert tool._license_allowed('Unfree') is False
   assert tool._license_allowed('unfreeRedistributable') is False
+  assert tool._license_allowed('CC-BY-NC-4.0') is False
+  assert tool._license_allowed('CC-BY-ND-3.0') is False
+  assert tool._license_allowed('SSPL-1.0') is False
+  assert tool._license_allowed('BUSL-1.1') is False
+  assert tool._license_allowed('Elastic-2.0') is False
+  assert tool._license_allowed('MIT', False) is False
+  assert tool._license_allowed('MIT', True) is True
   assert tool._license_allowed('') is False
   assert tool._license_allowed(None) is False
 
@@ -188,3 +195,71 @@ def test_publish_package_sources_merges_into_sources_manifest(
   assert 'demo-1.0' in data['packages']
   assert any(item['name'] == 'demo-1.0.tar.gz' for item in data['sources'])
   assert (sources / 'demo-1.0.tar.gz').is_file()
+
+
+def test_publish_package_sources_avoids_source_name_collisions(
+  tmp_path: Path,
+) -> None:
+  tool = _load_tool()
+  from sods.core.hashing import sha256
+  from sods.pkgs.origin import Origin
+  from sods.pkgs.package import Package
+  from sods.store.store import LocalStore
+
+  cache = tmp_path / 'cache'
+  sources = cache / 'sources'
+  sources.mkdir(parents=True)
+  (sources / 'SOURCES.json').write_text(
+    '{"packages": [], "sources": []}\n', encoding='utf-8'
+  )
+  with LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite') as store:
+    for name, payload in (('first', b'one'), ('second', b'two')):
+      path = tmp_path / f'{name}.tar.gz'
+      path.write_bytes(payload)
+      store.add_path_to_store('source', path, recursive=False)
+      origin = Origin('source', sha256(payload), url=f'https://example.org/{name}')
+      package = Package(name, '1', source=origin)
+      tool._publish_package_sources(package, store, cache)
+
+  data = json.loads((sources / 'SOURCES.json').read_text(encoding='utf-8'))
+  entries = [item for item in data['sources'] if item.get('original_name') == 'source']
+  assert len(entries) == 2
+  assert len({item['filename'] for item in entries}) == 2
+  assert all((sources / item['filename']).is_file() for item in entries)
+
+
+def test_publish_package_sources_includes_dependency_sources(
+  tmp_path: Path,
+) -> None:
+  tool = _load_tool()
+  from sods.core.hashing import sha256
+  from sods.pkgs.origin import Origin
+  from sods.pkgs.package import Package
+  from sods.store.store import LocalStore
+
+  cache = tmp_path / 'cache'
+  sources = cache / 'sources'
+  sources.mkdir(parents=True)
+  (sources / 'SOURCES.json').write_text(
+    '{"packages": [], "sources": []}\n', encoding='utf-8'
+  )
+  with LocalStore(str(tmp_path / 'store'), tmp_path / 'db.sqlite') as store:
+    dep_path = tmp_path / 'dep-1.tar.gz'
+    dep_path.write_bytes(b'dep')
+    store.add_path_to_store('dep-1.tar.gz', dep_path, recursive=False)
+    dep_origin = Origin('dep-1.tar.gz', sha256(b'dep'), url='https://example.org/dep')
+    dependency = Package('dep', '1', source=dep_origin)
+
+    root_path = tmp_path / 'root-1.tar.gz'
+    root_path.write_bytes(b'root')
+    store.add_path_to_store('root-1.tar.gz', root_path, recursive=False)
+    root_origin = Origin(
+      'root-1.tar.gz', sha256(b'root'), url='https://example.org/root'
+    )
+    root = Package('root', '1', source=root_origin, inputs=(dependency,))
+    tool._publish_package_sources(root, store, cache)
+
+  data = json.loads((sources / 'SOURCES.json').read_text(encoding='utf-8'))
+  names = {item['name'] for item in data['sources']}
+  assert {'root-1.tar.gz', 'dep-1.tar.gz'} <= names
+  assert {'root-1', 'dep-1'} <= set(data['packages'])

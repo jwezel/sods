@@ -465,6 +465,13 @@ def test_package_from_nix_passes_static_configure_flags() -> None:
   ) in text
 
 
+def test_package_from_nix_records_license_free_flag() -> None:
+  value = package_from_nix(payload(licenseFree=False))
+  assert value.license_free is False
+  text = render_package(value)
+  assert '  license_free=False,\n' in text
+
+
 def test_package_from_nix_passes_static_install_flags() -> None:
   value = package_from_nix(
     payload(

@@ -45,6 +45,7 @@ class Package:
   description: str = ''
   home_page: str = ''
   license: str = ''
+  license_free: bool | None = None
   impure_host_toolchain: bool = False
 
   def __post_init__(self) -> None:

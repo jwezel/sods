@@ -616,6 +616,21 @@ let
             map (item: if builtins.isString item then item else (item.spdxId or "")) licenseValue
           )
         else (licenseValue.spdxId or "");
+      licenseFree =
+        let
+          itemFree = item:
+            if builtins.isAttrs item && item ? free && builtins.isBool item.free
+            then item.free
+            else null;
+          values =
+            if builtins.isString licenseValue then [ ]
+            else if builtins.isList licenseValue then licenseValue
+            else [ licenseValue ];
+          flags = map itemFree values;
+        in
+        if licenseValue == "" || flags == [ ] || builtins.any (flag: flag == null) flags
+        then null
+        else builtins.all (flag: flag) flags;
       homepageValue = meta.homepage or "";
       homepage =
         if builtins.isList homepageValue then builtins.concatStringsSep " " homepageValue
@@ -705,6 +720,7 @@ let
       description = meta.description or "";
       homepage = homepage;
       license = license;
+      licenseFree = licenseFree;
       buildSystem = buildSystem;
       packageKind = packageKind;
       platforms = platforms;

@@ -137,16 +137,62 @@ def _parse_build_result(stdout: str) -> dict[str, Any]:
   raise ValueError('child did not return PUBLIC_BUILD_RESULT')
 
 
-UNFREE_MARKERS = ('unfree', 'proprietary')
+UNFREE_MARKERS = (
+  'unfree',
+  'proprietary',
+  'cc-by-nc',
+  'cc-by-nd',
+  'sspl',
+  'busl',
+  'elastic-',
+  'commons-clause',
+  'noncommercial',
+  'non-commercial',
+)
+GENERIC_SOURCE_NAMES = frozenset({'source', 'src', 'archive', 'file', 'download'})
 
 
-def _license_allowed(license_text: str | None) -> bool:
+def _license_allowed(
+  license_text: str | None, license_free: bool | None = None
+) -> bool:
   '''Return whether a package license is safe to publish publicly.'''
+  if license_free is not None:
+    return license_free is True
   text = (license_text or '').strip()
   if not text:
     return False
   lowered = text.lower()
   return not any(marker in lowered for marker in UNFREE_MARKERS)
+
+
+def _package_allowed(package: Any) -> bool:
+  return _license_allowed(
+    getattr(package, 'license', '') or '',
+    getattr(package, 'license_free', None),
+  )
+
+
+def _package_graph(package: Any) -> list[Any]:
+  '''Return all packages in a package's input/builder graph.'''
+  packages: list[Any] = []
+  seen: set[str] = set()
+  stack = [package]
+  while stack:
+    current = stack.pop()
+    key = str(getattr(current, 'store_name', id(current)))
+    if key in seen:
+      continue
+    seen.add(key)
+    packages.append(current)
+    for dependency in (
+      *getattr(current, 'inputs', ()),
+      *getattr(current, 'native_inputs', ()),
+    ):
+      stack.append(dependency)
+    builder = getattr(current, 'builder', None)
+    if builder is not None:
+      stack.append(builder)
+  return packages
 
 
 def _root_names(manifest: dict[str, Any]) -> list[str]:
@@ -160,8 +206,27 @@ def _root_names(manifest: dict[str, Any]) -> list[str]:
   )
 
 
+def _source_filename(
+  origin: Any, digest: str, sources_dir: Path, seen: dict[str, str]
+) -> str:
+  '''Choose a unique, deterministic cache filename for a source origin.'''
+  hex_digest = digest.split(':', 1)[-1][:16]
+  candidate = str(origin.name)
+  if candidate in GENERIC_SOURCE_NAMES:
+    candidate = f'{hex_digest}-{candidate}'
+  if candidate in seen and seen[candidate] != digest:
+    candidate = f'{hex_digest}-{origin.name}'
+  if candidate not in seen and (sources_dir / candidate).exists():
+    candidate = f'{hex_digest}-{origin.name}'
+  while candidate in seen and seen[candidate] != digest:
+    candidate = f'{hex_digest}-{candidate}'
+  while candidate not in seen and (sources_dir / candidate).exists():
+    candidate = f'{hex_digest}-{candidate}'
+  return candidate
+
+
 def _publish_package_sources(package: Any, store: Any, cache_dir: Path) -> None:
-  '''Copy a package's source origins into the public cache and merge manifest.'''
+  '''Publish all source origins in a package graph and merge SOURCES.json.'''
   sources_dir = cache_dir / 'sources'
   sources_dir.mkdir(parents=True, exist_ok=True)
   manifest_path = sources_dir / 'SOURCES.json'
@@ -173,44 +238,55 @@ def _publish_package_sources(package: Any, store: Any, cache_dir: Path) -> None:
     data = {'packages': [], 'sources': []}
   packages = list(data.get('packages', []))
   entries = list(data.get('sources', []))
-  seen = {
-    str(entry.get('name')): str(entry.get('sha256'))
-    for entry in entries
-    if isinstance(entry, dict) and entry.get('name')
-  }
-  origins = ([package.source] if package.source is not None else []) + list(
-    package.sources
-  )
-  for origin in origins:
-    store_path = origin.store_path(store.store_dir)
-    digest = origin.sha256.render()
-    if origin.name in seen and seen[origin.name] != digest:
-      raise ValueError(f'source name collision: {origin.name} has conflicting hashes')
-    source = Path(store_path.path)
-    if not source.exists():
-      raise FileNotFoundError(f'source is missing from the store: {store_path}')
-    target = sources_dir / origin.name
-    if not target.exists():
-      if source.is_dir():
-        shutil.copytree(source, target)
-      else:
-        shutil.copy2(source, target)
-    if origin.name not in seen:
-      seen[origin.name] = digest
-      entries.append(
-        {
-          'package': package.store_name,
-          'name': origin.name,
-          'filename': origin.name,
-          'method': origin.method,
-          'sha256': digest,
-          'urls': list(origin.endpoints()),
-          'local_path': str(origin.path) if origin.path is not None else None,
-          'store_path': str(store_path),
-        }
-      )
-  if package.store_name not in packages:
-    packages.append(package.store_name)
+  seen: dict[str, str] = {}
+  for entry in entries:
+    if not isinstance(entry, dict):
+      continue
+    filename = str(entry.get('filename') or entry.get('name') or '')
+    if filename:
+      seen[filename] = str(entry.get('sha256', ''))
+  for candidate in _package_graph(package):
+    candidate_name = str(candidate.store_name)
+    if candidate_name not in packages:
+      packages.append(candidate_name)
+    origins: list[Any] = []
+    if getattr(candidate, 'source', None) is not None:
+      origins.append(candidate.source)
+    origins.extend(getattr(candidate, 'sources', ()))
+    if getattr(candidate, 'fixed_origin', None) is not None:
+      origins.append(candidate.fixed_origin)
+    for origin in origins:
+      store_path = origin.store_path(store.store_dir)
+      digest = origin.sha256.render()
+      source = Path(store_path.path)
+      if not source.exists():
+        raise FileNotFoundError(f'source is missing from the store: {store_path}')
+      filename = _source_filename(origin, digest, sources_dir, seen)
+      target = sources_dir / filename
+      if seen.get(filename) != digest:
+        if target.exists():
+          if source.is_dir():
+            shutil.rmtree(target)
+          else:
+            target.unlink()
+        if source.is_dir():
+          shutil.copytree(source, target)
+        else:
+          shutil.copy2(source, target)
+        seen[filename] = digest
+        entries.append(
+          {
+            'package': candidate_name,
+            'name': filename,
+            'filename': filename,
+            'original_name': str(origin.name),
+            'method': origin.method,
+            'sha256': digest,
+            'urls': list(origin.endpoints()),
+            'local_path': str(origin.path) if origin.path is not None else None,
+            'store_path': str(store_path),
+          }
+        )
   _write_json_atomic(manifest_path, {'packages': packages, 'sources': entries})
 
 
@@ -229,19 +305,21 @@ def _build_one(name: str, arguments: argparse.Namespace) -> int:
     print(f'unknown package: {name}', file=sys.stderr)
     return 2
   package = PACKAGES[name]
-  if not _license_allowed(getattr(package, 'license', '') or ''):
-    print(
-      'PUBLIC_BUILD_RESULT '
-      + json.dumps(
-        {
-          'excluded': True,
-          'reason': f'license: {getattr(package, "license", "") or "unknown"}',
-        },
-        sort_keys=True,
-      ),
-      flush=True,
-    )
-    return 0
+  for candidate in _package_graph(package):
+    if not _package_allowed(candidate):
+      license_text = getattr(candidate, 'license', '') or 'unknown'
+      print(
+        'PUBLIC_BUILD_RESULT '
+        + json.dumps(
+          {
+            'excluded': True,
+            'reason': f'license: {candidate.store_name}: {license_text}',
+          },
+          sort_keys=True,
+        ),
+        flush=True,
+      )
+      return 0
   arguments.log_dir.mkdir(parents=True, exist_ok=True)
   with LocalStore(str(arguments.store_dir), arguments.db) as store:
     plan = PackagePlan(store)
@@ -258,6 +336,7 @@ def _build_one(name: str, arguments: argparse.Namespace) -> int:
       signing_key=key,
       key_name=arguments.key_name,
     )
+    _publish_package_sources(package, store, arguments.cache_dir)
     for raw in closure:
       path = StorePath.parse(raw, store.store_dir)
       narinfo_path = arguments.cache_dir / f'{path.hash_part}.narinfo'
@@ -271,7 +350,6 @@ def _build_one(name: str, arguments: argparse.Namespace) -> int:
         except Exception:
           pass
       cache.add(store, path, compression='xz')
-    _publish_package_sources(package, store, arguments.cache_dir)
   print(
     'PUBLIC_BUILD_RESULT '
     + json.dumps({'outputs': outputs, 'closure': closure}, sort_keys=True),

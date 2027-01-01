@@ -169,6 +169,11 @@ def _text(value: object) -> str:
   return value if isinstance(value, str) else ''
 
 
+def _license_free(payload: dict[str, Any]) -> bool | None:
+  value = payload.get('licenseFree')
+  return value if isinstance(value, bool) else None
+
+
 def nix_module_name(name: str) -> str:
   '''Return the module and variable name for a converted package.'''
   slug = re.sub(r'\W+', '_', name).strip('_')
@@ -553,6 +558,7 @@ def package_from_nix(
         synopsis=_text(payload.get('description')),
         home_page=_text(payload.get('homepage')),
         license=_text(payload.get('license')),
+        license_free=_license_free(payload),
       )
     except (SodsError, ValueError) as error:
       raise NixConversionError(f'{package_name}: {error}') from error
@@ -594,6 +600,7 @@ def package_from_nix(
       synopsis=_text(payload.get('description')),
       home_page=_text(payload.get('homepage')),
       license=_text(payload.get('license')),
+      license_free=_license_free(payload),
     )
   except (SodsError, ValueError) as error:
     raise NixConversionError(f'{package_name}: {error}') from error
@@ -727,6 +734,8 @@ def render_package(
     )
   if fixed_origin is None:
     lines.append('  impure_host_toolchain=True,')
+  if value.license_free is not None:
+    lines.append(f'  license_free={value.license_free!r},')
   lines += [
     f'  synopsis={value.synopsis!r},',
     f'  home_page={value.home_page!r},',
