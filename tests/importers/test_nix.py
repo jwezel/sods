@@ -67,6 +67,14 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'cmakeFlags = staticFlags "cmakeFlags";' in expression
   assert 'mesonFlags = staticFlags "mesonFlags";' in expression
   assert 'installFlags = staticFlags "installFlags";' in expression
+  assert 'staticString = name:' in expression
+  assert 'raw = effective.${name} or "";' in expression
+  assert 'cmakeDir = staticString "cmakeDir";' in expression
+  assert 'cmakeBuildDir = staticString "cmakeBuildDir";' in expression
+  assert 'dontUseCmakeBuildDir = effective.dontUseCmakeBuildDir or false;' in expression
+  assert 'cmakeDir = cmakeDir;' in expression
+  assert 'cmakeBuildDir = cmakeBuildDir;' in expression
+  assert 'dontUseCmakeBuildDir = dontUseCmakeBuildDir;' in expression
   assert 'configureFlags = configureFlags;' in expression
   assert 'cmakeFlags = cmakeFlags;' in expression
   assert 'mesonFlags = mesonFlags;' in expression
@@ -542,6 +550,59 @@ def test_package_from_nix_strips_default_source_root() -> None:
 def test_package_from_nix_rejects_parent_source_root() -> None:
   with pytest.raises(NixConversionError, match='sourceRoot'):
     package_from_nix(payload(sourceRoot='source/../escape'))
+
+
+def test_package_from_nix_applies_cmake_dir_as_source_root() -> None:
+  '''Nixpkgs ``cmakeDir`` below a build dir selects the CMake source root.'''
+  value = package_from_nix(
+    payload(
+      buildSystem='cmake',
+      cmakeDir='../build/cmake',
+      cmakeBuildDir='build-dist',
+      cmakeFlags=['-DLZ4_BUILD_LEGACY_LZ4C=OFF'],
+    )
+  )
+  assert value.source_root == 'build/cmake'
+  assert "  source_root='build/cmake'," in render_package(value)
+
+
+def test_package_from_nix_combines_source_root_and_cmake_dir() -> None:
+  '''``cmakeDir`` is resolved relative to the unpacked source root.'''
+  value = package_from_nix(
+    payload(
+      buildSystem='cmake',
+      sourceRoot='source/sub',
+      cmakeDir='../cmake',
+      cmakeBuildDir='build',
+    )
+  )
+  assert value.source_root == 'sub/cmake'
+
+
+def test_package_from_nix_keeps_source_root_for_default_cmake_dir() -> None:
+  '''A default cmake build leaves the source root unchanged.'''
+  value = package_from_nix(payload(buildSystem='cmake'))
+  assert value.source_root == ''
+  assert 'source_root=' not in render_package(value)
+
+
+def test_package_from_nix_uses_source_root_for_in_tree_cmake_build() -> None:
+  '''``dontUseCmakeBuildDir`` resolves ``cmakeDir`` from the source root.'''
+  value = package_from_nix(
+    payload(buildSystem='cmake', dontUseCmakeBuildDir=True, cmakeDir='cmake')
+  )
+  assert value.source_root == 'cmake'
+
+
+def test_package_from_nix_ignores_cmake_dir_for_other_build_systems() -> None:
+  '''``cmakeDir`` only selects the source root of cmake recipes.'''
+  value = package_from_nix(payload(cmakeDir='../build/cmake'))
+  assert value.source_root == ''
+
+
+def test_package_from_nix_rejects_escaping_cmake_dir() -> None:
+  with pytest.raises(NixConversionError, match='cmakeDir'):
+    package_from_nix(payload(buildSystem='cmake', cmakeDir='../../escape'))
 
 
 def test_package_from_nix_skips_check_when_nix_disables_it() -> None:

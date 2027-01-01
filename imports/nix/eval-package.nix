@@ -465,6 +465,19 @@ let
       cmakeFlags = staticFlags "cmakeFlags";
       mesonFlags = staticFlags "mesonFlags";
       installFlags = staticFlags "installFlags";
+      # The Nixpkgs cmake hook creates ``cmakeBuildDir`` (default ``build``)
+      # inside the source tree, enters it and runs ``cmake $cmakeDir`` with
+      # ``cmakeDir`` defaulting to ``..``.  A recipe that points ``cmakeDir``
+      # at a subdirectory keeps its CMakeLists.txt below the source root, so
+      # carry the static values into the metadata for the importer.
+      staticString = name:
+        let
+          raw = effective.${name} or "";
+        in
+        if builtins.isString raw && builtins.getContext raw == { } then raw else "";
+      cmakeDir = staticString "cmakeDir";
+      cmakeBuildDir = staticString "cmakeBuildDir";
+      dontUseCmakeBuildDir = effective.dontUseCmakeBuildDir or false;
       # OpenSSL-style recipes ship a perl ``Configure`` script (capital C)
       # instead of an autotools ``configure``; they need a build system that
       # passes the host target and installs with ``make install_sw``.  The
@@ -733,6 +746,9 @@ let
       cmakeFlags = cmakeFlags;
       mesonFlags = mesonFlags;
       installFlags = installFlags;
+      cmakeDir = cmakeDir;
+      cmakeBuildDir = cmakeBuildDir;
+      dontUseCmakeBuildDir = dontUseCmakeBuildDir;
       sourceRoot = sourceRoot;
       sourceReason = sourceReason;
       source =

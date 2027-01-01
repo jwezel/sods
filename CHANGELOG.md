@@ -9,6 +9,13 @@ releases are reserved for compatible fixes.
 
 ## [Unreleased]
 
+### Fixed
+
+- The Nix importer resolves the Nixpkgs cmake recipe variables `cmakeDir` and
+  `cmakeBuildDir` into the package `source_root`, so CMake recipes that keep
+  `CMakeLists.txt` in a subdirectory (for example `lz4`) configure and build
+  instead of failing with a missing `CMakeLists.txt`.
+
 ## [0.3.0] - 2027-01-01
 
 ### Added

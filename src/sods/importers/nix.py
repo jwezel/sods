@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
 import subprocess
 from dataclasses import dataclass
@@ -475,6 +476,33 @@ def _source_root(
   return '/'.join(parts)
 
 
+def _cmake_source_root(
+  payload: dict[str, Any], package_name: str, build_name: str, source_root: str
+) -> str:
+  '''Fold Nixpkgs' ``cmakeDir``/``cmakeBuildDir`` into the source root.
+
+  The Nixpkgs cmake hook creates ``cmakeBuildDir`` (default ``build``)
+  inside the source tree, enters it and runs ``cmake $cmakeDir``, where
+  ``cmakeDir`` defaults to ``..``.  Recipes that point ``cmakeDir`` at a
+  subdirectory keep ``CMakeLists.txt`` below the source root, so the build
+  needs that directory as its source root instead of the repository root.
+  '''
+  if build_name != 'cmake':
+    return source_root
+  raw = _text(payload.get('cmakeDir')).strip()
+  if not raw:
+    return source_root
+  build_dir = _text(payload.get('cmakeBuildDir')).strip() or 'build'
+  if payload.get('dontUseCmakeBuildDir') is True:
+    build_dir = '.'
+  joined = posixpath.normpath(posixpath.join(source_root or '.', build_dir, raw))
+  if joined == '.':
+    return ''
+  if joined.startswith('..') or joined.startswith('/'):
+    raise NixConversionError(f'{package_name}: invalid cmakeDir: {raw!r}')
+  return joined
+
+
 def _static_flags(payload: dict[str, Any], attribute: str) -> tuple[Text, ...]:
   '''Return the static entries of a Nixpkgs flag list.
 
@@ -572,6 +600,7 @@ def package_from_nix(
     phases = build_system.phases.skip('check')
   source = _nix_source(payload, package_name, version)
   source_root = _source_root(payload, package_name, version, source)
+  source_root = _cmake_source_root(payload, package_name, build_name, source_root)
   configure_flags = _build_system_flags(payload, build_name)
   install_flags = _static_flags(payload, 'installFlags')
   env = Map()
