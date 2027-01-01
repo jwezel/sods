@@ -459,6 +459,11 @@ def _source_root(
     return ''
   if raw.startswith('/') or any(part == '..' for part in parts):
     raise NixConversionError(f'{package_name}: invalid sourceRoot: {raw!r}')
+  # A sourceRoot parsed from ``postUnpack`` is already the suffix after the
+  # archive's unpack root (for example ``${sourceRoot}/source`` becomes
+  # ``source``), so do not strip that directory again.
+  if payload.get('sourceRootFromPostUnpack') is True:
+    return '/'.join(parts)
   # Nix paths start with the unpacked archive directory, which SODS already
   # strips from directory origins and tarballs.
   unpack_roots = {

@@ -126,6 +126,11 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   )
   assert 'dependencyGraph = builtins.listToAttrs' in expression
   assert 'builtins.genericClosure' in expression
+  # Propagated inputs of direct dependencies join the dependent's inputs.
+  assert 'propagatedOf = value:' in expression
+  assert '(value.propagatedBuildInputs or [ ])' in expression
+  assert '(value.propagatedNativeBuildInputs or [ ])' in expression
+  assert 'expanded = builtins.genericClosure {' in expression
   assert 'fetchable = value:' in expression
   assert '((src ? url) || (src.urls or [ ]) != [ ])' in expression
   assert '((src.outputHash or "") != "")' in expression
@@ -150,11 +155,14 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'isTransformedSource = value:' in expression
   assert 'sourceTransformed rawSrc 4 then "patched"' in expression
   assert 'sourceRoot = sourceRoot;' in expression
+  assert 'sourceRootFromPostUnpack = sourceRootFromPostUnpack;' in expression
   assert 'postPatchSourceRoot =' in expression
+  assert 'postUnpackSourceRoot =' in expression
+  assert r'sourceRoot\\+=' in expression
   assert 'builtins.match' in expression
   assert '[[:space:]]*(pushd[[:space:]]+|cd[[:space:]]+)' in expression
-  assert 'declared = effective.sourceRoot or "";' in expression
-  assert 'declared != ""' in expression
+  assert 'declaredSourceRoot = effective.sourceRoot or "";' in expression
+  assert 'declaredSourceRoot != ""' in expression
   assert 'hasPyproject = (effective.pyproject or false) == true;' in expression
   assert '|| hasPyproject' in expression
   assert 'fixedOutputHashFromDrv = drvPath:' in expression
@@ -595,6 +603,12 @@ def test_package_from_nix_strips_default_source_root() -> None:
   value = package_from_nix(payload(sourceRoot='hello-2.12.3'))
   assert value.source_root == ''
   assert 'source_root=' not in render_package(value)
+
+
+def test_package_from_nix_keeps_post_unpack_subdirectory() -> None:
+  value = package_from_nix(payload(sourceRoot='source', sourceRootFromPostUnpack=True))
+  assert value.source_root == 'source'
+  assert "  source_root='source'," in render_package(value)
 
 
 def test_package_from_nix_rejects_parent_source_root() -> None:

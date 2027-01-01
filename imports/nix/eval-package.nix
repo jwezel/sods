@@ -633,11 +633,38 @@ let
         in
         if dir == "" then ""
         else builtins.replaceStrings [ "\"" ] [ "" ] dir;
-      sourceRoot =
+      # Some recipes select a subdirectory in ``postUnpack`` instead of the
+      # ``sourceRoot`` attribute (for example icu4c's
+      # ``sourceRoot=''${sourceRoot}/source`` or Haskell subset builds using
+      # ``sourceRoot+=/subdir``).  Parse those shell assignments so the
+      # unpacked source enters the same directory.
+      postUnpackSourceRoot =
         let
-          declared = effective.sourceRoot or "";
+          postUnpack = effective.postUnpack or null;
+          text = if builtins.isString postUnpack then postUnpack else "";
+          patterns = [
+            "sourceRoot=\"?[$][{]sourceRoot[}]/([^[:space:];\"']+)"
+            "sourceRoot=\"?[$]sourceRoot/([^[:space:];\"']+)"
+            "sourceRoot\\+=\"?/([^[:space:];\"']+)"
+          ];
+          extract = pattern:
+            let
+              parts = builtins.split pattern text;
+            in
+            if builtins.length parts > 1 then
+              let captured = builtins.elemAt parts 1;
+              in if builtins.isList captured && captured != [ ] then builtins.head captured else ""
+            else "";
+          matches = builtins.filter (value: value != "") (map extract patterns);
         in
-        if builtins.isString declared && declared != "" then declared
+        if matches != [ ] then builtins.head matches else "";
+      declaredSourceRoot = effective.sourceRoot or "";
+      sourceRootFromPostUnpack =
+        !(builtins.isString declaredSourceRoot && declaredSourceRoot != "")
+        && postUnpackSourceRoot != "";
+      sourceRoot =
+        if builtins.isString declaredSourceRoot && declaredSourceRoot != "" then declaredSourceRoot
+        else if sourceRootFromPostUnpack then postUnpackSourceRoot
         else postPatchSourceRoot;
       srcUrl =
         if fetchSource == null then null
@@ -785,6 +812,7 @@ let
       cmakeBuildDir = cmakeBuildDir;
       dontUseCmakeBuildDir = dontUseCmakeBuildDir;
       sourceRoot = sourceRoot;
+      sourceRootFromPostUnpack = sourceRootFromPostUnpack;
       sourceReason = sourceReason;
       source =
         if sourceMetadata == null then null

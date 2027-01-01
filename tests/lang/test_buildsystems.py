@@ -28,6 +28,7 @@ from sods.pkgs.buildsystems import (
   PERL_CONFIGURE_SCRIPT,
   PERL_ENVIRONMENT_SCRIPT,
   PERL_INSTALL_SCRIPT,
+  PYTHON_BUILD_ENVIRONMENT_SCRIPT,
   PYTHON_BUILD_SCRIPT,
   RUBY_GEM_INSTALL_SCRIPT,
   RUBY_GEM_UNPACK_SCRIPT,
@@ -173,6 +174,26 @@ def test_gnu_environment_exposes_host_aclocal_macros() -> None:
   assert '[ -d "$directory" ]' in script
 
 
+def test_gnu_environment_collects_xml_catalogs_from_inputs(tmp_path: Path) -> None:
+  docbook = tmp_path / 'docbook'
+  stylesheet = docbook / 'share' / 'xml' / 'docbook-xsl-nons'
+  stylesheet.mkdir(parents=True)
+  catalog = stylesheet / 'catalog.xml'
+  catalog.write_text('<catalog/>', encoding='utf-8')
+  probe = '\nprintf "%s" "$XML_CATALOG_FILES"'
+  result = subprocess.run(
+    ['bash', '-e', '-c', GNU_ENVIRONMENT_SCRIPT.value + probe],
+    env={
+      'PATH': os.environ['PATH'],
+      'SODS_INPUTS': f'docbook-xsl-nons={docbook}\n',
+    },
+    capture_output=True,
+    text=True,
+  )
+  assert result.returncode == 0, result.stderr
+  assert str(catalog) in result.stdout.split()
+
+
 def test_build_environment_keeps_libc_inputs_off_loader_path(tmp_path: Path) -> None:
   # A C library input on LD_LIBRARY_PATH breaks every host tool that starts
   # with the host dynamic loader (glibc-locales died in /bin/sh with
@@ -188,6 +209,7 @@ def test_build_environment_keeps_libc_inputs_off_loader_path(tmp_path: Path) -> 
     GNU_ENVIRONMENT_SCRIPT,
     CMAKE_ENVIRONMENT_SCRIPT,
     MESON_ENVIRONMENT_SCRIPT,
+    PYTHON_BUILD_ENVIRONMENT_SCRIPT,
   ):
     result = subprocess.run(
       ['bash', '-e', '-c', script.value + probe],
@@ -430,6 +452,7 @@ def test_environment_scripts_skip_libc_inputs() -> None:
     GNU_ENVIRONMENT_SCRIPT,
     CMAKE_ENVIRONMENT_SCRIPT,
     MESON_ENVIRONMENT_SCRIPT,
+    PYTHON_BUILD_ENVIRONMENT_SCRIPT,
   ):
     assert '[ ! -e "$prefix/$directory/libc.so.6" ]' in script.value
 

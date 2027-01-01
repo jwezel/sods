@@ -319,6 +319,12 @@ for entry in ${SODS_INPUTS:-}; do
   prefix=${entry#*=}
   for directory in lib lib64; do
     if [ -d "$prefix/$directory" ]; then
+      # Shared-library Python interpreters (built with --enable-shared) need
+      # their own libpython on the loader path; skip any foreign libc.so.6 so
+      # host tools keep using the host dynamic loader.
+      if [ ! -e "$prefix/$directory/libc.so.6" ]; then
+        LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$prefix/$directory
+      fi
       LIBRARY_PATH=${LIBRARY_PATH:+$LIBRARY_PATH:}$prefix/$directory
     fi
   done
@@ -326,12 +332,45 @@ for entry in ${SODS_INPUTS:-}; do
     CPATH=${CPATH:+$CPATH:}$prefix/include
   fi
 done
-export LIBRARY_PATH CPATH''')
+export LD_LIBRARY_PATH LIBRARY_PATH CPATH''')
 
 
 # Let pkg-config, the compiler, and the dynamic loader find libraries supplied
 # by SODS inputs during autotools builds.
 GNU_ENVIRONMENT_SCRIPT = Text(PYTHON_ENVIRONMENT_SCRIPT.value + '''
+# Perl modules supplied by SODS inputs are found through PERL5LIB.  This also
+# covers autotools packages that use perl scripts (for example intltool needs
+# XML::Parser and gtk-doc needs its perl helpers).
+add_perl5lib() {
+  case ":${PERL5LIB:-}:" in
+    *":$1:"*) ;;
+    *) PERL5LIB=${PERL5LIB:+$PERL5LIB:}$1 ;;
+  esac
+}
+for entry in ${SODS_INPUTS:-}; do
+  prefix=${entry#*=}
+  base="$prefix/lib/perl5"
+  if [ -d "$base" ]; then
+    add_perl5lib "$base"
+    # Add only versioned, site/vendor and architecture library roots.  Adding
+    # every module subdirectory would put e.g. ``5.42.3/Net`` on @INC and let
+    # ``Net/Config.pm`` shadow the core ``Config.pm`` for Module::Build.
+    for directory in $(find "$base" -mindepth 1 -maxdepth 3 -type d \\( -name 'site_perl' -o -name 'vendor_perl' -o -name '[0-9]*' -o -name '*-*' \\) 2>/dev/null | sort); do
+      add_perl5lib "$directory"
+    done
+    # Nixpkgs propagates perl module dependencies through the build
+    # environment; in SODS each module records its full PERL5LIB closure so
+    # consumers that only declare the direct input still find transitive
+    # modules such as ExtUtils::Config.
+    if [ -f "$base/.sods-perl5lib" ]; then
+      while IFS= read -r directory; do
+        [ -n "$directory" ] && add_perl5lib "$directory"
+      done < "$base/.sods-perl5lib"
+    fi
+  fi
+done
+export PERL5LIB
+export PERL_MM_USE_DEFAULT=1
 for entry in ${SODS_INPUTS:-}; do
   prefix=${entry#*=}
   for directory in lib/pkgconfig lib/x86_64-linux-gnu/pkgconfig share/pkgconfig; do
@@ -357,6 +396,12 @@ for entry in ${SODS_INPUTS:-}; do
   if [ -d "$prefix/share/aclocal" ]; then
     ACLOCAL_PATH=${ACLOCAL_PATH:+$ACLOCAL_PATH:}$prefix/share/aclocal
   fi
+  for directory in "$prefix/share/xml" "$prefix/xml/dtd" "$prefix/xml/xsl"; do
+    [ -d "$directory" ] || continue
+    for catalog in $(find "$directory" -name catalog.xml); do
+      XML_CATALOG_FILES=${XML_CATALOG_FILES:+$XML_CATALOG_FILES }$catalog
+    done
+  done
 done
 # The Nix importer treats pkg-config as a host-provided build tool, so its
 # Autoconf macros (pkg.m4) never arrive as SODS inputs.  An automake supplied
@@ -369,6 +414,11 @@ for directory in /usr/share/aclocal /usr/local/share/aclocal; do
   fi
 done
 export ACLOCAL_PATH
+# An empty initial value prevents libxml2 tools from consulting the host
+# ``/etc/xml/catalog``; inputs contribute their own catalog.xml files above,
+# matching Nixpkgs' find-xml-catalogs setup hook.
+XML_CATALOG_FILES=${XML_CATALOG_FILES:-}
+export XML_CATALOG_FILES
 export CPATH
 export LD_LIBRARY_PATH
 export LIBRARY_PATH
@@ -577,10 +627,10 @@ openssl_build_system = BuildSystem(
 
 # CPAN-style perl modules configure with ``perl Makefile.PL`` (ExtUtils::
 # MakeMaker) or ``perl Build.PL`` (Module::Build) instead of an autotools
-# ``configure`` script.  Dependencies are found through ``PERL5LIB`` pointing
-# at every input's ``lib/perl5`` tree and are installed into the package's own
-# output through ``INSTALL_BASE``.  The Nixpkgs perl builder uses the same
-# ``buildPerlPackage`` conventions.
+# ``configure`` script.  Dependencies are found through the ``PERL5LIB``
+# exported by ``GNU_ENVIRONMENT_SCRIPT`` for every input's ``lib/perl5`` tree
+# and are installed into the package's own output through ``INSTALL_BASE``.
+# The Nixpkgs perl builder uses the same ``buildPerlPackage`` conventions.
 _PERL_INTERPRETER_FUNCTION = '''sods_perl() {
   root=$(printf '%s\\n' "${SODS_INPUTS:-}" |
     sed -n 's/^perl=//p; s/^perl-[0-9][0-9.]*=//p' | head -n 1)
@@ -591,38 +641,7 @@ _PERL_INTERPRETER_FUNCTION = '''sods_perl() {
   command -v perl
 }'''
 
-PERL_ENVIRONMENT_SCRIPT = Text(GNU_ENVIRONMENT_SCRIPT.value + '''
-
-add_perl5lib() {
-  case ":${PERL5LIB:-}:" in
-    *":$1:"*) ;;
-    *) PERL5LIB=${PERL5LIB:+$PERL5LIB:}$1 ;;
-  esac
-}
-for entry in ${SODS_INPUTS:-}; do
-  prefix=${entry#*=}
-  base="$prefix/lib/perl5"
-  if [ -d "$base" ]; then
-    add_perl5lib "$base"
-    # Add only versioned, site/vendor and architecture library roots.  Adding
-    # every module subdirectory would put e.g. ``5.42.3/Net`` on @INC and let
-    # ``Net/Config.pm`` shadow the core ``Config.pm`` for Module::Build.
-    for directory in $(find "$base" -mindepth 1 -maxdepth 3 -type d \\( -name 'site_perl' -o -name 'vendor_perl' -o -name '[0-9]*' -o -name '*-*' \\) 2>/dev/null | sort); do
-      add_perl5lib "$directory"
-    done
-    # Nixpkgs propagates perl module dependencies through the build
-    # environment; in SODS each module records its full PERL5LIB closure so
-    # consumers that only declare the direct input still find transitive
-    # modules such as ExtUtils::Config.
-    if [ -f "$base/.sods-perl5lib" ]; then
-      while IFS= read -r directory; do
-        [ -n "$directory" ] && add_perl5lib "$directory"
-      done < "$base/.sods-perl5lib"
-    fi
-  fi
-done
-export PERL5LIB
-export PERL_MM_USE_DEFAULT=1''')
+PERL_ENVIRONMENT_SCRIPT = Text(GNU_ENVIRONMENT_SCRIPT.value)
 
 PERL_CONFIGURE_SCRIPT = Text(_PERL_INTERPRETER_FUNCTION + '''
 perl=$(sods_perl || true)
