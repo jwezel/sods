@@ -17,6 +17,8 @@ from sods.pkgs.buildsystems import (
   FONT_INSTALL_SCRIPT,
   GNU_ENVIRONMENT_SCRIPT,
   GNU_OUT_OF_TREE_CONFIGURE_SCRIPT,
+  GNU_OUT_OF_TREE_INSTALL_SCRIPT,
+  INSTALL_SCRIPT,
   JAR_INSTALL_SCRIPT,
   MESON_CONFIGURE_SCRIPT,
   MESON_ENVIRONMENT_SCRIPT,
@@ -267,7 +269,8 @@ def test_gnu_out_of_tree_phases_configure_and_build_in_build_directory(
   assert 'make -C build -j"${SODS_JOBS:-1}"' in build[0].script.value
   install = gnu_out_of_tree_build_system.phases.get('install').steps
   assert isinstance(install[0], Shell)
-  assert install[0].script.value == 'make -C build install'
+  assert install[0].script is GNU_OUT_OF_TREE_INSTALL_SCRIPT
+  assert 'make -C build install "$@"' in install[0].script.value
   stub = tmp_path / 'configure'
   stub.write_text(
     '#!/bin/sh\nprintf "%s\\n" "$PWD" > marker\nprintf "%s\\n" "$@" >> marker\n',
@@ -292,6 +295,47 @@ def test_gnu_out_of_tree_phases_configure_and_build_in_build_directory(
   assert '--prefix=' in recorded[1]
   assert '--enable-add-ons' in recorded
   assert '--with-headers=/headers/include' in recorded
+
+
+def test_install_scripts_pass_install_flags_with_output_path(tmp_path: Path) -> None:
+  '''Nixpkgs installFlags (for example glibc's sysconfdir=$(out)/etc) reach make.'''
+  tools = tmp_path / 'tools'
+  tools.mkdir()
+  make = tools / 'make'
+  make.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$PWD/make.args"\n')
+  make.chmod(0o755)
+  work = tmp_path / 'work'
+  (work / 'build').mkdir(parents=True)
+  out = tmp_path / 'out'
+  environment = {
+    'PATH': f'{tools}:{os.environ["PATH"]}',
+    'out': str(out),
+    'SODS_INSTALL_FLAGS': 'sysconfdir=@OUT@/etc\nDOCDIR=@OUT@/share/doc\n',
+  }
+  for script, directory in (
+    (INSTALL_SCRIPT, work),
+    (GNU_OUT_OF_TREE_INSTALL_SCRIPT, work),
+  ):
+    result = subprocess.run(
+      ['/bin/sh', '-e', '-c', script.value],
+      cwd=directory,
+      env=environment,
+      capture_output=True,
+      text=True,
+      check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    recorded = (directory / 'make.args').read_text(encoding='utf-8').splitlines()
+    if script is INSTALL_SCRIPT:
+      assert recorded == ['install', f'sysconfdir={out}/etc', f'DOCDIR={out}/share/doc']
+    else:
+      assert recorded == [
+        '-C',
+        'build',
+        'install',
+        f'sysconfdir={out}/etc',
+        f'DOCDIR={out}/share/doc',
+      ]
 
 
 def test_openssl_phases_run_perl_configure_and_install_sw() -> None:

@@ -470,20 +470,17 @@ def _source_root(
   return '/'.join(parts)
 
 
-def _build_system_flags(payload: dict[str, Any], build_name: str) -> tuple[Text, ...]:
-  '''Return static upstream flags for the package's build system.
+def _static_flags(payload: dict[str, Any], attribute: str) -> tuple[Text, ...]:
+  '''Return the static entries of a Nixpkgs flag list.
 
   Nixpkgs recipes set ``configureFlags`` (autotools), ``cmakeFlags`` and
-  ``mesonFlags`` to enable required features and paths.  The evaluation keeps
-  only flags without Nix store context (flags referencing dependencies cannot
-  be mapped to SODS inputs).  ``$(out)`` and ``${out}`` are rewritten to
-  ``@OUT@``, which the configure scripts expand to the package output at build
-  time.
+  ``mesonFlags`` to enable required features and paths, and pass
+  ``installFlags`` to ``make install`` (glibc uses it to move sysconf files
+  into the output).  The evaluation keeps only flags without Nix store
+  context (flags referencing dependencies cannot be mapped to SODS inputs).
+  ``$(out)`` and ``${out}`` are rewritten to ``@OUT@``, which the build
+  scripts expand to the package output at build time.
   '''
-  attribute = {
-    'cmake': 'cmakeFlags',
-    'meson': 'mesonFlags',
-  }.get(build_name, 'configureFlags')
   raw = payload.get(attribute)
   if not isinstance(raw, list):
     return ()
@@ -493,6 +490,15 @@ def _build_system_flags(payload: dict[str, Any], build_name: str) -> tuple[Text,
       continue
     flags.append(Text(item.replace('$(out)', '@OUT@').replace('${out}', '@OUT@')))
   return tuple(flags)
+
+
+def _build_system_flags(payload: dict[str, Any], build_name: str) -> tuple[Text, ...]:
+  '''Return static upstream configure flags for the package's build system.'''
+  attribute = {
+    'cmake': 'cmakeFlags',
+    'meson': 'mesonFlags',
+  }.get(build_name, 'configureFlags')
+  return _static_flags(payload, attribute)
 
 
 def package_from_nix(
@@ -561,6 +567,7 @@ def package_from_nix(
   source = _nix_source(payload, package_name, version)
   source_root = _source_root(payload, package_name, version, source)
   configure_flags = _build_system_flags(payload, build_name)
+  install_flags = _static_flags(payload, 'installFlags')
   env = Map()
   if build_name == 'fonts':
     font_flags = [
@@ -578,6 +585,7 @@ def package_from_nix(
       build_system=build_system,
       phases=phases,
       configure_flags=configure_flags,
+      install_flags=install_flags,
       outputs=outputs,
       source_root=source_root,
       inputs=dependencies,
@@ -659,7 +667,7 @@ def render_package(
     'from __future__ import annotations',
     '',
   ]
-  if value.env or value.configure_flags:
+  if value.env or value.configure_flags or value.install_flags:
     lines.append('from sods.core.text import Text')
   if value.env:
     lines.append('from sods.core.values import Map')
@@ -699,6 +707,11 @@ def render_package(
   if value.configure_flags:
     lines.append('  configure_flags=(')
     for flag in value.configure_flags:
+      lines.append(f'    Text({flag.value!r}),')
+    lines.append('  ),')
+  if value.install_flags:
+    lines.append('  install_flags=(')
+    for flag in value.install_flags:
       lines.append(f'    Text({flag.value!r}),')
     lines.append('  ),')
   if value.env:

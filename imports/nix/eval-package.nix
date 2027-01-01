@@ -464,6 +464,7 @@ let
       configureFlags = staticFlags "configureFlags";
       cmakeFlags = staticFlags "cmakeFlags";
       mesonFlags = staticFlags "mesonFlags";
+      installFlags = staticFlags "installFlags";
       # OpenSSL-style recipes ship a perl ``Configure`` script (capital C)
       # instead of an autotools ``configure``; they need a build system that
       # passes the host target and installs with ``make install_sw``.  The
@@ -715,6 +716,7 @@ let
       configureFlags = configureFlags;
       cmakeFlags = cmakeFlags;
       mesonFlags = mesonFlags;
+      installFlags = installFlags;
       sourceRoot = sourceRoot;
       sourceReason = sourceReason;
       source =

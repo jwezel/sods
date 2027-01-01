@@ -35,6 +35,7 @@ class Package:
   phases: Phases | None = None
   configure_flags: tuple[Text, ...] = ()
   make_flags: tuple[Text, ...] = ()
+  install_flags: tuple[Text, ...] = ()
   inputs: tuple[Package, ...] = ()
   native_inputs: tuple[Package, ...] = ()
   outputs: tuple[str, ...] = ('out',)

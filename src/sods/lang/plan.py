@@ -591,6 +591,9 @@ class PackagePlan:
         environment['SODS_SOURCE_ROOT'] = Text(package.source_root)
       environment['SODS_CONFIGURE_FLAGS'] = _flags_text(configure_flags, input_names)
       environment['SODS_MAKE_FLAGS'] = _flags_text(make_flags, input_names)
+      environment['SODS_INSTALL_FLAGS'] = _flags_text(
+        package.install_flags, input_names
+      )
       environment['SODS_PACKAGE'] = Text(package.store_name)
       environment['SODS_VERSION'] = Text(package.version)
 

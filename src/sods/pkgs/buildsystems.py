@@ -80,7 +80,25 @@ $SODS_MAKE_FLAGS
 EOF
 make -j"${SODS_JOBS:-1}" "$@"''')
 
-INSTALL_SCRIPT = Text('make install')
+# Nixpkgs recipes pass ``installFlags`` to ``make install`` (glibc sets
+# ``sysconfdir=$(out)/etc`` so its sysconf files land in the output instead of
+# the read-only sandbox ``/etc``).  Expand ``@OUT@`` the same way configure
+# flags are expanded.
+INSTALL_SCRIPT = Text('''set --
+while IFS= read -r flag; do
+  if [ -n "$flag" ]; then
+    while :; do
+      case "$flag" in
+        *@OUT@*) flag=${flag%%@OUT@*}$out${flag#*@OUT@} ;;
+        *) break ;;
+      esac
+    done
+    set -- "$@" "$flag"
+  fi
+done <<EOF
+$SODS_INSTALL_FLAGS
+EOF
+make install "$@"''')
 
 # Strip ELF files and archives the way Guix's ``strip`` phase does.  ``strip``
 # is only available for host-toolchain builds; pure builds skip this.
@@ -417,7 +435,21 @@ make -C build -j"${SODS_JOBS:-1}" "$@"''')
 
 GNU_OUT_OF_TREE_CHECK_SCRIPT = Text('make -C build check')
 
-GNU_OUT_OF_TREE_INSTALL_SCRIPT = Text('make -C build install')
+GNU_OUT_OF_TREE_INSTALL_SCRIPT = Text('''set --
+while IFS= read -r flag; do
+  if [ -n "$flag" ]; then
+    while :; do
+      case "$flag" in
+        *@OUT@*) flag=${flag%%@OUT@*}$out${flag#*@OUT@} ;;
+        *) break ;;
+      esac
+    done
+    set -- "$@" "$flag"
+  fi
+done <<EOF
+$SODS_INSTALL_FLAGS
+EOF
+make -C build install "$@"''')
 
 
 def _gnu_out_of_tree_phases() -> Phases:

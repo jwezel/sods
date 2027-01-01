@@ -66,9 +66,11 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'configureFlags = staticFlags "configureFlags";' in expression
   assert 'cmakeFlags = staticFlags "cmakeFlags";' in expression
   assert 'mesonFlags = staticFlags "mesonFlags";' in expression
+  assert 'installFlags = staticFlags "installFlags";' in expression
   assert 'configureFlags = configureFlags;' in expression
   assert 'cmakeFlags = cmakeFlags;' in expression
   assert 'mesonFlags = mesonFlags;' in expression
+  assert 'installFlags = installFlags;' in expression
   assert '(effective ? src) && effective.src != null' in expression
   assert 'else if effective ? srcs then effective.srcs' in expression
   assert 'selectFetchableSource = value:' in expression
@@ -459,6 +461,26 @@ def test_package_from_nix_passes_static_configure_flags() -> None:
     '  configure_flags=(\n'
     "    Text('--with-fontrootdir=@OUT@/share/fonts/X11'),\n"
     "    Text('--disable-docs'),\n"
+    '  ),\n'
+  ) in text
+
+
+def test_package_from_nix_passes_static_install_flags() -> None:
+  value = package_from_nix(
+    payload(
+      buildSystem='gnu',
+      installFlags=['sysconfdir=$(out)/etc', 'DOCDIR=${out}/share/doc'],
+    )
+  )
+  assert [flag.value for flag in value.install_flags] == [
+    'sysconfdir=@OUT@/etc',
+    'DOCDIR=@OUT@/share/doc',
+  ]
+  text = render_package(value)
+  assert (
+    '  install_flags=(\n'
+    "    Text('sysconfdir=@OUT@/etc'),\n"
+    "    Text('DOCDIR=@OUT@/share/doc'),\n"
     '  ),\n'
   ) in text
 

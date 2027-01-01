@@ -228,6 +228,7 @@ def test_plan_expands_input_placeholders_in_flags(store: LocalStore) -> None:
       Text('--prefix=@OUT@'),
     ),
     make_flags=(Text('BASE=@INPUT:placeholder-base-1.0@'),),
+    install_flags=(Text('SYSCONFDIR=@INPUT:placeholder-base@/etc'),),
     impure_host_toolchain=True,
   )
   plan = PackagePlan(store, system=SYSTEM)
@@ -242,6 +243,9 @@ def test_plan_expands_input_placeholders_in_flags(store: LocalStore) -> None:
   assert paths['out'] in flags.context
   assert paths['dev'] in flags.context
   assert derivation.env['SODS_MAKE_FLAGS'].value == f'BASE={paths["out"].path}'
+  install = derivation.env['SODS_INSTALL_FLAGS']
+  assert install.value == f'SYSCONFDIR={paths["out"].path}/etc'
+  assert paths['out'] in install.context
 
 
 def test_plan_expands_input_placeholders_in_phases(
