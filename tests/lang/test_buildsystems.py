@@ -342,7 +342,7 @@ def test_setuptools_phases_install_without_pip_and_build_dist() -> None:
   assert 'setup.py install' in PYTHON_BUILD_SCRIPT.value
   assert 'setup.py sdist --dist-dir="$dist"' in PYTHON_BUILD_SCRIPT.value
   assert '${dist:-}' in PYTHON_BUILD_SCRIPT.value
-  assert "import setuptools" in PYTHON_BUILD_SCRIPT.value
+  assert 'import setuptools' in PYTHON_BUILD_SCRIPT.value
   assert 'SETUPTOOLS_SCM_PRETEND_VERSION' in PYTHON_BUILD_SCRIPT.value
   assert 'pyproject.toml' in PYTHON_BUILD_SCRIPT.value
   assert 'setuptools_scm' in PYTHON_BUILD_SCRIPT.value
@@ -352,6 +352,22 @@ def test_setuptools_phases_install_without_pip_and_build_dist() -> None:
   assert 'entry_points' in PYTHON_BUILD_SCRIPT.value
   assert "read_configuration('pyproject.toml', True)" in PYTHON_BUILD_SCRIPT.value
   assert 'use_pyproject=1' in PYTHON_BUILD_SCRIPT.value
+
+
+def test_python_build_script_activates_setuptools_distutils_shim() -> None:
+  '''Legacy setup.py scripts import distutils, dropped from Python 3.12.
+
+  setuptools only aliases distutils from its distutils-precedence.pth, which
+  does not run for a SODS input that is merely on PYTHONPATH, so setup.py must
+  be launched through a wrapper that imports setuptools first.
+  '''
+  script = PYTHON_BUILD_SCRIPT.value
+  assert 'run_setup_py() {' in script
+  assert '"$python" -c "$SODS_SETUP_PY"' in script
+  assert 'runpy.run_path(sys.argv[0], run_name="__main__")' in script
+  assert 'import setuptools  # noqa: F401' in script
+  assert 'run_setup_py setup.py sdist --dist-dir="$dist"' in script
+  assert 'run_setup_py setup.py install' in script
 
 
 def test_documentation_phase_compresses_man_and_info() -> None:

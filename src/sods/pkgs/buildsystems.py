@@ -39,7 +39,8 @@ fi''')
 # autogen.sh) need that project script instead; Nixpkgs runs it in
 # preConfigure for such packages, so fall back to it when plain autoreconf
 # fails.
-BOOTSTRAP_SCRIPT = Text('''if [ ! -x ./configure ] && { [ -f configure.ac ] || [ -f configure.in ]; }; then
+BOOTSTRAP_SCRIPT = Text(
+  '''if [ ! -x ./configure ] && { [ -f configure.ac ] || [ -f configure.in ]; }; then
   if ! autoreconf -vif; then
     if [ ! -f ./autogen.sh ]; then
       echo 'bootstrap: autoreconf failed and no autogen.sh is available' >&2
@@ -48,7 +49,8 @@ BOOTSTRAP_SCRIPT = Text('''if [ ! -x ./configure ] && { [ -f configure.ac ] || [
     echo 'bootstrap: autoreconf failed; running autogen.sh' >&2
     if [ -x ./autogen.sh ]; then ./autogen.sh; else sh ./autogen.sh; fi
   fi
-fi''')
+fi'''
+)
 
 # Plain Makefile packages have no configure script; match Nixpkgs' configure
 # phase, which only runs configure when one exists.
@@ -860,6 +862,24 @@ mkdir -p "$site" "$out/bin"
 if [ -n "${SODS_VERSION:-}" ]; then
   export SETUPTOOLS_SCM_PRETEND_VERSION="${SETUPTOOLS_SCM_PRETEND_VERSION:-$SODS_VERSION}"
 fi
+# Legacy setup.py scripts import ``distutils``, which the standard library
+# dropped in Python 3.12.  setuptools ships the replacement, but its
+# ``distutils-precedence.pth`` file only runs from a site directory while a
+# SODS input is merely on PYTHONPATH, so run setup.py through a launcher that
+# imports setuptools first and then executes it as ``__main__``.
+SODS_SETUP_PY='import runpy
+import sys
+
+try:
+  import setuptools  # noqa: F401
+except ImportError:
+  pass
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+'
+run_setup_py() {
+  "$python" -c "$SODS_SETUP_PY" "$@"
+}
 # A project that ships setuptools as its in-tree build backend cannot run
 # through pip until setuptools' own command entry points are installed; use
 # its setup.py directly instead (this is how setuptools bootstraps itself).
@@ -1012,14 +1032,14 @@ if not isinstance(description, str):
 (root / 'pyproject.toml').rename(root / 'pyproject.toml.sods-backup')
 PY
   fi
-  "$python" setup.py install --prefix="$out" --install-lib="$site" \\
+  run_setup_py setup.py install --prefix="$out" --install-lib="$site" \\
     --install-scripts="$out/bin" --single-version-externally-managed \\
     --record=/dev/null
 fi
 if [ -n "${dist:-}" ]; then
   if [ -f setup.py ] && "$python" -c 'import setuptools' >/dev/null 2>&1; then
     mkdir -p "$dist"
-    "$python" setup.py sdist --dist-dir="$dist"
+    run_setup_py setup.py sdist --dist-dir="$dist"
   else
     # Some sdists ship a legacy setup.py shim that imports setuptools, while
     # the project builds with another backend (flit, hatchling) and does not
