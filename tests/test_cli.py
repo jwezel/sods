@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from sods import __version__
 from sods.cli.main import main
 from sods.core.hashing import sha256
 
 
 def test_version(capsys) -> None:
   assert main(['version']) == 0
-  assert 'sods 0.2.0' in capsys.readouterr().out
+  assert f'sods {__version__}' in capsys.readouterr().out
 
 
 def test_hash_prints_guix_base32(tmp_path: Path, capsys) -> None:

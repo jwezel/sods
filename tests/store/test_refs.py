@@ -21,9 +21,7 @@ def test_scan_finds_hash_parts_in_file_contents(tmp_path: Path) -> None:
 def test_scan_finds_hash_part_inside_longer_base32_run(tmp_path: Path) -> None:
   dependency = StorePath('0' * 32, 'dependency')
   file = tmp_path / 'file'
-  file.write_bytes(
-    b'\x00' + b'1' * 5 + dependency.hash_part.encode() + b'2' * 5 + b' '
-  )
+  file.write_bytes(b'\x00' + b'1' * 5 + dependency.hash_part.encode() + b'2' * 5 + b' ')
   assert scan_references(file, [dependency]) == frozenset({dependency})
 
 

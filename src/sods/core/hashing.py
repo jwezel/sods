@@ -116,9 +116,7 @@ class Hash:
     return cls.from_base64(encoded, algorithm)
 
   @classmethod
-  def parse(
-    cls, text: str, algorithm: HashAlgorithm | str | None = None
-  ) -> Hash:
+  def parse(cls, text: str, algorithm: HashAlgorithm | str | None = None) -> Hash:
     '''Parse hex, base64, base32, or SRI, with or without an algorithm prefix.'''
     known_algorithms = {item.value for item in HashAlgorithm}
     if '-' in text and text.split('-', 1)[0] in known_algorithms:

@@ -9,20 +9,33 @@ releases are reserved for compatible fixes.
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
 ### Added
 
 - `@INPUT:<name>@` placeholders in package flags (`configure_flags`,
-  `make_flags`) and phase scripts expand to the planned store path of an
-  input, using the names `$SODS_INPUTS` exposes; `@OUT@` remains the package
-  output.
+  `make_flags`, `install_flags`) and phase scripts expand to the planned store
+  path of an input, using the names `$SODS_INPUTS` exposes; `@OUT@` remains the
+  package output.
 - Nixpkgs package importer (`sods.importers.nix`) and batch import tool
   (`tools/nix_import.py`) that converts Nixpkgs attributes into SODS package
   modules; generated output lives in the separate `jwezel/sods-packages`
-  repository.
+  repository. The importer maps `installFlags` and the Nixpkgs license `free`
+  flag into package metadata.
 - Resumable all-Nixpkgs import worker (`tools/nix_import_all.py`) and
   starfish systemd unit (`contrib/systemd/sods-nix-import.service`) that
   commits converted packages and queue entries in batches until every
   enumerated Nixpkgs attribute has an outcome.
+- Incremental public-store catch-up builder
+  (`tools/catch_up_public_store.py`) with starfish systemd service/timer:
+  builds license-compatible imported packages into `/sods/store`, signs and
+  publishes closures, publishes corresponding sources, and records per-package
+  state and failure cooldowns.
+- Public-store license and source gates: dependency manifest entries are not
+  root candidates; unfree/proprietary/unknown-license roots and dependencies
+  are excluded; source collisions use hash-prefixed filenames; closure sources
+  are merged into `SOURCES.json`.
+- `[project.urls]` metadata for PyPI, plus `sods-packages` license metadata.
 
 ### Changed
 
@@ -30,11 +43,16 @@ releases are reserved for compatible fixes.
   `jwezel/sods-packages` repository; `sods` discovers them via the
   `sods.package_sets` entry-point group.
 - `tools/nix_import.py` and `tools/nix_import_all.py` accept `--output-repo`.
+- The public cache is served only from the starfish origin; remote1 no longer
+  stores a cache mirror or failover copy.
+- Security and release documentation describe the starfish signing boundary
+  and PyPI publication step.
 
 ### Removed
 
 - `.github/workflows/nix-import.yml`, superseded by the starfish worker that
   writes to `jwezel/sods-packages`.
+- The remote1 public-cache mirror and Caddy failover configuration.
 
 ## [0.2.0] - 2026-12-21
 
@@ -83,6 +101,7 @@ releases are reserved for compatible fixes.
 - Network test verifying the public repository's signatures and payload hashes,
   and a scheduled CI job that checks it daily.
 
-[Unreleased]: https://github.com/jwezel/sods/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/jwezel/sods/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/jwezel/sods/releases/tag/v0.3.0
 [0.2.0]: https://github.com/jwezel/sods/releases/tag/v0.2.0
 [0.1.0]: https://github.com/jwezel/sods/releases/tag/v0.1.0
