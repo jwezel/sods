@@ -105,6 +105,24 @@ def test_relative_local_origin_resolves_against_repository_root(
   assert Path(path.path).read_bytes() == payload
 
 
+def test_relative_local_origin_resolves_from_installed_package(
+  store: LocalStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  '''Built-in patch paths resolve from the installed package layout too.'''
+  relative = 'src/sods/pkgs/patches/readline-8.2/readline82-001'
+  payload = (Path(__file__).resolve().parents[2] / relative).read_bytes()
+  monkeypatch.setattr('sods.lang.plan._REPOSITORY_ROOT', tmp_path / 'checkout')
+  value = origin(
+    'readline82-001',
+    sha256(payload),
+    method='local',
+    path=relative,
+  )
+  monkeypatch.chdir(tmp_path)
+  path = ensure_origin(store, value)
+  assert Path(path.path).read_bytes() == payload
+
+
 def test_relative_local_origin_stays_relative_to_the_working_directory(
   store: LocalStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

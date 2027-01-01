@@ -41,6 +41,7 @@ from sods.store.store import Store
 _USER_AGENT = 'sods/0.2'
 
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+_PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _local_origin_path(path: Path | str) -> Path:
@@ -48,14 +49,20 @@ def _local_origin_path(path: Path | str) -> Path:
 
   Built-in recipes name their patch files relative to the repository root
   (``src/sods/pkgs/patches/...``), which breaks when the build runs from any
-  other directory.  User origins stay relative to the working directory; the
-  repository candidate is only tried when the path does not exist there.
+  other directory.  Installed wheels place the same files under the ``sods``
+  package (``sods/pkgs/patches/...``), so try the package root as well.  User
+  origins stay relative to the working directory; the fallback candidates are
+  only tried when the path does not exist there.
   '''
   candidate = Path(path)
-  if not candidate.is_absolute() and not candidate.exists():
-    repository_candidate = _REPOSITORY_ROOT / candidate
-    if repository_candidate.exists():
-      return repository_candidate
+  if candidate.is_absolute() or candidate.exists():
+    return candidate
+  candidates = [_REPOSITORY_ROOT / candidate]
+  if candidate.parts[:2] == ('src', 'sods'):
+    candidates.append(_PACKAGE_ROOT.joinpath(*candidate.parts[2:]))
+  for fallback in candidates:
+    if fallback.exists():
+      return fallback
   return candidate
 
 

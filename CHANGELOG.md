@@ -9,12 +9,19 @@ releases are reserved for compatible fixes.
 
 ## [Unreleased]
 
+## [0.3.1] - 2027-01-01
+
 ### Fixed
 
 - The Nix importer resolves the Nixpkgs cmake recipe variables `cmakeDir` and
   `cmakeBuildDir` into the package `source_root`, so CMake recipes that keep
   `CMakeLists.txt` in a subdirectory (for example `lz4`) configure and build
   instead of failing with a missing `CMakeLists.txt`.
+- Built-in local patch origins now resolve in the installed wheel layout
+  (`sods/pkgs/patches/...` inside site-packages) when `sods` is installed from
+  a wheel or pipx. Previously they only resolved via the repository root, so
+  running `sods install bash` outside a source checkout failed with
+  `readline82-001: cannot read source`.
 
 ## [0.3.0] - 2027-01-01
 
@@ -109,7 +116,8 @@ releases are reserved for compatible fixes.
 - Network test verifying the public repository's signatures and payload hashes,
   and a scheduled CI job that checks it daily.
 
-[Unreleased]: https://github.com/jwezel/sods/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/jwezel/sods/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/jwezel/sods/releases/tag/v0.3.1
 [0.3.0]: https://github.com/jwezel/sods/releases/tag/v0.3.0
 [0.2.0]: https://github.com/jwezel/sods/releases/tag/v0.2.0
 [0.1.0]: https://github.com/jwezel/sods/releases/tag/v0.1.0
