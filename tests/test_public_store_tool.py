@@ -149,6 +149,18 @@ def test_license_gate_excludes_unfree_and_unknown() -> None:
   assert tool._license_allowed(None) is False
 
 
+def test_package_graph_checks_dependency_licenses() -> None:
+  tool = _load_tool()
+  from sods.pkgs.package import Package
+
+  dependency = Package('dep', '1', license='Unfree')
+  root = Package('root', '1', license='MIT', inputs=(dependency,))
+  graph = tool._package_graph(root)
+  assert {package.name for package in graph} == {'root', 'dep'}
+  assert tool._package_allowed(root) is True
+  assert tool._package_allowed(dependency) is False
+
+
 def test_dependency_manifest_entries_are_not_root_candidates() -> None:
   tool = _load_tool()
   manifest = {
