@@ -682,22 +682,50 @@ let
             withResolvedUrl = if fetchSource ? resolvedUrl then resolved ++ [ fetchSource.resolvedUrl ] else resolved;
           in builtins.filter isFetchUrl withResolvedUrl;
       licenseValue = meta.license or "";
-      license =
-        if licenseValue == "" then ""
-        else if builtins.isString licenseValue then licenseValue
-        else if builtins.isList licenseValue then
+      # Nixpkgs describes a license as an expression tree (``licenseType``:
+      # ``simple``/``compound``/``exception``/``plus``).  Compound expressions
+      # (``MIT OR Apache-2.0``), exceptions (``Apache-2.0 WITH
+      # LLVM-exception``) and simple licenses without an SPDX id (public
+      # domain) carry no top-level ``spdxId``: reading one directly reported an
+      # empty license, and the public store excludes every package whose graph
+      # carries an unknown or empty license.  ``lib.licenses.toSPDX`` renders
+      # the whole expression as an SPDX string; the short or full name keeps
+      # legacy attrsets without an SPDX id non-empty.
+      licenseName = item:
+        let
+          rendered =
+            if builtins.isAttrs item && item ? licenseType
+               && pkgs.lib ? licenses && pkgs.lib.licenses ? toSPDX
+            then
+              let attempt = builtins.tryEval (pkgs.lib.licenses.toSPDX item);
+              in if attempt.success then attempt.value else ""
+            else "";
+        in
+        if rendered != "" then rendered
+        else if builtins.isAttrs item && item ? spdxId && item.spdxId != null then item.spdxId
+        else if builtins.isAttrs item && item ? shortName && item.shortName != null then item.shortName
+        else if builtins.isAttrs item && item ? fullName && item.fullName != null then item.fullName
+        else "";
+      licenseText = value:
+        if builtins.isString value then value
+        else if builtins.isList value then
           builtins.concatStringsSep " OR " (
-            map (item: if builtins.isString item then item else (item.spdxId or "")) licenseValue
+            builtins.filter (text: text != "") (map licenseText value)
           )
-        else (licenseValue.spdxId or "");
+        else licenseName value;
+      license = if licenseValue == "" then "" else licenseText licenseValue;
       licenseFree =
         let
           itemFree = item:
-            if builtins.isAttrs item && item ? free && builtins.isBool item.free
-            then item.free
+            if !(builtins.isAttrs item) then null
+            else if item ? licenseType && pkgs.lib ? licenses && pkgs.lib.licenses ? isFree
+            then
+              let attempt = builtins.tryEval (pkgs.lib.licenses.isFree item);
+              in if attempt.success then attempt.value else null
+            else if item ? free && builtins.isBool item.free then item.free
             else null;
           values =
-            if builtins.isString licenseValue then [ ]
+            if builtins.isString licenseValue || licenseValue == "" then [ ]
             else if builtins.isList licenseValue then licenseValue
             else [ licenseValue ];
           flags = map itemFree values;

@@ -2262,3 +2262,66 @@ def test_stale_check_skip_refresh_skips_other_variant(
     encoding='utf-8'
   )
   assert "  phases=gnu_build_system.phases.skip('check')," in variant
+
+
+def test_stale_dependency_module_gains_license_metadata(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency_node = graph['depdemo.drv']
+  assert isinstance(dependency_node, dict)
+  dependency_node['license'] = 'MIT OR Apache-2.0'
+  dependency_node['licenseFree'] = True
+  stale = _existing_gnu_module('depdemo').replace(
+    "  license='MIT',\n", "  license='',\n"
+  )
+  module = _write_existing_module(repo, 'depdemo', stale)
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True, exist_ok=True)
+  manifest_path.write_text(
+    json.dumps(_manifest_with_dependencies(['depdemo']), indent=2) + '\n',
+    encoding='utf-8',
+  )
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 1 imported, 0 queued' in capsys.readouterr().out
+  text = module.read_text(encoding='utf-8')
+  assert "  license='MIT OR Apache-2.0',\n" in text
+  assert "  license_free=True,\n  synopsis='Demo package',\n" in text
+  compile(text, 'nix_depdemo.py', 'exec')
+  # A second pass over the refreshed graph is a no-op.
+  manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  assert tool._refresh_licenses(repo, metadata, manifest) == []  # type: ignore[attr-defined]
+  assert module.read_text(encoding='utf-8') == text
+
+
+def test_license_refresh_keeps_known_license_and_hand_edited_modules(
+  tmp_path: Path,
+) -> None:
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency_node = graph['depdemo.drv']
+  assert isinstance(dependency_node, dict)
+  dependency_node['license'] = ''
+  custom = _write_existing_module(
+    repo, 'depdemo', _existing_gnu_module('depdemo', header=False)
+  )
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True, exist_ok=True)
+  manifest_path.write_text(
+    json.dumps(_manifest_with_dependencies(['depdemo']), indent=2) + '\n',
+    encoding='utf-8',
+  )
+  tool = _load_tool()
+  manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  assert tool._refresh_licenses(repo, metadata, manifest) == []  # type: ignore[attr-defined]
+  assert custom.read_text(encoding='utf-8') == _existing_gnu_module(
+    'depdemo', header=False
+  )

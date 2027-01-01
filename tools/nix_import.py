@@ -474,6 +474,89 @@ def _refresh_check_phase_skips(
   return refreshed
 
 
+def _refresh_licenses(
+  output_repo: Path,
+  metadata: dict[str, Any],
+  manifest: dict[str, dict[str, Any]] | None = None,
+) -> list[str]:
+  '''Backfill license metadata into stale generated modules.
+
+  Generated dependency modules are reused by name, so modules rendered before
+  the importer read Nixpkgs license expressions (and carried
+  ``license_free``) keep an empty ``license``.  The public store then excludes
+  every package whose graph includes one of them, so permissive packages never
+  publish (MIT-licensed Rust crates were blocked by ``llvm`` and
+  ``rust-analyzer``, whose compound licenses evaluated to nothing).  Walk the
+  evaluated graph and fill in the license the current importer renders; a
+  module that already carries ``license_free`` or was edited by hand stays
+  untouched.
+  '''
+  graph = metadata.get('dependencyGraph')
+  if not isinstance(graph, dict):
+    return []
+  refreshed: list[str] = []
+  seen: set[str] = set()
+  known = manifest or {}
+  owners = _module_owners(known)
+  for node in graph.values():
+    if not isinstance(node, dict):
+      continue
+    try:
+      value = package_from_nix(node)
+    except SodsError:
+      continue
+    module = _graph_module_name(known, owners, value.name)
+    if module is None or module in seen:
+      continue
+    seen.add(module)
+    path = _module_path(output_repo, module)
+    try:
+      text = path.read_text(encoding='utf-8')
+    except OSError:
+      continue
+    if not text.startswith(GENERATED_MODULE_HEADER):
+      continue
+    if 'license_free=' in text:
+      continue
+    match = re.search(r'^  license=.*,$', text, re.MULTILINE)
+    if match is None:
+      continue
+    if not _module_matches_package(output_repo, module, value):
+      continue
+    current_text = match.group(0)[len('  license=') : -1]
+    current_license = ''
+    try:
+      parsed = ast.literal_eval(current_text)
+    except (SyntaxError, ValueError):
+      parsed = None
+    if isinstance(parsed, str):
+      current_license = parsed
+    if current_license != '' and value.license == '':
+      # Never replace a known license with the empty metadata default.
+      continue
+    updated = text
+    if value.license != current_license:
+      updated = (
+        text[: match.start()] + f'  license={value.license!r},' + text[match.end() :]
+      )
+    if value.license_free is not None:
+      line = f'  license_free={value.license_free!r},\n'
+      synopsis = re.search(r'^  synopsis=', updated, re.MULTILINE)
+      if synopsis is not None:
+        updated = updated[: synopsis.start()] + line + updated[synopsis.start() :]
+      else:
+        updated = updated.replace(
+          f'  license={value.license!r},',
+          f'  license={value.license!r},\n  license_free={value.license_free!r},',
+          1,
+        )
+    if updated == text:
+      continue
+    _write_if_changed(path, updated)
+    refreshed.append(module)
+  return refreshed
+
+
 def _refresh_dependency_inputs(
   output_repo: Path,
   metadata: dict[str, Any],
@@ -1209,6 +1292,7 @@ def run_import(
       _refresh_build_systems(output_root, metadata, manifest)
       _refresh_build_system_flags(output_root, metadata, manifest)
       _refresh_check_phase_skips(output_root, metadata, manifest)
+      _refresh_licenses(output_root, metadata, manifest)
       _refresh_dependency_inputs(output_root, metadata, manifest)
       alias_attr = metadata.get('aliasOf')
       if isinstance(alias_attr, str) and alias_attr and alias_attr != attr:
