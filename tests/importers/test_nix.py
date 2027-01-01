@@ -60,9 +60,9 @@ def test_eval_package_nix_follows_wrapper_sources() -> None:
   assert 'dontInstallWebfonts = effective.dontInstallWebfonts or false;' in expression
   assert 'staticFlags = name:' in expression
   assert 'raw = effective.${name} or [ ];' in expression
-  assert 'item: builtins.isString item && builtins.getContext item == { }' in (
-    expression
-  )
+  assert 'placeholders = map builtins.placeholder (' in expression
+  assert 'hasPlaceholder = item:' in expression
+  assert '&& !(hasPlaceholder item)' in expression
   assert 'configureFlags = staticFlags "configureFlags";' in expression
   assert 'cmakeFlags = staticFlags "cmakeFlags";' in expression
   assert 'mesonFlags = staticFlags "mesonFlags";' in expression
@@ -533,6 +533,21 @@ def test_package_from_nix_skips_store_path_configure_flags() -> None:
     )
   )
   assert [flag.value for flag in value.configure_flags] == ['--disable-x']
+
+
+def test_package_from_nix_skips_placeholder_path_configure_flags() -> None:
+  # ``builtins.placeholder "out"`` paths have no Nix string context, so the
+  # evaluator keeps them; they point at no store path and must be dropped.
+  value = package_from_nix(
+    payload(
+      configureFlags=[
+        '-Dsysconfdir_install=/02qcpld1y6xhs5gz9bchpxaw0xdhmsp5dv88lh25r2ss44kh8dxz/etc',
+        '--bindir=/02qcpld1y6xhs5gz9bchpxaw0xdhmsp5dv88lh25r2ss44kh8dxz/bin',
+        '-Dtests=false',
+      ]
+    )
+  )
+  assert [flag.value for flag in value.configure_flags] == ['-Dtests=false']
 
 
 def test_package_from_nix_applies_source_root() -> None:

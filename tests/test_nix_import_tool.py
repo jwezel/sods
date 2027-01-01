@@ -840,6 +840,7 @@ def test_stale_dependency_module_gains_static_build_flags(
   dependency_node['configureFlags'] = [
     '--enable-demo',
     '--with-datadir=$(out)/share',
+    '--with-devlib=/02qcpld1y6xhs5gz9bchpxaw0xdhmsp5dv88lh25r2ss44kh8dxz/lib',
     '--with-expat=/nix/store/00000000000000000000000000000000-expat',
   ]
   root = graph['root.drv']
@@ -861,6 +862,7 @@ def test_stale_dependency_module_gains_static_build_flags(
   assert "  configure_flags=(\n    Text('--enable-demo')," in text
   assert "    Text('--with-datadir=@OUT@/share')," in text
   assert '/nix/store/' not in text
+  assert '/02qcpld1y6xhs5gz9bchpxaw0xdhmsp5dv88lh25r2ss44kh8dxz' not in text
   compile(text, f'nix_depdemo.py', 'exec')
   # A second pass over the refreshed graph is a no-op.
   manifest = json.loads(manifest_path.read_text(encoding='utf-8'))

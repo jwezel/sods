@@ -132,6 +132,7 @@ _MIRROR_PREFIXES: dict[str, tuple[str, ...]] = {
 }
 
 _TARGET_RE = re.compile(r'^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*$')
+_PLACEHOLDER_PATH_RE = re.compile(r'/[0-9a-z]{32,}(?:/|$)')
 _REV_RE = re.compile(r'^[0-9a-f]{40}$')
 _RENAME_WARNING_RE = re.compile(
   r"'([^']+)' has been renamed to(?:/replaced by)? '([^']+)'"
@@ -512,7 +513,9 @@ def _static_flags(payload: dict[str, Any], attribute: str) -> tuple[Text, ...]:
   into the output).  The evaluation keeps only flags without Nix store
   context (flags referencing dependencies cannot be mapped to SODS inputs).
   ``$(out)`` and ``${out}`` are rewritten to ``@OUT@``, which the build
-  scripts expand to the package output at build time.
+  scripts expand to the package output at build time.  Nix
+  ``builtins.placeholder`` values carry no string context either, so their
+  bare-hash paths are dropped explicitly.
   '''
   raw = payload.get(attribute)
   if not isinstance(raw, list):
@@ -520,6 +523,11 @@ def _static_flags(payload: dict[str, Any], attribute: str) -> tuple[Text, ...]:
   flags: list[Text] = []
   for item in raw:
     if not isinstance(item, str) or not item or '/nix/store/' in item:
+      continue
+    # Nix placeholders (``builtins.placeholder "dev"``) look like
+    # ``/<32-char-hash>/...`` and carry no string context; they cannot be
+    # mapped to a SODS output and must not leak into build flags.
+    if _PLACEHOLDER_PATH_RE.search(item):
       continue
     flags.append(Text(item.replace('$(out)', '@OUT@').replace('${out}', '@OUT@')))
   return tuple(flags)

@@ -450,6 +450,30 @@ let
       # for CMake, ``mesonFlags`` for Meson) carry required feature and path
       # settings.  Carry static flags verbatim; flags that reference Nix store
       # paths or placeholders cannot be mapped to SODS inputs and are dropped.
+      # ``builtins.placeholder`` values carry no string context, so test for
+      # their content as well as for derivation context.
+      placeholders = map builtins.placeholder (
+        [
+          "out"
+          "dev"
+          "bin"
+          "man"
+          "doc"
+          "info"
+          "lib"
+          "debug"
+          "devdoc"
+          "static"
+          "getent"
+          "libgcc"
+          "checksum"
+        ]
+        ++ (effective.outputs or [ ])
+      );
+      hasPlaceholder = item:
+        builtins.any (
+          placeholder: builtins.match ".*${placeholder}.*" item != null
+        ) placeholders;
       staticFlags = name:
         let
           raw = effective.${name} or [ ];
@@ -459,7 +483,10 @@ let
             else [ ];
         in
         builtins.filter (
-          item: builtins.isString item && builtins.getContext item == { }
+          item:
+          builtins.isString item
+          && builtins.getContext item == { }
+          && !(hasPlaceholder item)
         ) items;
       configureFlags = staticFlags "configureFlags";
       cmakeFlags = staticFlags "cmakeFlags";
