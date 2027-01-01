@@ -11,24 +11,41 @@ UNPACK_SCRIPT = Text('''if [ "${SODS_SOURCE_KIND:-tarball}" = directory ]; then
   chmod -R u+w .
 else
   case "$src" in
-    *.tar.lz) lzip -dc "$src" | tar xf - --strip-components=1 ;;
+    *.tar.lz) lzip -dc "$src" | tar xf - ;;
     *.zip)
-      archive=$(mktemp -d)
-      unzip -q "$src" -d "$archive"
-      set -- "$archive"/*
-      if [ "$#" -eq 1 ] && [ -d "$1" ]; then
-        cp -a "$1/." .
-      else
-        cp -a "$archive/." .
-      fi
+      unzip -q "$src"
       chmod -R u+w .
-      rm -rf "$archive"
       ;;
-    *) tar xf "$src" --strip-components=1 ;;
+    *) tar xf "$src" ;;
   esac
 fi
-if [ -n "${SODS_SOURCE_ROOT:-}" ]; then
+if [ -n "${SODS_SOURCE_ROOT:-}" ] && [ -d "$SODS_SOURCE_ROOT" ]; then
   cd "$SODS_SOURCE_ROOT"
+else
+  # Nix keeps the archive's top-level directory and enters the declared
+  # source root (for example ``admin/runit-2.3.1``) relative to the unpack
+  # directory; stripping components breaks such roots.  Otherwise enter the
+  # single directory the source produced, so a source root synthesized from
+  # postPatch/postUnpack (relative to that directory) also resolves.
+  count=0
+  found=
+  for entry in *; do
+    if [ -d "$entry" ]; then
+      count=$((count + 1))
+      found=$entry
+    fi
+  done
+  if [ "$count" -eq 1 ]; then
+    cd "$found"
+  fi
+  if [ -n "${SODS_SOURCE_ROOT:-}" ]; then
+    if [ -d "$SODS_SOURCE_ROOT" ]; then
+      cd "$SODS_SOURCE_ROOT"
+    else
+      echo "unpack: source root not found: $SODS_SOURCE_ROOT" >&2
+      exit 1
+    fi
+  fi
 fi''')
 
 # Regenerate the autotools build files when the source checkout ships only

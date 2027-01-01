@@ -144,6 +144,33 @@ def test_gnu_build_phase_uses_parallel_make_jobs() -> None:
   assert 'make -j"${SODS_JOBS:-1}"' in steps[0].script.value
 
 
+def _tar_archive(path: Path, entries: dict[str, str]) -> Path:
+  with tarfile.open(path, 'w:gz') as archive:
+    for name, content in entries.items():
+      data = content.encode()
+      info = tarfile.TarInfo(name)
+      info.size = len(data)
+      archive.addfile(info, io.BytesIO(data))
+  return path
+
+
+def _run_unpack(
+  tmp_path: Path, archive: Path, source_root: str | None = None
+) -> subprocess.CompletedProcess[str]:
+  work = tmp_path / 'work'
+  work.mkdir()
+  environment = {'PATH': os.environ['PATH'], 'src': str(archive)}
+  if source_root is not None:
+    environment['SODS_SOURCE_ROOT'] = source_root
+  return subprocess.run(
+    ['bash', '-e', '-c', UNPACK_SCRIPT.value + '\npwd'],
+    cwd=work,
+    env=environment,
+    capture_output=True,
+    text=True,
+  )
+
+
 def test_unpack_phase_handles_zip_archives() -> None:
   script = UNPACK_SCRIPT.value
   assert '*.zip)' in script
@@ -154,6 +181,49 @@ def test_unpack_phase_enters_source_root() -> None:
   script = UNPACK_SCRIPT.value
   assert 'SODS_SOURCE_ROOT' in script
   assert 'cd "$SODS_SOURCE_ROOT"' in script
+
+
+def test_unpack_keeps_the_archive_top_directory(tmp_path: Path) -> None:
+  archive = _tar_archive(tmp_path / 'pkg-1.0.tar.gz', {'pkg-1.0/Makefile': 'all:\n'})
+  result = _run_unpack(tmp_path, archive)
+  assert result.returncode == 0, result.stderr
+  assert Path(result.stdout.strip()).name == 'pkg-1.0'
+  assert (Path(result.stdout.strip()) / 'Makefile').is_file()
+
+
+def test_unpack_resolves_declared_source_root_below_the_archive_root(
+  tmp_path: Path,
+) -> None:
+  # Nix keeps ``admin/runit-2.3.1`` relative to the unpack directory; stripping
+  # the archive's top-level component made such roots unresolvable.
+  archive = _tar_archive(
+    tmp_path / 'runit-2.3.1.tar.gz', {'admin/runit-2.3.1/README': 'runit\n'}
+  )
+  result = _run_unpack(tmp_path, archive, 'admin/runit-2.3.1')
+  assert result.returncode == 0, result.stderr
+  work = Path(result.stdout.strip())
+  assert work.parts[-2:] == ('admin', 'runit-2.3.1')
+  assert (work / 'README').is_file()
+
+
+def test_unpack_resolves_relative_source_root_below_the_archive_top_directory(
+  tmp_path: Path,
+) -> None:
+  archive = _tar_archive(
+    tmp_path / 'pkg-1.0.tar.gz', {'pkg-1.0/src/main.c': 'int main() {}\n'}
+  )
+  result = _run_unpack(tmp_path, archive, 'src')
+  assert result.returncode == 0, result.stderr
+  work = Path(result.stdout.strip())
+  assert work.parts[-2:] == ('pkg-1.0', 'src')
+  assert (work / 'main.c').is_file()
+
+
+def test_unpack_reports_a_missing_source_root(tmp_path: Path) -> None:
+  archive = _tar_archive(tmp_path / 'pkg-1.0.tar.gz', {'pkg-1.0/file': 'x\n'})
+  result = _run_unpack(tmp_path, archive, 'missing')
+  assert result.returncode != 0
+  assert 'source root not found: missing' in result.stderr
 
 
 def test_gnu_phases_configure_with_input_paths() -> None:
