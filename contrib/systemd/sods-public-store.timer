@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the public SODS store catch-up builder every 8 hours
+
+[Timer]
+OnBootSec=10min
+OnCalendar=*-*-* 00/8:00:00
+Persistent=true
+Unit=sods-public-store.service
+
+[Install]
+WantedBy=timers.target

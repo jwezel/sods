@@ -97,32 +97,53 @@ package, origin name, SHA-256, upstream URL(s), local patch path, and store
 path. Build scripts and patches also live in this repository at the matching
 release tag.
 
+## Public store catch-up
+
+The public store is populated incrementally on `starfish` by
+`tools/catch_up_public_store.py`, scheduled by
+`contrib/systemd/sods-public-store.timer` every 8 hours. The builder reads the
+imported package manifest from a clean `sods-packages` checkout under
+`/home/j/sods-import/public/`, builds missing packages into the canonical
+`/sods/store`, signs their closures with `sods-cache-1`, and writes missing
+narinfos/NARs into `/srv/sods-cache` on starfish. State is kept in
+`/home/j/sods-import/public/public-store-state.json`; build logs are under
+`/home/j/sods-import/public/logs`.
+
+The `sods-cache-1` secret key is on starfish at
+`/home/j/.config/sods/cache.key` (mode `0600`, outside `/srv/sods-cache`)
+because starfish is the signing/build host for this service. Keep an offline
+backup; never copy it into the cache directory or repository.
+
+`cache.sods.dev` is served from the starfish origin through the existing TLS
+front end. Do not copy, mirror, or synchronize cache or store data to
+`remote1`.
+
 ## Availability and replication
 
-The public URL is served through a TLS front end with an automatic failover to
-a local replica if the primary origin is unavailable. Keep at least one
-independent copy of the cache directory outside the serving hosts. Health
-checks poll `/public.key`; an origin outage should be visible within a few
-seconds.
+The public URL is served through a TLS front end from the starfish origin.
+Health checks poll `/public.key`; an origin outage should be visible within a
+few seconds. Do not mirror cache or store data to `remote1`; if an older
+`/srv/sods-cache-mirror` exists there from prior operations, leave it
+unmodified and retire it separately only with explicit approval.
 
-## Publishing and mirroring
+## Publishing and verification
 
-1. Build and sign a cache directory with
+1. Build and sign a stage4 cache directory with
    `tools/publish_stage4_cache.py --base-set --secret-key … --key-name
    sods-cache-1` (this writes `public.key`, `trusted-public-keys`, narinfos,
    NARs, and `paths.json`).
 2. Publish corresponding sources with `tools/publish_sources.py`.
 3. Stage the directory on the serving host, verify it, then swap it into place
-   atomically; copy the same directory to each replica.
+   atomically. Do not copy the cache to remote1.
 4. Verify `https://cache.sods.dev/` and run the network test above before
    announcing the update.
 
-* Never place the secret signing key in the web root, the repository, or any
-  cache host; keep an offline backup with the maintainers.
+* Never place the secret signing key in the web root or the repository. The
+  starfish signing key stays outside `/srv/sods-cache` with mode `0600`; keep an
+  offline backup with the maintainers.
 * Keep the public key available to clients before rotating keys; publish a new
   key alongside the old one during a transition.
-* A mirror only needs the static files; clients verify every narinfo signature
-  and NAR hash, so mirrors cannot alter verified content.
+* Clients verify every narinfo signature and NAR hash.
 * Host-specific deployment steps are kept in the maintainers' private
   operations notes outside this repository.
 

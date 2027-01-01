@@ -1,0 +1,18 @@
+[Unit]
+Description=Catch up the public SODS store with imported packages
+Documentation=https://github.com/jwezel/sods
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=j
+Group=j
+WorkingDirectory=/home/j/sods-import/public/sods
+Environment=HOME=/home/j
+Environment=TMPDIR=/home/j/sods-import/public/tmp
+Environment=PYTHONUNBUFFERED=1
+ExecStartPre=/usr/bin/git -C /home/j/sods-import/public/sods-packages pull --ff-only
+ExecStart=/home/j/sods-import/public/venv/bin/python /home/j/sods-import/public/sods/tools/catch_up_public_store.py --imported-manifest /home/j/sods-import/public/sods-packages/imports/nix/imported.json --state /home/j/sods-import/public/public-store-state.json --store-dir /sods/store --db /sods/state/db/db.sqlite --cache-dir /srv/sods-cache --log-dir /home/j/sods-import/public/logs --key /home/j/.config/sods/cache.key --key-name sods-cache-1 --max-seconds 25200 --package-timeout 7200 --min-free-bytes 21474836480
+ExecStartPost=/home/j/sods-import/public/publish-public-cache.sh /srv/sods-cache
+TimeoutStartSec=28800
