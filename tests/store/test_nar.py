@@ -85,8 +85,8 @@ def test_read_only_restore(tmp_path: Path) -> None:
 
 
 def test_restore_uses_canonical_modification_times(tmp_path: Path) -> None:
-  # Nix store objects carry mtime 1 so sources do not look newer than the
-  # generated files checked into them (for example autotools output).
+  # Store objects carry a fixed old mtime so sources do not look newer than
+  # generated files; it must be at least 1980-01-01 for ZIP writers.
   node = NarDirectory(
     (
       NarEntry('file', NarRegular(b'x')),
@@ -101,7 +101,7 @@ def test_restore_uses_canonical_modification_times(tmp_path: Path) -> None:
     destination / 'sub',
     destination / 'sub' / 'nested',
   )
-  assert {path.stat().st_mtime for path in paths} == {1}
+  assert {path.stat().st_mtime for path in paths} == {315532800}
 
 
 def test_parse_rejects_bad_magic() -> None:

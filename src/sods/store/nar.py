@@ -29,6 +29,10 @@ from sods.store.errors import NarError
 
 MAGIC = b'nix-archive-1'
 PADDING = 8
+# Restored store objects get 1980-01-01T00:00:00Z rather than mtime 1: old
+# timestamps still keep sources older than generated build files, while zip
+# producers (setuptools wheels and sdists) reject anything before 1980.
+_RESTORED_MTIME = 315532800
 
 
 def write_string(value: bytes) -> bytes:
@@ -276,7 +280,7 @@ def _restore(node: NarNode, destination: Path, read_only: bool) -> None:
       destination.chmod(0o555 if read_only else 0o755)
     else:
       destination.chmod(0o444 if read_only else 0o644)
-    os.utime(destination, (1, 1))
+    os.utime(destination, (_RESTORED_MTIME, _RESTORED_MTIME))
   elif isinstance(node, NarDirectory):
     destination.mkdir()
     for entry in node.entries:
@@ -284,7 +288,7 @@ def _restore(node: NarNode, destination: Path, read_only: bool) -> None:
         raise NarError(f'invalid NAR entry name: {entry.name!r}')
       _restore(entry.node, destination / entry.name, read_only)
     destination.chmod(0o555 if read_only else 0o755)
-    os.utime(destination, (1, 1))
+    os.utime(destination, (_RESTORED_MTIME, _RESTORED_MTIME))
   elif isinstance(node, NarSymlink):
     os.symlink(node.target, destination)
   else:
