@@ -279,7 +279,10 @@ class BuildEngine:
         env[name] = str(path)
       env['SODS_OUTPUTS'] = '\n'.join(str(path) for path in outputs.values())
       env.setdefault('SODS_JOBS', str(os.cpu_count() or 1))
-      env.setdefault('SOURCE_DATE_EPOCH', '1')
+      # 1980-01-01T00:00:00Z: the ZIP timestamp floor, so zip-producing builds
+      # (setuptools wheels, Python packages) accept the clamped mtime instead of
+      # failing with "ZIP does not support timestamps before 1980".
+      env.setdefault('SOURCE_DATE_EPOCH', '315532800')
       env.setdefault('TZ', 'UTC')
       env.setdefault('LC_ALL', 'C')
       env.setdefault('LANG', 'C')

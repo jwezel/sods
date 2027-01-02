@@ -449,6 +449,24 @@ def test_build_may_reference_input_closure_paths(
   assert base_out in info.references
 
 
+def test_build_sets_source_date_epoch_at_the_zip_timestamp_floor(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  # zip archives cannot encode timestamps before 1980; SOURCE_DATE_EPOCH must
+  # be at least 1980-01-01T00:00:00Z so setuptools and other zip producers
+  # accept the reproducible mtime instead of raising ValueError.
+  graph = DerivationGraph(store.store_dir)
+  derivation = host_derivation(
+    'archive-epoch',
+    'mkdir -p "$out"; printf "%s" "$SOURCE_DATE_EPOCH" >&2',
+  )
+  graph.add(derivation)
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+  result = engine.build(derivation)
+  assert result.log_path is not None
+  assert result.log_path.read_text().strip() == '315532800'
+
+
 def test_build_without_input_libraries_leaves_loader_path_unset(
   store: LocalStore, tmp_path: Path
 ) -> None:
