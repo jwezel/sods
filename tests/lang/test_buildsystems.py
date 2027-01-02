@@ -467,6 +467,17 @@ def test_python_build_script_bootstraps_in_tree_setuptools_without_pip() -> None
   assert 'use_pip=' in script
 
 
+def test_python_build_script_builds_pep517_backends_without_pip() -> None:
+  '''flit_core and other in-tree backends cannot rely on pip or setuptools.'''
+  script = PYTHON_BUILD_SCRIPT.value
+  assert 'use_pep517=0' in script
+  assert 'PEP517CHECK' in script
+  assert 'PEP517BUILD' in script
+  assert 'target.build_wheel(' in script
+  assert 'target.build_sdist(' in script
+  assert 'wheel.extractall(site)' in script
+
+
 def test_setuptools_phases_install_without_pip_and_build_dist() -> None:
   assert setuptools_build_system.phases.names() == ('unpack', 'build')
   assert 'import pip' in PYTHON_BUILD_SCRIPT.value
@@ -553,6 +564,8 @@ def test_meson_phases_configure_compile_and_install() -> None:
   assert 'CPATH' in MESON_ENVIRONMENT_SCRIPT.value
   assert 'LIBRARY_PATH' in MESON_ENVIRONMENT_SCRIPT.value
   assert 'PYTHONPATH' in MESON_ENVIRONMENT_SCRIPT.value
+  assert 'BOOST_INCLUDEDIR' in MESON_ENVIRONMENT_SCRIPT.value
+  assert 'BOOST_LIBRARYDIR' in MESON_ENVIRONMENT_SCRIPT.value
   steps = meson_build_system.phases.get('configure').steps
   assert isinstance(steps[0], Shell)
   assert steps[0].script is MESON_ENVIRONMENT_SCRIPT

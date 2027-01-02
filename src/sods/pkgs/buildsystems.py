@@ -962,7 +962,128 @@ fi
 if [ -n "$use_pip" ]; then
   "$python" -m pip install --ignore-installed --no-deps --no-build-isolation --prefix="$out" .
 else
-  use_pyproject=0
+  use_pep517=0
+  if [ -f pyproject.toml ]; then
+    if "$python" - <<'PEP517CHECK'
+import os
+import pathlib
+import sys
+import tomllib
+
+try:
+  data = tomllib.loads(pathlib.Path('pyproject.toml').read_text(encoding='utf-8'))
+except Exception:
+  sys.exit(1)
+build = data.get('build-system') or {}
+backend = build.get('build-backend')
+if not isinstance(backend, str) or not backend:
+  sys.exit(1)
+module = backend.split(':', 1)[0]
+# setuptools bootstrapping itself ships its backend in tree and runs its
+# setup.py directly; every other project builds through its real backend so
+# tools such as setuptools can read the pyproject layout (src packages,
+# entry points) instead of the synthetic setup.py fallback.
+if pathlib.Path('setuptools/build_meta.py').exists():
+  if module == 'setuptools' or module.startswith('setuptools.'):
+    sys.exit(1)
+for path in reversed(build.get('backend-path') or []):
+  sys.path.insert(0, os.path.abspath(str(path)))
+try:
+  __import__(module)
+except Exception:
+  sys.exit(1)
+sys.exit(0)
+PEP517CHECK
+    then
+      use_pep517=1
+    fi
+  fi
+  if [ "$use_pep517" = 1 ]; then
+    "$python" - "$site" "$python" <<'PEP517BUILD'
+import configparser
+import importlib
+import os
+import pathlib
+import shutil
+import sys
+import tomllib
+import zipfile
+
+site = pathlib.Path(sys.argv[1])
+python = sys.argv[2]
+out = pathlib.Path(os.environ['out'])
+data = tomllib.loads(pathlib.Path('pyproject.toml').read_text(encoding='utf-8'))
+build = data.get('build-system') or {}
+backend = build.get('build-backend')
+for path in reversed(build.get('backend-path') or []):
+  sys.path.insert(0, os.path.abspath(str(path)))
+module_name, _, object_path = backend.partition(':')
+module = importlib.import_module(module_name)
+target = module
+for part in object_path.split('.'):
+  if part:
+    target = getattr(target, part)
+wheelhouse = pathlib.Path(os.environ.get('TMPDIR', '/tmp')) / 'wheelhouse'
+wheelhouse.mkdir(parents=True, exist_ok=True)
+wheel_name = target.build_wheel(str(wheelhouse))
+dist = os.environ.get('dist')
+sdist_name = target.build_sdist(str(wheelhouse)) if dist else None
+site.mkdir(parents=True, exist_ok=True)
+with zipfile.ZipFile(wheelhouse / wheel_name) as wheel:
+  wheel.extractall(site)
+for data_dir in list(site.glob('*.data')):
+  for item in data_dir.iterdir():
+    destination_root = site
+    if item.name == 'scripts':
+      destination_root = out / 'bin'
+    elif item.name == 'headers':
+      destination_root = out / 'include'
+    elif item.name == 'data':
+      destination_root = out
+    elif item.name in ('purelib', 'platlib'):
+      destination_root = site
+    else:
+      continue
+    destination_root.mkdir(parents=True, exist_ok=True)
+    for entry in item.iterdir():
+      destination = destination_root / entry.name
+      if entry.is_dir():
+        shutil.copytree(entry, destination, dirs_exist_ok=True)
+      else:
+        shutil.copy2(entry, destination)
+        if item.name == 'scripts':
+          destination.chmod(0o755)
+  shutil.rmtree(data_dir)
+for entry_file in site.glob('*.dist-info/entry_points.txt'):
+  parser = configparser.ConfigParser()
+  parser.optionxform = str
+  parser.read(entry_file, encoding='utf-8')
+  for section in ('console_scripts', 'gui_scripts'):
+    if not parser.has_section(section):
+      continue
+    for script_name, target_spec in parser.items(section):
+      module_path, _, attribute = target_spec.partition(':')
+      script = out / 'bin' / script_name
+      script.parent.mkdir(parents=True, exist_ok=True)
+      lines = [
+        f'#!{python}',
+        'import importlib',
+        'import sys',
+        f'target = importlib.import_module({module_path!r})',
+      ]
+      for part in attribute.split('.'):
+        if part:
+          lines.append(f'target = getattr(target, {part!r})')
+      lines += ['if __name__ == "__main__":', '  sys.exit(target())']
+      script.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')
+      script.chmod(0o755)
+if dist:
+  pathlib.Path(dist).mkdir(parents=True, exist_ok=True)
+  for artifact in (wheel_name, sdist_name):
+    shutil.copy2(wheelhouse / artifact, pathlib.Path(dist) / artifact)
+PEP517BUILD
+  else
+    use_pyproject=0
   if [ -f pyproject.toml ]; then
     if [ ! -f setup.py ]; then
       use_pyproject=1
@@ -1105,6 +1226,7 @@ PY
   run_setup_py setup.py install --prefix="$out" --install-lib="$site" \\
     --install-scripts="$out/bin" --single-version-externally-managed \\
     --record=/dev/null
+  fi
 fi
 if [ -n "${dist:-}" ]; then
   if [ -f setup.py ] && "$python" -c 'import setuptools' >/dev/null 2>&1; then
@@ -1198,6 +1320,8 @@ cmake_build_system = BuildSystem(
 # inputs.  Meson discovers dependencies through pkg-config rather than the
 # compiler's default search paths.
 MESON_ENVIRONMENT_SCRIPT = Text(PYTHON_ENVIRONMENT_SCRIPT.value + '''
+boost_include=
+boost_library=
 for entry in ${SODS_INPUTS:-}; do
   prefix=${entry#*=}
   for directory in lib/pkgconfig lib/x86_64-linux-gnu/pkgconfig share/pkgconfig; do
@@ -1220,11 +1344,30 @@ for entry in ${SODS_INPUTS:-}; do
   if [ -d "$prefix/include" ]; then
     CPATH=${CPATH:+$CPATH:}$prefix/include
   fi
+  # Meson's boost dependency ignores CPATH and LIBRARY_PATH; it only looks
+  # at BOOST_INCLUDEDIR/BOOST_LIBRARYDIR, the machine file, or system paths.
+  if [ -f "$prefix/include/boost/version.hpp" ]; then
+    boost_include=$prefix/include
+  fi
+  if [ -d "$prefix/lib" ]; then
+    for library in "$prefix"/lib/libboost_*; do
+      if [ -e "$library" ]; then
+        boost_library=$prefix/lib
+        break
+      fi
+    done
+  fi
 done
+if [ -n "$boost_include" ] && [ -n "$boost_library" ]; then
+  BOOST_INCLUDEDIR=${BOOST_INCLUDEDIR:-$boost_include}
+  BOOST_LIBRARYDIR=${BOOST_LIBRARYDIR:-$boost_library}
+fi
 export CPATH
 export LIBRARY_PATH
 export PKG_CONFIG_PATH
-export LD_LIBRARY_PATH''')
+export LD_LIBRARY_PATH
+export BOOST_INCLUDEDIR
+export BOOST_LIBRARYDIR''')
 
 MESON_CONFIGURE_SCRIPT = Text('''set --
 while IFS= read -r flag; do
