@@ -344,13 +344,31 @@ class BuildEngine:
         output.kind is OutputKind.INPUT_ADDRESSED for output in derivation.outputs
       )
       declared: set[StorePath] = set(derivation.input_srcs)
-      for input_path, requested in derivation.input_drvs.items():
+      # The input closure libraries are exposed on LD_LIBRARY_PATH, so build
+      # tools can record transitive input paths in their outputs (Python writes
+      # LD_LIBRARY_PATH into RUNSHARED/_sysconfigdata).  Those paths belong to
+      # the known input closure, so accept references to the whole closure
+      # while still rejecting undeclared store paths.
+      closure_seen: set[StorePath] = set()
+      frontier = list(derivation.input_drvs)
+      while frontier:
+        input_path = frontier.pop()
+        if input_path in closure_seen:
+          continue
+        closure_seen.add(input_path)
         input_derivation = self.graph.get(input_path)
         if input_derivation is None:
           raise BuildError(f'input derivation is not in the graph: {input_path}')
         input_paths = self.graph.output_paths(input_derivation)
-        for name in requested:
-          declared.add(input_paths[name])
+        requested = derivation.input_drvs.get(input_path)
+        if requested is not None:
+          for name in requested:
+            declared.add(input_paths[name])
+        else:
+          declared.update(input_paths.values())
+        for child in input_derivation.input_drvs:
+          if child not in closure_seen:
+            frontier.append(child)
       own_paths = set(outputs.values())
       declared |= own_paths
 

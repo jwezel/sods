@@ -405,6 +405,50 @@ def test_build_exposes_input_closure_libraries_on_loader_path(
   assert f'{libc_out}/lib' not in entries
 
 
+def test_build_may_reference_input_closure_paths(
+  store: LocalStore, tmp_path: Path
+) -> None:
+  # The input closure libraries are exposed on LD_LIBRARY_PATH, so build tools
+  # can record those transitive paths in their output (Python writes
+  # LD_LIBRARY_PATH into RUNSHARED/_sysconfigdata).  Such references belong to
+  # the known input closure and are accepted.
+  graph = DerivationGraph(store.store_dir)
+  base = host_derivation(
+    'closure-reference-base',
+    'mkdir -p "$out/lib"; printf payload > "$out/lib/payload"',
+  )
+  base_path = graph.add(base)
+  base_out = graph.output_paths(base)['out']
+  tool = Derivation(
+    'closure-reference-tool',
+    SYSTEM,
+    Text('/bin/sh'),
+    args=(Text('-c'), Text('mkdir -p "$out"')),
+    input_drvs=Map([(base_path, frozenset({'out'}))]),
+    impure_host_toolchain=True,
+    substitutable=False,
+  )
+  tool_path = graph.add(tool)
+  consumer = Derivation(
+    'closure-reference-consumer',
+    SYSTEM,
+    Text('/bin/sh'),
+    args=(
+      Text('-c'),
+      Text(f'mkdir -p "$out"; printf "%s" "{base_out}/lib" > "$out/path"'),
+    ),
+    input_drvs=Map([(tool_path, frozenset({'out'}))]),
+    impure_host_toolchain=True,
+    substitutable=False,
+  )
+  graph.add(consumer)
+  engine = BuildEngine(store, graph, BwrapSandbox(), log_dir=tmp_path / 'log')
+  result = engine.build(consumer)
+  info = store.query_path_info(result.outputs['out'])
+  assert info is not None
+  assert base_out in info.references
+
+
 def test_build_without_input_libraries_leaves_loader_path_unset(
   store: LocalStore, tmp_path: Path
 ) -> None:
