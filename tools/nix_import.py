@@ -341,15 +341,18 @@ def _refresh_build_system_flags(
 ) -> list[str]:
   '''Backfill static upstream build flags into stale generated modules.
 
-  The importer carries Nix ``configureFlags``, ``cmakeFlags`` and
-  ``mesonFlags`` into generated recipes, but modules rendered before that
-  rule existed never receive them: dependency modules are reused by name, so
-  a retry only re-renders the root package and its closure keeps building
-  with upstream's default feature set (curl without ``--with-openssl`` fails
-  on the missing TLS backend, gtk-doc without ``-Dtests=false`` builds its
-  test suite).  Walk the evaluated graph and add the flags the current
-  importer would render; a module that already sets ``configure_flags``, or
-  whose recipe was edited by hand, stays untouched.
+  The importer carries Nix ``configureFlags`` (``cmakeFlags``/``mesonFlags``
+  for those build systems), ``makeFlags`` and ``installFlags`` into generated
+  recipes, but modules rendered before that rule existed never receive them:
+  dependency modules are reused by name, so a retry only re-renders the root
+  package and its closure keeps building with upstream's default feature set
+  (curl without ``--with-openssl`` fails on the missing TLS backend, gtk-doc
+  without ``-Dtests=false`` builds its test suite, glibc without
+  ``sysconfdir=@OUT@/etc`` tries to install ``/etc/rpc`` into the read-only
+  sandbox).  Walk the evaluated graph and add each flag list the current
+  importer would render that the module is missing; a flag list that is
+  already set to something other than the importer's rendering marks the
+  recipe as edited by hand and leaves the module untouched.
   '''
   graph = metadata.get('dependencyGraph')
   if not isinstance(graph, dict):
@@ -365,8 +368,16 @@ def _refresh_build_system_flags(
       value = package_from_nix(node)
     except SodsError:
       continue
-    flags = value.configure_flags
-    if not flags:
+    blocks = [
+      (attribute, _render_flag_block(attribute, flags))
+      for attribute, flags in (
+        ('configure_flags', value.configure_flags),
+        ('make_flags', value.make_flags),
+        ('install_flags', value.install_flags),
+      )
+      if flags
+    ]
+    if not blocks:
       continue
     module = _graph_module_name(known, owners, value.name)
     if module is None or module in seen:
@@ -379,7 +390,12 @@ def _refresh_build_system_flags(
       continue
     if not text.startswith(GENERATED_MODULE_HEADER):
       continue
-    if 'configure_flags=' in text or 'make_flags=' in text:
+    missing = [block for attribute, block in blocks if f'  {attribute}=(' not in text]
+    if not missing:
+      continue
+    if any(
+      f'  {attribute}=(' in text and block not in text for attribute, block in blocks
+    ):
       continue
     match = re.search(r'^  build_system=(\w+),$', text, re.MULTILINE)
     if match is None:
@@ -394,15 +410,20 @@ def _refresh_build_system_flags(
       match = re.search(r'^  build_system=(\w+),$', text, re.MULTILINE)
       if match is None:
         continue
-    block = (
-      '\n  configure_flags=(\n'
-      + ''.join(f'    Text({flag.value!r}),\n' for flag in flags)
-      + '  ),'
-    )
+    block = '\n' + '\n'.join(missing)
     updated = text[: match.end()] + block + text[match.end() :]
     _write_if_changed(path, updated)
     refreshed.append(module)
   return refreshed
+
+
+def _render_flag_block(attribute: str, flags: tuple[Any, ...]) -> str:
+  '''Render one generated flag tuple exactly as ``render_package`` does.'''
+  return (
+    f'  {attribute}=(\n'
+    + ''.join(f'    Text({flag.value!r}),\n' for flag in flags)
+    + '  ),'
+  )
 
 
 def _refresh_check_phase_skips(

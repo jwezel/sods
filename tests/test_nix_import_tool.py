@@ -870,6 +870,85 @@ def test_stale_dependency_module_gains_static_build_flags(
   assert module.read_text(encoding='utf-8') == text
 
 
+def test_stale_dependency_module_gains_make_and_install_flags(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  '''glibc keeps /etc out of the sandbox through installFlags sysconfdir.'''
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency_node = graph['depdemo.drv']
+  assert isinstance(dependency_node, dict)
+  dependency_node['makeFlags'] = ['zonedir=/usr/share/zoneinfo']
+  dependency_node['installFlags'] = ['sysconfdir=$(out)/etc']
+  root = graph['root.drv']
+  assert isinstance(root, dict)
+  metadata['buildSystem'] = 'unknown'
+  root['buildSystem'] = 'unknown'
+  module = _write_existing_module(repo, 'depdemo', _existing_gnu_module('depdemo'))
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True, exist_ok=True)
+  manifest_path.write_text(
+    json.dumps(_manifest_with_dependencies(['depdemo']), indent=2) + '\n',
+    encoding='utf-8',
+  )
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 0 imported, 1 queued' in capsys.readouterr().out
+  text = module.read_text(encoding='utf-8')
+  assert "  make_flags=(\n    Text('zonedir=/usr/share/zoneinfo'),\n  )," in text
+  assert "  install_flags=(\n    Text('sysconfdir=@OUT@/etc'),\n  )," in text
+  compile(text, 'nix_depdemo.py', 'exec')
+  manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+  assert tool._refresh_build_system_flags(repo, metadata, manifest) == []  # type: ignore[attr-defined]
+  assert module.read_text(encoding='utf-8') == text
+
+
+def test_partially_backfilled_module_gains_missing_flag_lists(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  '''A module refreshed before makeFlags/installFlags support gains them.'''
+  repo = tmp_path / 'repo'
+  repo.mkdir()
+  metadata = _graph_metadata()
+  graph = metadata['dependencyGraph']
+  assert isinstance(graph, dict)
+  dependency_node = graph['depdemo.drv']
+  assert isinstance(dependency_node, dict)
+  dependency_node['configureFlags'] = ['--enable-demo']
+  dependency_node['installFlags'] = ['sysconfdir=$(out)/etc']
+  root = graph['root.drv']
+  assert isinstance(root, dict)
+  metadata['buildSystem'] = 'unknown'
+  root['buildSystem'] = 'unknown'
+  existing = _existing_gnu_module('depdemo').replace(
+    'from sods.pkgs.buildsystems import gnu_build_system\n',
+    'from sods.core.text import Text\n'
+    'from sods.pkgs.buildsystems import gnu_build_system\n',
+  )
+  existing = existing.replace(
+    '  build_system=gnu_build_system,\n',
+    '  build_system=gnu_build_system,\n'
+    "  configure_flags=(\n    Text('--enable-demo'),\n  ),\n",
+  )
+  module = _write_existing_module(repo, 'depdemo', existing)
+  manifest_path = repo / 'imports/nix/imported.json'
+  manifest_path.parent.mkdir(parents=True, exist_ok=True)
+  manifest_path.write_text(
+    json.dumps(_manifest_with_dependencies(['depdemo']), indent=2) + '\n',
+    encoding='utf-8',
+  )
+  tool, targets, metadata_dir = _setup(tmp_path, ['demo'], {'demo': metadata})
+  assert _run(tool, tmp_path, targets, metadata_dir, repo) == 0
+  assert 'summary: 0 imported, 1 queued' in capsys.readouterr().out
+  text = module.read_text(encoding='utf-8')
+  assert text.count('configure_flags=') == 1
+  assert "  install_flags=(\n    Text('sysconfdir=@OUT@/etc'),\n  )," in text
+  compile(text, 'nix_depdemo.py', 'exec')
+
+
 def test_static_build_flag_refresh_leaves_hand_edited_modules_alone(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
