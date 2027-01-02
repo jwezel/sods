@@ -379,6 +379,64 @@ let
     else if found == [ ] then null
     else builtins.head found;
 
+  # Dependency traversal reaches packages through spliced package scopes (for
+  # example Qt6 modules propagated from one module to another).  Those copies
+  # are rebuilt as plain derivations whose ``meta`` keeps only the generic
+  # mkDerivation fields and loses homepage, description, license and
+  # platforms.  The canonical package set still exposes the same derivation
+  # path with complete metadata, so recover it instead of reporting an empty
+  # license that excludes the whole closure from the public store.
+  completeMetaSets = builtins.filter builtins.isAttrs [
+    pkgs
+    (pkgs.qt6 or null)
+    (pkgs.kdePackages or null)
+    (pkgs.libsForQt5 or null)
+    pkgs.python3Packages
+    (pkgs.python312Packages or null)
+    (pkgs.python313Packages or null)
+    (pkgs.python314Packages or null)
+  ];
+
+  safeEval =
+    expression:
+    let
+      result = builtins.tryEval expression;
+    in
+    if result.success then result.value else null;
+
+  completeMeta =
+    value:
+    let
+      raw = value.meta or { };
+      stripped =
+        !(raw ? license) && !(raw ? description) && !(raw ? homepage);
+      pname = safeEval (value.pname or "");
+      drvPath = safeEval (builtins.unsafeDiscardStringContext (value.drvPath or ""));
+      load =
+        set:
+        safeEval (
+          if builtins.isString pname && pname != "" && builtins.hasAttr pname set
+          then set.${pname}
+          else null
+        );
+      keepsLicense =
+        candidate:
+        builtins.isAttrs candidate
+        && safeEval (
+          candidate ? meta && ((candidate.meta or { }) ? license)
+        ) == true
+        && safeEval ((candidate.meta.license or "") != "") == true;
+      sameDerivation =
+        candidate:
+        safeEval (
+          builtins.unsafeDiscardStringContext (candidate.drvPath or "") == drvPath
+        ) == true;
+      matches = builtins.filter
+        (candidate: keepsLicense candidate && sameDerivation candidate)
+        (map load completeMetaSets);
+    in
+    if stripped && matches != [ ] then (builtins.head matches).meta else raw;
+
   # A fixed-output ``fetchurl`` derivation (for example all-cabal-hashes) is
   # itself the package: its URL and hash live on the derivation instead of a
   # ``src`` attribute.
@@ -562,7 +620,7 @@ let
         else if effective ? buildCommand then effective
         else null;
       src = sourceLeaf rawSrc 4;
-      meta = package.meta or { };
+      meta = completeMeta package;
       isFetchOnly = src == null && isFixedOutputFetch effective;
       fetchSource = if src != null then src else if isFetchOnly then effective else null;
       wrapperHash =

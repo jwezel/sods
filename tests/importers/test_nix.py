@@ -266,6 +266,26 @@ def test_eval_package_nix_resolves_sibling_wrapper_sources() -> None:
   assert 'metadataFor = attr: package:' in expression
 
 
+def test_eval_package_nix_recovers_meta_from_spliced_dependency_scopes() -> None:
+  '''Spliced dependencies lose license meta; recover it from the same drv.'''
+  expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(
+    encoding='utf-8'
+  )
+  assert 'completeMetaSets = builtins.filter builtins.isAttrs [' in expression
+  assert '(pkgs.qt6 or null)' in expression
+  assert 'safeEval =' in expression
+  assert 'completeMeta =' in expression
+  assert '!(raw ? license) && !(raw ? description) && !(raw ? homepage);' in (
+    expression
+  )
+  assert 'sameDerivation =' in expression
+  assert (
+    'if stripped && matches != [ ] then (builtins.head matches).meta else raw;'
+    in (expression)
+  )
+  assert 'meta = completeMeta package;' in expression
+
+
 def test_eval_package_nix_follows_run_command_wrapper_packages() -> None:
   '''A runCommand wrapper exposes the real package's source and hash.'''
   expression = (REPO_ROOT / 'imports' / 'nix' / 'eval-package.nix').read_text(
