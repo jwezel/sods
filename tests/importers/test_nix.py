@@ -519,6 +519,25 @@ def test_package_from_nix_passes_static_make_flags() -> None:
   ) in text
 
 
+def test_package_from_nix_drops_flags_with_unresolved_build_variables() -> None:
+  value = package_from_nix(
+    payload(
+      makeFlags=[
+        'SHELL=bash',
+        'HOSTCC:=$(CC_FOR_BUILD)',
+        'HOSTCXX:=${CXX_FOR_BUILD}',
+        'HOST_LFS_CFLAGS=-D_FILE_OFFSET_BITS=64',
+      ],
+      configureFlags=['--bindir=$(dev)/bin', '--disable-docs'],
+    )
+  )
+  assert [flag.value for flag in value.make_flags] == [
+    'SHELL=bash',
+    'HOST_LFS_CFLAGS=-D_FILE_OFFSET_BITS=64',
+  ]
+  assert [flag.value for flag in value.configure_flags] == ['--disable-docs']
+
+
 def test_package_from_nix_passes_static_install_flags() -> None:
   value = package_from_nix(
     payload(

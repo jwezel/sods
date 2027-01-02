@@ -133,6 +133,7 @@ _MIRROR_PREFIXES: dict[str, tuple[str, ...]] = {
 
 _TARGET_RE = re.compile(r'^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*$')
 _PLACEHOLDER_PATH_RE = re.compile(r'/[0-9a-z]{32,}(?:/|$)')
+_UNRESOLVED_VARIABLE_RE = re.compile(r'\$[({][A-Za-z_][A-Za-z0-9_]*[)}]')
 _REV_RE = re.compile(r'^[0-9a-f]{40}$')
 _RENAME_WARNING_RE = re.compile(
   r"'([^']+)' has been renamed to(?:/replaced by)? '([^']+)'"
@@ -521,6 +522,13 @@ def _static_flags(payload: dict[str, Any], attribute: str) -> tuple[Text, ...]:
   scripts expand to the package output at build time.  Nix
   ``builtins.placeholder`` values carry no string context either, so their
   bare-hash paths are dropped explicitly.
+
+  Any other ``$(name)``/``${name}`` reference names a Nix build variable
+  (``CC_FOR_BUILD``, ``dev``, ...) that the SODS build environment leaves
+  undefined: make expands the flag to an empty value and the command line
+  breaks (``HOSTCC:=$(CC_FOR_BUILD)`` cleared ``HOSTCC`` for linux-headers
+  and turned the kernel's host compile into a missing command).  Such flags
+  are dropped so the upstream default applies.
   '''
   raw = payload.get(attribute)
   if not isinstance(raw, list):
@@ -534,7 +542,10 @@ def _static_flags(payload: dict[str, Any], attribute: str) -> tuple[Text, ...]:
     # mapped to a SODS output and must not leak into build flags.
     if _PLACEHOLDER_PATH_RE.search(item):
       continue
-    flags.append(Text(item.replace('$(out)', '@OUT@').replace('${out}', '@OUT@')))
+    rewritten = item.replace('$(out)', '@OUT@').replace('${out}', '@OUT@')
+    if _UNRESOLVED_VARIABLE_RE.search(rewritten):
+      continue
+    flags.append(Text(rewritten))
   return tuple(flags)
 
 
