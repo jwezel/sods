@@ -177,23 +177,6 @@ def test_unpack_phase_handles_zip_archives() -> None:
   assert 'unzip -q "$src"' in script
 
 
-def test_unpack_pins_source_mtimes_to_source_date_epoch(tmp_path: Path) -> None:
-  # Store paths carry mtime 1, which cp -a preserves; zip writers reject
-  # timestamps before 1980.  Unpacking must raise old mtimes to
-  # SOURCE_DATE_EPOCH (or its 1980-01-01 ZIP-floor default).
-  archive = tmp_path / 'pkg-1.0.tar.gz'
-  with tarfile.open(archive, 'w:gz') as writer:
-    info = tarfile.TarInfo('pkg-1.0/file')
-    data = b'x\n'
-    info.size = len(data)
-    info.mtime = 1
-    writer.addfile(info, io.BytesIO(data))
-  result = _run_unpack(tmp_path, archive)
-  assert result.returncode == 0, result.stderr
-  path = Path(result.stdout.strip()) / 'file'
-  assert int(path.stat().st_mtime) == 315532800
-
-
 def test_unpack_phase_enters_source_root() -> None:
   script = UNPACK_SCRIPT.value
   assert 'SODS_SOURCE_ROOT' in script

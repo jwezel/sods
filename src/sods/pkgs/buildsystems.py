@@ -46,11 +46,7 @@ else
       exit 1
     fi
   fi
-fi
-# Store paths carry mtime 1 (1970), and cp -a preserves it.  zip-producing
-# builds (setuptools sdist/wheel) reject timestamps before 1980, so pin the
-# unpacked sources to SOURCE_DATE_EPOCH (defaulting to the ZIP floor).
-find . -exec touch -h -d "@${SOURCE_DATE_EPOCH:-315532800}" {} +''')
+fi''')
 
 # Regenerate the autotools build files when the source checkout ships only
 # configure.ac/configure.in (older autotools releases), matching Guix's
